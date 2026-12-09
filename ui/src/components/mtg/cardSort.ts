@@ -155,23 +155,12 @@ export interface CardGrid<T> {
   rows: T[][][];
 }
 
-/**
- * DragCardGrid.resort: by name, then one column per category of the sort; with separate creatures the creatures
- * take a first row and everything else a second, in the same columns.
- */
+/** DragCardGrid.resort: by name, then one column per category of the sort (one row of columns). */
 export function sortIntoGrid<T>(
   cards: T[],
   cardOf: (item: T) => SortableCard | undefined,
   sortBy: SortBy,
-  separateCreatures: boolean,
 ): CardGrid<T> {
   const piles = sortIntoPiles(cards, cardOf, sortBy, true);
-  const columns = piles.map((p) => p.category);
-  if (!separateCreatures) return { columns, rows: piles.length ? [piles.map((p) => p.cards)] : [] };
-  const creature = (item: T) => cardOf(item)!.types.includes('Creature');
-  const rows = [
-    piles.map((p) => p.cards.filter(creature)),
-    piles.map((p) => p.cards.filter((c) => !creature(c))),
-  ].filter((row) => row.some((stack) => stack.length));
-  return { columns, rows };
+  return { columns: piles.map((p) => p.category), rows: piles.length ? [piles.map((p) => p.cards)] : [] };
 }

@@ -125,6 +125,7 @@ class HostServerTest {
     void portsAreCheckedBeforeStarting() {
         assertThat(HostService.portsProblem(17171, 17179)).isNull();
         assertThat(HostService.portsProblem(17171, 17171)).contains("different");
+        assertThat(HostService.portsProblem(17171, 17172)).contains("+ 1");
         assertThat(HostService.portsProblem(80, 17179)).contains("1024");
         assertThat(HostService.portsProblem(17171, 70000)).contains("65535");
     }

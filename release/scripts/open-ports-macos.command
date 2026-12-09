@@ -3,7 +3,7 @@
 #
 # The macOS firewall allows programs rather than ports. When it is on, this allows incoming connections for the
 # Java that runs Archmage's server (it listens on TCP 17171, the port friends connect to, and 17179, its callback
-# port), as Archmage's "Host a server" does when you enter your password in its prompt. Double-click it, or run it
+# port; Archmage itself shares players' pictures on 17172 with the same Java), as Archmage's "Host a server" does when you enter your password in its prompt. Double-click it, or run it
 # with the path of that java: ./open-ports-macos.command \
 #   /Applications/Archmage.app/Contents/runtime/Contents/Home/bin/java
 # To undo: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <that java>
@@ -43,4 +43,4 @@ fi
 echo "Allowing incoming connections for $JAVA (you'll be asked for your password)..."
 sudo "$FW" --add "$JAVA"
 sudo "$FW" --unblockapp "$JAVA"
-echo "Done. Friends can now reach the server on ports 17171 and 17179."
+echo "Done. Friends can now reach the server on ports 17171, 17179 and 17172."

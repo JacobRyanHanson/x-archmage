@@ -83,7 +83,8 @@ function dispatch(event: ClientEvent): void {
       onDisconnected(event.payload.askToReconnect, event.payload.keepMySessionActive);
       return;
     case 'message':
-      app.showMessage(event.payload.title, event.payload.message);
+      // the session's own errors (SessionImpl: can't connect, network, server and game errors): a toast
+      app.notify({ tone: 'danger', title: event.payload.message });
       return;
     case 'callback':
       onCallback(event.payload);

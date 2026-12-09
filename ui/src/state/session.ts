@@ -4,6 +4,7 @@
  */
 import { bridgeApi, session, errorMessage } from '@/bridge/client';
 import { useApp } from './app';
+import { shareAvatar } from './customImages';
 import { currentServer, usePrefs, type ServerEntry } from './prefs';
 
 export type GamePrefs = Record<string, unknown>;
@@ -62,6 +63,7 @@ export async function connectToServer(
       await session('connectStop', false, true).catch(() => undefined);
     const restoreId = restoreSessions()[restoreKey(server.host, username)];
     if (restoreId) await session('setRestoreSessionId', restoreId);
+    await shareAvatar(); // the bridge puts it on the server when it is hosted with Archmage
     const ok = await session<boolean>('connectStart', connection);
     if (!ok) {
       const error = (await session<string | null>('getLastError')) ?? 'Unable to connect to server.';
@@ -87,18 +89,29 @@ export async function connectToServer(
   }
 }
 
+/** the newest toast's id now: what `reportConnectFailure` compares with */
+export const lastNoticeId = (): number => Math.max(-1, ...useApp.getState().notices.map((n) => n.id));
+
+/** a failed connect, as a toast, unless the bridge already said why since `before` (its message is a toast too) */
+export function reportConnectFailure(error: string, before: number): void {
+  const app = useApp.getState();
+  if (app.notices.some((n) => n.id > before && n.tone === 'danger')) return;
+  app.notify({ tone: 'danger', title: error });
+}
+
 /** the last successful login, kept in memory only, for "Reconnect" after a lost connection */
 let lastConnection: { server: ServerEntry; username: string; password: string } | null = null;
 
 /**
  * "Connection lost" → Reconnect (CLIENT_RECONNECT → MageFrame.performConnect(true)): the same server and login
- * again; a failure is reported as the old client did ("Unable connect to server: …").
+ * again; a failure is reported as a toast.
  */
 export async function reconnect(): Promise<void> {
   if (!lastConnection) return;
   const { server, username, password } = lastConnection;
+  const before = lastNoticeId();
   const result = await connectToServer(server, username, password);
-  if (!result.ok) useApp.getState().showMessage('Message', `Unable connect to server: ${result.error}`);
+  if (!result.ok) reportConnectFailure(result.error, before);
 }
 
 /**

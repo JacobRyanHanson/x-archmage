@@ -15,9 +15,9 @@ Nothing is relayed through anyone else's computer: your friends connect straight
 
 ## Which address to share
 
-| Your friend is… | Give them | Shown as |
-|---|---|---|
-| on another network (the internet) | your internet address and port, e.g. `84.152.31.7:17171` | Friends elsewhere |
+| Your friend is…                   | Give them                                                | Shown as                     |
+| --------------------------------- | -------------------------------------------------------- | ---------------------------- |
+| on another network (the internet) | your internet address and port, e.g. `84.152.31.7:17171` | Friends elsewhere            |
 | on your home network (same Wi-Fi) | this computer's local address, e.g. `192.168.1.23:17171` | Friends on your home network |
 
 They add it in Archmage with **Add server** (host and port), or in any XMage client.
@@ -27,15 +27,27 @@ connect on another day.
 
 ## The ports
 
-The server uses two TCP ports, and friends need to reach both:
+The server uses three TCP ports, and friends need to reach all of them:
 
-| Port | What it is |
-|---|---|
-| 17171 | the port friends connect to |
+| Port  | What it is                                                                                      |
+| ----- | ----------------------------------------------------------------------------------------------- |
+| 17171 | the port friends connect to                                                                     |
 | 17179 | the server's callback port: once connected, each player's client opens a second connection here |
+| 17172 | the first port + 1: players' own avatar pictures (below)                                        |
 
 You can choose other ports in the host panel before starting (for example when another XMage server already uses
-17171). Your friends then use your new first port.
+17171). Your friends then use your new first port; the pictures move with it (first port + 1).
+
+### Players' own avatar pictures
+
+XMage only sends avatar numbers between players, so a picture you upload in Preferences > Avatar is normally seen by
+you alone. While you host, Archmage also keeps the pictures of the Archmage players on your server (in memory, until
+you stop hosting), so they see each other's. Players on the original XMage client, and every server not hosted with
+Archmage, still see the built-in avatar each player picked.
+
+Before sending anything, a player's Archmage asks the server's first port + 1 whether it shares pictures; only then
+does it send its picture and fetch the others'. The first Archmage to put up a picture for a name keeps that name's
+picture until hosting stops.
 
 ## What hosting changes
 
@@ -46,18 +58,18 @@ You can choose other ports in the host panel before starting (for example when a
   configuration, its own card database and its log, `server.log`. The first start builds the card database, which
   takes a minute or two.
 - Firewall, once (the rule stays, and only lets in what a running server listens for):
-  - **Windows**: an inbound Windows Defender Firewall rule named **Archmage server** that allows TCP on both ports.
+  - **Windows**: an inbound Windows Defender Firewall rule named **Archmage server** that allows TCP on the three ports.
     Windows asks for permission (UAC). Windows may also ask whether Java may communicate on networks: choose
     **Allow**.
-  - **Linux**: when ufw or firewalld is active, `ufw allow <port>/tcp` for both ports, or `firewall-cmd
-    --add-port` (now and permanently). A password prompt (pkexec) asks first. With neither active, nothing changes.
+  - **Linux**: when ufw or firewalld is active, `ufw allow <port>/tcp` for each port, or `firewall-cmd
+--add-port` (now and permanently). A password prompt (pkexec) asks first. With neither active, nothing changes.
   - **macOS**: when the application firewall is on, the server's Java is added to it and allowed
     (`socketfilterfw --add` and `--unblockapp`), after an administrator password prompt. If you skip that, macOS asks
     whether Java may accept incoming connections when the server starts: click **Allow**.
 
 ### On your router
 
-Two port forwards, TCP, from the same ports on the router to this computer, named "Archmage". They are made through
+Three port forwards, TCP, from the same ports on the router to this computer, named "Archmage". They are made through
 UPnP (Universal Plug and Play) and removed when you stop hosting or quit Archmage. Archmage asks for a permanent
 forward; a router that only gives timed ones gets a day's forward, renewed while you host.
 
@@ -74,8 +86,8 @@ Your router has UPnP turned off, or doesn't support it. Friends on your home net
 elsewhere, either:
 
 - turn on UPnP in your router's settings (often under "Advanced", "NAT forwarding" or "UPnP"), then host again; or
-- forward the ports by hand: in your router's settings, add two port forwards (also called "virtual servers"), TCP,
-  external port 17171 to internal port 17171, and 17179 to 17179, both to this computer's local address (the one
+- forward the ports by hand: in your router's settings, add three port forwards (also called "virtual servers"), TCP,
+  external port 17171 to internal port 17171, 17179 to 17179 and 17172 to 17172, all to this computer's local address (the one
   under "Friends on your home network"). Giving this computer a fixed local address (a DHCP reservation) keeps the
   forwards working after a restart; or
 - have a friend whose router does this host instead.
@@ -103,11 +115,11 @@ device in bridge mode (or your own router in access-point mode), or have a frien
 If you declined the permission prompt, friends on other computers may be blocked by this computer's firewall. Host
 again and accept it, or run the script that does the same by hand, from the `scripts` folder of the download:
 
-| System | Script |
-|---|---|
-| Windows | `open-ports-windows.cmd` (double-click; it asks for permission) |
-| Linux | `open-ports-linux.sh` (uses sudo in a terminal, or pkexec) |
-| macOS | `open-ports-macos.command` (double-click; it asks for your password) |
+| System  | Script                                                               |
+| ------- | -------------------------------------------------------------------- |
+| Windows | `open-ports-windows.cmd` (double-click; it asks for permission)      |
+| Linux   | `open-ports-linux.sh` (uses sudo in a terminal, or pkexec)           |
+| macOS   | `open-ports-macos.command` (double-click; it asks for your password) |
 
 Each takes other ports as two arguments, for example `open-ports-linux.sh 17271 17279`. Other firewalls (antivirus
 suites, for example) need the same two TCP ports allowed by hand.

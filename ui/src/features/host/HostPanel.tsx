@@ -113,8 +113,7 @@ function WhatHappens() {
     <ul className="flex flex-col gap-3 text-sm text-fg-2">
       <Line icon={<Server className="size-4" />}>Archmage starts an XMage server on this computer.</Line>
       <Line icon={<Router className="size-4" />}>
-        It asks your router to forward the two ports to this computer (UPnP), so friends elsewhere can reach
-        it.
+        It asks your router to forward its ports to this computer (UPnP), so friends elsewhere can reach it.
       </Line>
       <Line icon={<Shield className="size-4" />}>
         It lets the ports through this computer&apos;s firewall. Your computer may ask you for permission.

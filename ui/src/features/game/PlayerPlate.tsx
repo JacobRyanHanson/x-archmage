@@ -28,11 +28,11 @@ import { COLORLESS, MANA_COLORS } from '@/components/mtg/manaColors';
 import { ManaSymbol } from '@/components/mtg/RichText';
 import { COUNTERS, DESIGNATIONS, ZONES } from '@/components/mtg/glossary';
 import { Tooltip } from '@/components/ui/primitives';
-import { avatarUrl, isAvatarId } from '@/components/mtg/avatars';
 import { useNow } from '@/lib/useNow';
 import { usePrefs } from '@/state/prefs';
 import { sendManaType, sendUUID, type ManaType } from './actions';
 import { formatClock, type Highlighting } from './model';
+import { usePlayerAvatar } from './playerAvatar';
 import { useTable } from './table-store';
 import type { ZoneKind } from './ZoneWindows';
 
@@ -67,10 +67,10 @@ export const PlayerPlate = memo(function PlayerPlate({
   const target = hl.playerTarget(player.playerId);
   const mine = usePrefs((s) => s.myColor);
   const tint = isMe ? mine : tintFor(player.name);
-  // the player's chosen avatar (Constants.MIN..MAX_AVATAR_ID) with a light shade at its centre only, so the life
-  // total on it stays readable while the portrait itself stays clear
-  const avatar = player.userData?.avatarId;
-  const hasAvatar = isAvatarId(avatar);
+  // the player's avatar (playerAvatar) with a light shade at its centre only, so the life total on it stays
+  // readable while the portrait itself stays clear
+  const avatarSrc = usePlayerAvatar(player, isMe);
+  const hasAvatar = !!avatarSrc;
   const showZone = useTable((s) => s.showZone);
   // the zone opens in the side panel's Zones tab
   const open = (kind: ZoneKind) => showZone(`${kind}:${player.playerId}`);
@@ -99,7 +99,7 @@ export const PlayerPlate = memo(function PlayerPlate({
       style={
         hasAvatar
           ? {
-              background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.42) 0%, rgb(0 0 0 / 0.18) 50%, transparent 72%), center / cover url(${avatarUrl(avatar)}), var(--color-bg-3)`,
+              background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.42) 0%, rgb(0 0 0 / 0.18) 50%, transparent 72%), center / cover url("${avatarSrc}"), var(--color-bg-3)`,
               color: '#fff',
             }
           : {

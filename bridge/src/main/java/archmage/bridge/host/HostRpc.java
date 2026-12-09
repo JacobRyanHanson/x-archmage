@@ -14,4 +14,7 @@ public interface HostRpc {
 
     /** Stops hosting: the router's forwards removed, the server ended; answers at once. */
     HostStatus stop();
+
+    /** Something on this computer accepts connections on {@code port} (a server already running there). */
+    boolean listening(int port);
 }

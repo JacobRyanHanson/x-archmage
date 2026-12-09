@@ -12,11 +12,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Lets the hosted server's ports in through this computer's firewall, asking the OS for elevation where it needs it:
  * <ul>
- * <li>Windows: an inbound TCP rule "Archmage server" for both ports, added by an elevated {@code netsh} (UAC);</li>
+ * <li>Windows: an inbound TCP rule "Archmage server" for the ports, added by an elevated {@code netsh} (UAC);</li>
  * <li>Linux: {@code ufw allow} or {@code firewall-cmd --add-port} (runtime and permanent) through {@code pkexec}, when
  *     ufw or firewalld is active; nothing otherwise;</li>
  * <li>macOS: when the application firewall is on, {@code socketfilterfw --add/--unblockapp} for the server's java,
@@ -91,46 +92,44 @@ public final class Firewall {
                 path -> Files.readString(path, StandardCharsets.UTF_8), stateDir, apply);
     }
 
-    /** Opens {@code port} and {@code secondaryPort} (TCP, inbound) for the server run by {@code java}. */
-    public Outcome allow(int port, int secondaryPort, Path java, Progress progress) {
+    /** Opens {@code ports} (TCP, inbound) for the server run by {@code java} (and the bridge, the same java). */
+    public Outcome allow(List<Integer> ports, Path java, Progress progress) {
         try {
             switch (os) {
                 case WINDOWS:
-                    return windows(port, secondaryPort, progress);
+                    return windows(ports, progress);
                 case LINUX:
-                    return linux(port, secondaryPort, progress);
+                    return linux(ports, progress);
                 case MAC:
                     return mac(java, progress);
                 default:
                     return new Outcome("skipped", "Archmage doesn't know this system's firewall; nothing was changed.",
-                            "If friends can't connect, allow incoming TCP connections on ports " + port + " and "
-                                    + secondaryPort + " in your firewall.");
+                            manualAdvice(ports));
             }
         } catch (IOException e) {
             LOGGER.warn("Firewall step failed", e);
-            return new Outcome("warning", "Couldn't check the firewall: " + e.getMessage(),
-                    manualAdvice(port, secondaryPort));
+            return new Outcome("warning", "Couldn't check the firewall: " + e.getMessage(), manualAdvice(ports));
         }
     }
 
     // ------------------------------------------------------------------ Windows
 
-    private Outcome windows(int port, int secondaryPort, Progress progress) throws IOException {
-        if (windowsRuleCovers(port, secondaryPort)) {
-            return new Outcome("ok", "Windows Defender Firewall already lets ports " + port + " and " + secondaryPort + " in.", null);
+    private Outcome windows(List<Integer> ports, Progress progress) throws IOException {
+        if (windowsRuleCovers(ports)) {
+            return new Outcome("ok", "Windows Defender Firewall already lets " + RouterPorts.portList(ports) + " in.", null);
         }
         Path script = stateDir.resolve("open-ports.cmd");
-        String text = windowsScript(port, secondaryPort);
+        String text = windowsScript(ports);
         if (!apply) {
             return new Outcome("skipped", "Test mode: would add the inbound rule \"" + RULE_NAME + "\" for TCP "
-                    + port + " and " + secondaryPort + " (as administrator); left the firewall unchanged.", null);
+                    + RouterPorts.portList(ports) + " (as administrator); left the firewall unchanged.", null);
         }
         Files.createDirectories(stateDir);
         Files.writeString(script, text, StandardCharsets.US_ASCII);
         progress.update("Waiting for your permission: choose Yes in the Windows prompt to let friends in through the firewall.");
         CommandRunner.Result result = runner.run(windowsElevate(script), PROMPT_TIMEOUT);
-        if (windowsRuleCovers(port, secondaryPort)) {
-            return new Outcome("ok", "Allowed TCP ports " + port + " and " + secondaryPort + " through Windows Defender Firewall.",
+        if (windowsRuleCovers(ports)) {
+            return new Outcome("ok", "Allowed TCP " + RouterPorts.portList(ports) + " through Windows Defender Firewall.",
                     "If Windows asks whether Java may communicate on networks, choose Allow.");
         }
         boolean declined = result.exit() == WINDOWS_CANCELLED || result.output().contains("canceled by the user");
@@ -142,11 +141,11 @@ public final class Firewall {
                         + " communicate on networks, choose Allow.");
     }
 
-    /** {@code netsh advfirewall firewall show rule}: the rule is there and names both ports. */
-    boolean windowsRuleCovers(int port, int secondaryPort) throws IOException {
+    /** {@code netsh advfirewall firewall show rule}: the rule is there and names every port. */
+    boolean windowsRuleCovers(List<Integer> ports) throws IOException {
         CommandRunner.Result shown = runner.run(List.of("netsh", "advfirewall", "firewall", "show", "rule",
                 "name=" + RULE_NAME), CHECK_TIMEOUT);
-        return shown.ok() && mentionsPort(shown.output(), port) && mentionsPort(shown.output(), secondaryPort);
+        return shown.ok() && ports.stream().allMatch(port -> mentionsPort(shown.output(), port));
     }
 
     private static boolean mentionsPort(String output, int port) {
@@ -154,13 +153,13 @@ public final class Firewall {
     }
 
     /** The commands the elevated script runs: the old rule (other ports) out, the new one in. */
-    static String windowsScript(int port, int secondaryPort) {
+    static String windowsScript(List<Integer> ports) {
         return "@echo off\r\n"
-                + "rem Archmage: lets friends on other computers reach the server you host (TCP " + port + " and "
-                + secondaryPort + ").\r\n"
+                + "rem Archmage: lets friends on other computers reach the server you host (TCP "
+                + RouterPorts.portList(ports) + ").\r\n"
                 + "netsh advfirewall firewall delete rule name=\"" + RULE_NAME + "\" >nul 2>&1\r\n"
                 + "netsh advfirewall firewall add rule name=\"" + RULE_NAME + "\" dir=in action=allow protocol=TCP"
-                + " localport=" + port + "," + secondaryPort + " profile=any"
+                + " localport=" + joined(ports, ",") + " profile=any"
                 + " description=\"Archmage: friends joining the server you host\"\r\n"
                 + "exit /b %errorlevel%\r\n";
     }
@@ -177,7 +176,7 @@ public final class Firewall {
 
     // ------------------------------------------------------------------ Linux
 
-    private Outcome linux(int port, int secondaryPort, Progress progress) throws IOException {
+    private Outcome linux(List<Integer> ports, Progress progress) throws IOException {
         Path ufw = firstExisting(List.of(Path.of("/usr/sbin/ufw"), Path.of("/sbin/ufw")));
         boolean ufwActive = ufw != null && ufwEnabled();
         boolean firewalldActive = !ufwActive && firewalldRunning();
@@ -185,20 +184,20 @@ public final class Firewall {
             return new Outcome("ok", "No firewall is active on this computer (ufw or firewalld): nothing to change.", null);
         }
         String name = ufwActive ? "ufw" : "firewalld";
-        String marker = name + " " + port + " " + secondaryPort;
+        String marker = name + " " + joined(ports, " ");
         if (ufwActive && marker.equals(readMarker())) {
-            return new Outcome("ok", "ufw already lets ports " + port + " and " + secondaryPort + " in.", null);
+            return new Outcome("ok", "ufw already lets " + RouterPorts.portList(ports) + " in.", null);
         }
-        if (firewalldActive && firewalldAllows(port) && firewalldAllows(secondaryPort)) {
-            return new Outcome("ok", "firewalld already lets ports " + port + " and " + secondaryPort + " in.", null);
+        if (firewalldActive && ports.stream().allMatch(this::firewalldAllows)) {
+            return new Outcome("ok", "firewalld already lets " + RouterPorts.portList(ports) + " in.", null);
         }
-        List<String> command = linuxCommand(ufwActive ? ufw.toString() : null, port, secondaryPort);
+        List<String> command = linuxCommand(ufwActive ? ufw.toString() : null, ports);
         if (!apply) {
             return new Outcome("skipped", "Test mode: " + name + " is active; would run " + String.join(" ", command)
                     + "; left the firewall unchanged.", null);
         }
         Path pkexec = firstExisting(List.of(Path.of("/usr/bin/pkexec"), Path.of("/bin/pkexec")));
-        String manual = linuxManual(ufwActive, port, secondaryPort);
+        String manual = linuxManual(ufwActive, ports);
         if (pkexec == null) {
             return new Outcome("warning", name + " is active, and Archmage can't ask for your password here (no pkexec).",
                     "Friends may be blocked. In a terminal, run: " + manual);
@@ -207,7 +206,7 @@ public final class Firewall {
         CommandRunner.Result result = runner.run(command, PROMPT_TIMEOUT);
         if (result.ok()) {
             writeMarker(marker);
-            return new Outcome("ok", "Allowed TCP ports " + port + " and " + secondaryPort + " through " + name + ".", null);
+            return new Outcome("ok", "Allowed TCP " + RouterPorts.portList(ports) + " through " + name + ".", null);
         }
         boolean declined = result.exit() == 126 || result.exit() == 127;
         return new Outcome("warning", declined
@@ -217,24 +216,28 @@ public final class Firewall {
                         + " open-ports-linux.sh from the Archmage folder, or in a terminal: " + manual);
     }
 
-    /** One pkexec prompt for both ports: {@code ufw} when given, else firewalld (now and after a restart). */
-    static List<String> linuxCommand(String ufw, int port, int secondaryPort) {
+    /** One pkexec prompt for every port: {@code ufw} when given, else firewalld (now and after a restart). */
+    static List<String> linuxCommand(String ufw, List<Integer> ports) {
         String script;
         if (ufw != null) {
-            script = ufw + " allow " + port + "/tcp comment Archmage && " + ufw + " allow " + secondaryPort
-                    + "/tcp comment Archmage";
+            script = ports.stream().map(p -> ufw + " allow " + p + "/tcp comment Archmage")
+                    .collect(Collectors.joining(" && "));
         } else {
-            String ports = "--add-port=" + port + "/tcp --add-port=" + secondaryPort + "/tcp";
-            script = "firewall-cmd " + ports + " && firewall-cmd --permanent " + ports;
+            String add = firewalldPorts(ports);
+            script = "firewall-cmd " + add + " && firewall-cmd --permanent " + add;
         }
         return List.of("pkexec", "/bin/sh", "-c", script);
     }
 
-    private static String linuxManual(boolean ufw, int port, int secondaryPort) {
+    private static String linuxManual(boolean ufw, List<Integer> ports) {
+        String add = firewalldPorts(ports);
         return ufw
-                ? "sudo ufw allow " + port + "/tcp && sudo ufw allow " + secondaryPort + "/tcp"
-                : "sudo firewall-cmd --add-port=" + port + "/tcp --add-port=" + secondaryPort + "/tcp && sudo firewall-cmd"
-                + " --permanent --add-port=" + port + "/tcp --add-port=" + secondaryPort + "/tcp";
+                ? ports.stream().map(p -> "sudo ufw allow " + p + "/tcp").collect(Collectors.joining(" && "))
+                : "sudo firewall-cmd " + add + " && sudo firewall-cmd --permanent " + add;
+    }
+
+    private static String firewalldPorts(List<Integer> ports) {
+        return ports.stream().map(p -> "--add-port=" + p + "/tcp").collect(Collectors.joining(" "));
     }
 
     /** {@code /etc/ufw/ufw.conf} (readable by anyone) says whether ufw is enabled; {@code ufw status} needs root. */
@@ -346,9 +349,13 @@ public final class Firewall {
         return newline < 0 ? trimmed : trimmed.substring(0, newline).trim();
     }
 
-    private static String manualAdvice(int port, int secondaryPort) {
-        return "If friends can't connect, allow incoming TCP connections on ports " + port + " and " + secondaryPort
+    private static String manualAdvice(List<Integer> ports) {
+        return "If friends can't connect, allow incoming TCP connections on " + RouterPorts.portList(ports)
                 + " in your firewall.";
+    }
+
+    private static String joined(List<Integer> ports, String separator) {
+        return ports.stream().map(String::valueOf).collect(Collectors.joining(separator));
     }
 
 }

@@ -227,40 +227,8 @@
   }
 }
 
-/* Table surfaces: a coloured glow under the board, a vignette toward the edges and faint film grain so the
-   table reads as a surface rather than flat black. */
+/* Table surfaces */
 @layer components {
-  .table-surface {
-    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background:
-      var(--grain),
-      radial-gradient(
-        ellipse 85% 70% at 50% 42%,
-        var(--table-glow) 0%,
-        var(--table-mid) 48%,
-        var(--table-edge) 100%
-      );
-  }
-  .table-slate {
-    --table-glow: #223047;
-    --table-mid: #141c28;
-    --table-edge: #0a0d13;
-  }
-  .table-arcane {
-    --table-glow: #2c2350;
-    --table-mid: #17142b;
-    --table-edge: #0b0a14;
-  }
-  .table-felt {
-    --table-glow: #183a33;
-    --table-mid: #0f211e;
-    --table-edge: #080f0e;
-  }
-  .table-ember {
-    --table-glow: #33261a;
-    --table-mid: #1a140f;
-    --table-edge: #0c0a08;
-  }
   /* photo tables (Poly Haven CC0 textures, pre-darkened tiles in public/tables): a soft light pool over the
      play area and a vignette toward the edges keep cards and plates legible on any surface */
   .table-photo {
@@ -277,23 +245,50 @@
   .table-walnut {
     --table-img: url('/tables/walnut.webp');
   }
-  .table-leather {
-    --table-img: url('/tables/leather.webp');
-  }
-  .table-slate-stone {
-    --table-img: url('/tables/slate.webp');
-  }
-  .table-marble {
-    --table-img: url('/tables/marble.webp');
-  }
   .table-tavern {
     --table-img: url('/tables/tavern.webp');
   }
-  .table-felt-cloth {
-    --table-img: url('/tables/felt.webp');
+  .table-rosewood {
+    --table-img: url('/tables/rosewood.webp');
   }
-  .table-velvet {
-    --table-img: url('/tables/velvet.webp');
+  .table-cherry {
+    --table-img: url('/tables/cherry.webp');
+  }
+  .table-oak {
+    --table-img: url('/tables/oak.webp');
+  }
+  .table-smoked {
+    --table-img: url('/tables/smoked.webp');
+  }
+  .table-herringbone {
+    --table-img: url('/tables/herringbone.webp');
+  }
+  .table-cedar {
+    --table-img: url('/tables/cedar.webp');
+  }
+  .table-barn {
+    --table-img: url('/tables/barn.webp');
+  }
+  .table-driftwood {
+    --table-img: url('/tables/driftwood.webp');
+  }
+  .table-pine {
+    --table-img: url('/tables/pine.webp');
+  }
+  .table-saddle {
+    --table-img: url('/tables/saddle.webp');
+  }
+  /* an uploaded picture (customImages): one image over the whole table, darker, since any photo can be bright */
+  .table-custom {
+    background:
+      radial-gradient(
+        ellipse 120% 105% at 50% 50%,
+        rgb(0 0 0 / 0.3) 0%,
+        rgb(0 0 0 / 0.42) 55%,
+        rgb(0 0 0 / 0.62) 100%
+      ),
+      var(--custom-table-img, none) center / cover no-repeat,
+      #0c0d10;
   }
 }
 

@@ -9,7 +9,7 @@
  * or the selection when it's dragged. Right-click: hide, show the hidden, select the same cards, invert, duplicate.
  */
 import clsx from 'clsx';
-import { FlipHorizontal2, Rows2 } from 'lucide-react';
+import { FlipHorizontal2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { CARD_ROUNDED, cardHeight } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
@@ -24,7 +24,7 @@ import {
 } from '@/components/mtg/cardSort';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
-import { SectionTitle, Segmented, Select, Tooltip } from '@/components/ui/primitives';
+import { SectionTitle, Segmented, Select } from '@/components/ui/primitives';
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
 import { observeSize } from '../game/resize';
@@ -179,7 +179,7 @@ export function DeckGrid({
     report();
     return observeSize(el, report);
   }, [onHeaderHeight]);
-  const { sortBy, separateCreatures, view } = settings;
+  const { sortBy, view } = settings;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the card right-clicked for the menu (null: the grid's empty space) */
   const [menuCard, setMenuCard] = useState<DeckCard | null>(null);
@@ -262,7 +262,7 @@ export function DeckGrid({
   );
 
   const cardsView = () => {
-    const grid = sortIntoGrid(ordered, sortable, sortBy, separateCreatures);
+    const grid = sortIntoGrid(ordered, sortable, sortBy);
     if (!grid.rows.length) return empty;
     return (
       <div className="flex flex-col gap-4">
@@ -279,7 +279,7 @@ export function DeckGrid({
               const total = grid.rows.reduce((n, rr) => n + (rr[col]?.length ?? 0), 0);
               return (
                 <div key={grid.columns[col] ?? col} className="shrink-0" style={{ width: cardWidth }}>
-                  {r === 0 || !separateCreatures ? (
+                  {r === 0 ? (
                     <div className="mb-2 flex h-5 items-center gap-1.5 text-xs text-fg-2">
                       <span className="min-w-0 truncate font-medium">
                         {grid.columns[col] ? <RichText text={grid.columns[col]} /> : 'Cards'}
@@ -389,24 +389,6 @@ export function DeckGrid({
                 ariaLabel={`Sort the ${title.toLowerCase()} by`}
                 className="h-7 w-36 px-2.5 text-xs"
               />
-              {view === 'cards' ? (
-                <Tooltip content="Creatures in a separate row">
-                  <button
-                    type="button"
-                    aria-label="Creatures in a separate row"
-                    aria-pressed={separateCreatures}
-                    onClick={() => onSettings({ ...settings, separateCreatures: !separateCreatures })}
-                    className={clsx(
-                      'grid size-7 shrink-0 cursor-pointer place-items-center rounded-sm transition-colors',
-                      separateCreatures
-                        ? 'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_var(--color-accent)]'
-                        : 'text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:text-fg',
-                    )}
-                  >
-                    <Rows2 className="size-4" />
-                  </button>
-                </Tooltip>
-              ) : null}
               <Segmented<'cards' | 'list'>
                 size="sm"
                 value={view}

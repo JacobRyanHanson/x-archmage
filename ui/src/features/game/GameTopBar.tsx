@@ -47,7 +47,7 @@ import {
 import { turnText } from './model';
 import { OpponentSwitch, type OpponentView } from './OpponentSwitch';
 import { PhaseStrip } from './PhaseStrip';
-import { TABLE_SURFACES } from './table-backgrounds';
+import { useTableSurfaces } from './table-backgrounds';
 import { useTable } from './table-store';
 
 type Confirm = { title: string; body: string; action: string; run: () => void } | null;
@@ -404,10 +404,11 @@ function ReplayControls({ gameId, onStop }: { gameId: string; onStop: () => void
 function TableMenu() {
   const current = usePrefs((s) => s.tableBackground);
   const set = usePrefs((s) => s.set);
+  const surfaces = useTableSurfaces();
   return (
     <DropdownSub label="Table" icon={<Palette />}>
       <div className="grid grid-cols-3 gap-0.5 p-0.5">
-        {TABLE_SURFACES.map((t) => (
+        {surfaces.map((t) => (
           <DropdownTile
             key={t.id}
             label={t.label}
@@ -415,6 +416,7 @@ function TableMenu() {
             onSelect={() => set('tableBackground', t.id)}
           >
             <span
+              style={t.style}
               className={clsx(
                 'block h-14 w-24 rounded-[5px]',
                 t.className,

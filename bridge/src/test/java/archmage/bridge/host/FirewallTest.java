@@ -48,8 +48,10 @@ class FirewallTest {
         }, state, apply);
     }
 
+    private static final List<Integer> PORTS = List.of(17171, 17179, 17172);
+
     private Firewall.Outcome allow(Firewall firewall) {
-        return firewall.allow(17171, 17179, JAVA, progress::add);
+        return firewall.allow(PORTS, JAVA, progress::add);
     }
 
     private static CommandRunner.Result result(int exit, String output) {
@@ -60,7 +62,7 @@ class FirewallTest {
 
     @Test
     void windowsWithTheRuleInPlaceChangesNothing() {
-        answers = c -> c.startsWith("netsh") ? result(0, "Rule Name: Archmage server\nLocalPort: 17171,17179\n") : result(1, "");
+        answers = c -> c.startsWith("netsh") ? result(0, "Rule Name: Archmage server\nLocalPort: 17171,17179,17172\n") : result(1, "");
 
         Firewall.Outcome outcome = allow(firewall(Firewall.Os.WINDOWS, Set.of(), true));
 
@@ -74,7 +76,7 @@ class FirewallTest {
         answers = c -> {
             if (c.startsWith("netsh")) {
                 return ++shows[0] == 1 ? result(1, "No rules match the specified criteria.")
-                        : result(0, "LocalPort: 17171,17179");
+                        : result(0, "LocalPort: 17171,17179,17172");
             }
             return result(0, "");
         };
@@ -89,7 +91,7 @@ class FirewallTest {
         assertThat(script).contains("Start-Process -FilePath '" + state.resolve("open-ports.cmd").toAbsolutePath() + "' -Verb RunAs -Wait");
         assertThat(Files.readString(state.resolve("open-ports.cmd"))).contains(
                 "netsh advfirewall firewall add rule name=\"Archmage server\" dir=in action=allow protocol=TCP"
-                        + " localport=17171,17179 profile=any");
+                        + " localport=17171,17179,17172 profile=any");
         assertThat(progress).singleElement().asString().contains("Windows prompt");
     }
 
@@ -100,7 +102,7 @@ class FirewallTest {
         allow(firewall(Firewall.Os.WINDOWS, Set.of(), true));
 
         assertThat(ran).anyMatch(c -> c.startsWith("powershell.exe"));
-        assertThat(Firewall.windowsScript(17171, 17179)).contains("delete rule name=\"Archmage server\"");
+        assertThat(Firewall.windowsScript(PORTS)).contains("delete rule name=\"Archmage server\"");
     }
 
     @Test
@@ -146,7 +148,7 @@ class FirewallTest {
 
         assertThat(outcome.state()).isEqualTo("ok");
         assertThat(ran).containsExactly("pkexec /bin/sh -c /usr/sbin/ufw allow 17171/tcp comment Archmage"
-                + " && /usr/sbin/ufw allow 17179/tcp comment Archmage");
+                + " && /usr/sbin/ufw allow 17179/tcp comment Archmage && /usr/sbin/ufw allow 17172/tcp comment Archmage");
 
         ran.clear();
         assertThat(allow(firewall(Firewall.Os.LINUX, existing, true)).message()).contains("already");
@@ -162,7 +164,7 @@ class FirewallTest {
 
         assertThat(outcome.state()).isEqualTo("warning");
         assertThat(outcome.message()).contains("declined");
-        assertThat(outcome.advice()).contains("sudo ufw allow 17171/tcp && sudo ufw allow 17179/tcp");
+        assertThat(outcome.advice()).contains("sudo ufw allow 17171/tcp && sudo ufw allow 17179/tcp && sudo ufw allow 17172/tcp");
     }
 
     @Test
@@ -173,8 +175,8 @@ class FirewallTest {
         Firewall.Outcome outcome = allow(firewall(Firewall.Os.LINUX, Set.of("/usr/bin/pkexec"), true));
 
         assertThat(outcome.state()).isEqualTo("ok");
-        assertThat(ran).last().isEqualTo("pkexec /bin/sh -c firewall-cmd --add-port=17171/tcp --add-port=17179/tcp"
-                + " && firewall-cmd --permanent --add-port=17171/tcp --add-port=17179/tcp");
+        assertThat(ran).last().isEqualTo("pkexec /bin/sh -c firewall-cmd --add-port=17171/tcp --add-port=17179/tcp --add-port=17172/tcp"
+                + " && firewall-cmd --permanent --add-port=17171/tcp --add-port=17179/tcp --add-port=17172/tcp");
     }
 
     @Test

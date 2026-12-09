@@ -28,22 +28,26 @@ import {
   MessageSquareText,
   Monitor,
   UserRound,
+  Users,
   Volume2,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { AVATAR_IDS, avatarUrl } from '@/components/mtg/avatars';
 import {
   Button,
   Dialog,
   SectionTitle,
   Segmented,
-  Select,
   Spinner,
   Switch,
   Tooltip,
 } from '@/components/ui/primitives';
-import { TABLE_SURFACES } from '@/features/game/table-backgrounds';
+import { useTableSurfaces } from '@/features/game/table-backgrounds';
+import { useCustomImages } from '@/state/customImages';
+import { AddPictureTile, DeleteMenu } from './PictureUpload';
+import { customTableId, removePicture } from '@/state/customImages';
+import type { TableSurface } from '@/features/game/table-backgrounds';
 import { useApp } from '@/state/app';
 import {
   PLAYER_COLORS,
@@ -495,41 +499,92 @@ function CheckBox({ checked, onChange, label }: { checked: boolean; onChange: ()
 }
 
 function AvatarSection({ selected, onChoose }: { selected: number; onChoose: (id: number) => void }) {
+  const pictures = useCustomImages((s) => s.avatar);
+  const own = usePrefs((s) => s.customAvatar);
+  const setOwn = (id: string | null) => usePrefs.getState().set('customAvatar', id);
   return (
-    <>
-      <p className="mb-4 text-sm text-fg-2">
-        Other players see it beside your name. A new choice is kept and sent right away.
-      </p>
+    <Group>
       <div
         role="radiogroup"
         aria-label="Avatar"
-        className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-3"
+        className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-3 p-4"
       >
         {AVATAR_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={id === selected}
-            aria-label={`Avatar ${id}`}
-            onClick={() => onChoose(id)}
-            className={clsx(
-              'relative aspect-square cursor-pointer overflow-hidden rounded-lg transition-[box-shadow,transform] duration-150 hover:-translate-y-0.5',
-              id === selected
-                ? 'shadow-[0_0_0_2px_var(--color-accent),0_6px_18px_rgb(0_0_0/0.5)]'
-                : 'shadow-[0_0_0_1px_var(--color-line-strong)] hover:shadow-[0_0_0_1px_var(--color-fg-muted)]',
-            )}
-          >
-            <img src={avatarUrl(id)} alt="" className="size-full object-cover" draggable={false} />
-            {id === selected ? (
-              <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
-                <Check className="size-3.5" strokeWidth={3} />
-              </span>
-            ) : null}
-          </button>
+          <DeleteMenu key={id}>
+            <AvatarTile
+              src={avatarUrl(id)}
+              label={`Avatar ${id}`}
+              selected={!own && id === selected}
+              shown={!!own && id === selected}
+              onSelect={() => {
+                setOwn(null);
+                onChoose(id);
+              }}
+            />
+          </DeleteMenu>
         ))}
+        {pictures.map((p, i) => (
+          <DeleteMenu key={p.id} onDelete={() => removePicture('avatar', p.id)}>
+            <AvatarTile
+              src={p.url}
+              label={`Your picture ${i + 1}`}
+              selected={own === p.id}
+              onSelect={() => setOwn(p.id)}
+            />
+          </DeleteMenu>
+        ))}
+        <AddPictureTile kind="avatar" onAdded={setOwn} shape="aspect-square rounded-lg" />
       </div>
-    </>
+    </Group>
+  );
+}
+
+/** an avatar to pick; `shown`: the built-in one other players see while you show a picture of your own */
+function AvatarTile({
+  src,
+  label,
+  selected,
+  shown = false,
+  onSelect,
+  ...rest
+}: {
+  src: string;
+  label: string;
+  selected: boolean;
+  shown?: boolean;
+  onSelect: () => void;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      {...rest}
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      onClick={onSelect}
+      className={clsx(
+        'relative aspect-square cursor-pointer overflow-hidden rounded-lg transition-[box-shadow,transform] duration-150 hover:-translate-y-0.5',
+        selected
+          ? 'shadow-[0_0_0_2px_var(--color-accent),0_6px_18px_rgb(0_0_0/0.5)]'
+          : 'shadow-[0_0_0_1px_var(--color-line-strong)] hover:shadow-[0_0_0_1px_var(--color-fg-muted)]',
+      )}
+    >
+      <img src={src} alt="" className="size-full object-cover" draggable={false} />
+      {selected ? (
+        <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+      ) : shown ? (
+        <Tooltip content="Other players see this one, except on servers hosted with Archmage">
+          <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-bg-0/85 text-fg shadow-pop">
+            <Users
+              className="size-3"
+              aria-label="Other players see this one, except on servers hosted with Archmage"
+            />
+          </span>
+        </Tooltip>
+      ) : null}
+    </button>
   );
 }
 
@@ -540,78 +595,141 @@ const CARD_SIZES: { value: CardSize; label: string }[] = [
   { value: 'lg', label: 'Large' },
 ];
 
+/**
+ * The table surfaces as tiles to pick from, then your own pictures (any number, only you see them) and a tile to add
+ * one. Right-click one of your pictures to delete it; the built-in surfaces stay.
+ */
+function TableSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
+  const surfaces = useTableSurfaces();
+  const remove = (id: TableBackground) => {
+    if (prefs.tableBackground === id) set('tableBackground', 'walnut');
+    return removePicture('table', id.slice('custom:'.length));
+  };
+  return (
+    <Group title="Table">
+      <div role="radiogroup" aria-label="Table" className="grid grid-cols-4 gap-3 p-4">
+        {surfaces.map((t) => (
+          <DeleteMenu key={t.id} onDelete={t.id.startsWith('custom:') ? () => remove(t.id) : undefined}>
+            <TableTile
+              surface={t}
+              selected={t.id === prefs.tableBackground}
+              onSelect={() => set('tableBackground', t.id)}
+            />
+          </DeleteMenu>
+        ))}
+        <AddPictureTile
+          kind="table"
+          onAdded={(id) => set('tableBackground', customTableId(id))}
+          shape="aspect-[16/10] rounded-md"
+          label="Add picture"
+        />
+      </div>
+    </Group>
+  );
+}
+
+function TableTile({
+  surface,
+  selected,
+  onSelect,
+  ...rest
+}: {
+  surface: TableSurface;
+  selected: boolean;
+  onSelect: () => void;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      {...rest}
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className="group flex cursor-pointer flex-col items-start gap-1.5 text-left"
+    >
+      <span
+        style={surface.style}
+        className={clsx(
+          'relative block aspect-[16/10] w-full rounded-md transition-shadow',
+          surface.className,
+          selected
+            ? 'shadow-[0_0_0_2px_var(--color-accent)]'
+            : 'shadow-[inset_0_0_0_1px_var(--color-line-strong)] group-hover:shadow-[inset_0_0_0_1px_var(--color-fg-muted)]',
+        )}
+      >
+        {selected ? (
+          <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
+            <Check className="size-3.5" strokeWidth={3} />
+          </span>
+        ) : null}
+      </span>
+      <span className={clsx('text-xs', selected ? 'text-fg' : 'text-fg-2')}>{surface.label}</span>
+    </button>
+  );
+}
+
 function DisplaySection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
   const scale = (SCALES.find((s) => Number(s) === prefs.uiScale) ?? '1') as (typeof SCALES)[number];
   return (
-    <Group>
-      <Row
-        label="Interface size"
-        hint="Text and controls throughout the app."
-        control={
-          <Segmented
-            size="sm"
-            value={scale}
-            onChange={(v) => set('uiScale', Number(v))}
-            options={SCALES.map((s) => ({ value: s, label: `${Math.round(Number(s) * 100)}%` }))}
-          />
-        }
-      />
-      <Row
-        label="Battlefield card size"
-        control={
-          <Segmented
-            size="sm"
-            value={prefs.battlefieldCardSize}
-            onChange={(v) => set('battlefieldCardSize', v)}
-            options={CARD_SIZES}
-          />
-        }
-      />
-      <Toggle
-        label="Scroll a full hand"
-        hint="When your hand holds more cards than fit side by side, they wrap into rows you scroll instead of overlapping."
-        checked={prefs.handScroll}
-        onChange={(v) => set('handScroll', v)}
-      />
-      <Row
-        label="Table"
-        hint="The surface the game is played on."
-        control={
-          <Select<TableBackground>
-            value={prefs.tableBackground}
-            onChange={(v) => set('tableBackground', v)}
-            options={TABLE_SURFACES.map((t) => ({ value: t.id, label: t.label }))}
-            ariaLabel="Table"
-            className="h-8 w-36"
-          />
-        }
-      />
-      <Row
-        label="Card preview delay"
-        hint="How long you point at a card in a game before its large preview opens."
-        control={
-          <span className="flex items-center gap-3">
-            <input
-              type="range"
-              min={0}
-              max={1500}
-              step={50}
-              value={prefs.hoverDelayMs}
-              onChange={(e) => set('hoverDelayMs', Number(e.target.value))}
-              aria-label="Card preview delay"
-              className="w-40 accent-[var(--color-accent)]"
+    <>
+      <Group>
+        <Row
+          label="Interface size"
+          hint="Text and controls throughout the app."
+          control={
+            <Segmented
+              size="sm"
+              value={scale}
+              onChange={(v) => set('uiScale', Number(v))}
+              options={SCALES.map((s) => ({ value: s, label: `${Math.round(Number(s) * 100)}%` }))}
             />
-            <span className="tabular w-14 text-right text-sm text-fg-2">{prefs.hoverDelayMs} ms</span>
-          </span>
-        }
-      />
-      <Toggle
-        label="Reduce motion"
-        hint="Fewer animations: cards and dialogs appear without moving."
-        checked={prefs.reducedMotion}
-        onChange={(v) => set('reducedMotion', v)}
-      />
-    </Group>
+          }
+        />
+        <Row
+          label="Battlefield card size"
+          control={
+            <Segmented
+              size="sm"
+              value={prefs.battlefieldCardSize}
+              onChange={(v) => set('battlefieldCardSize', v)}
+              options={CARD_SIZES}
+            />
+          }
+        />
+        <Toggle
+          label="Scroll a full hand"
+          hint="When your hand holds more cards than fit side by side, they wrap into rows you scroll instead of overlapping."
+          checked={prefs.handScroll}
+          onChange={(v) => set('handScroll', v)}
+        />
+        <Row
+          label="Card preview delay"
+          hint="How long you point at a card in a game before its large preview opens."
+          control={
+            <span className="flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={1500}
+                step={50}
+                value={prefs.hoverDelayMs}
+                onChange={(e) => set('hoverDelayMs', Number(e.target.value))}
+                aria-label="Card preview delay"
+                className="w-40 accent-[var(--color-accent)]"
+              />
+              <span className="tabular w-14 text-right text-sm text-fg-2">{prefs.hoverDelayMs} ms</span>
+            </span>
+          }
+        />
+        <Toggle
+          label="Reduce motion"
+          hint="Fewer animations: cards and dialogs appear without moving."
+          checked={prefs.reducedMotion}
+          onChange={(v) => set('reducedMotion', v)}
+        />
+      </Group>
+      <TableSection prefs={prefs} set={set} />
+    </>
   );
 }
 

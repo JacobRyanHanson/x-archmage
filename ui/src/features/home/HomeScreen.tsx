@@ -5,12 +5,20 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cards } from '@/bridge/client';
 import { imageUrl } from '@/components/mtg/CardImage';
-import { Button, ConfirmDialog, Dialog, ErrorLine, Field, Input, Spinner } from '@/components/ui/primitives';
+import { Button, ConfirmDialog, Dialog, Field, Input, Spinner } from '@/components/ui/primitives';
 import { openPreferences } from '@/features/settings/preferences-store';
 import { openFreeEditor } from '@/features/deckeditor/editor-store';
 import { HostEntry, HostPanel } from '@/features/host/HostPanel';
-import { isHosting, openHostPanel, quitApp, useHost } from '@/features/host/host-store';
-import { connectToServer } from '@/state/session';
+import {
+  closeHostPanel,
+  ensureLocalServer,
+  isHosting,
+  isThisComputer,
+  openHostPanel,
+  quitApp,
+  useHost,
+} from '@/features/host/host-store';
+import { connectToServer, lastNoticeId, reportConnectFailure } from '@/state/session';
 import { useApp } from '@/state/app';
 import { usePrefs, type ServerEntry } from '@/state/prefs';
 import { AccountDialog } from './AccountDialog';
@@ -38,10 +46,11 @@ export function HomeScreen() {
   const [username, setUsername] = useState(() => usePrefs.getState().username);
   const [password, setPassword] = useState('');
   const [serverId, setServerId] = useState(() => usePrefs.getState().lastServerId);
-  const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ServerEntry | null>(null);
   const [account, setAccount] = useState<'register' | 'reset' | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  /** Connect is starting this computer's server first (ensureLocalServer) */
+  const [starting, setStarting] = useState(false);
   const appMode = useHost((s) => s.appMode);
   const quit = useHost((s) => s.quit);
   const hosting = useHost((s) => isHosting(s.status));
@@ -50,10 +59,20 @@ export function HomeScreen() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!server || !username.trim()) return;
-    setError(null);
     prefs.patch({ username: username.trim(), lastServerId: server.id });
+    // a server on this computer: the one already running there, or Host a server starts one first
+    if (isThisComputer(server.host)) {
+      setStarting(true);
+      const problem = await ensureLocalServer(server.port).finally(() => setStarting(false));
+      if (problem) {
+        useApp.getState().notify({ tone: 'danger', title: problem });
+        return;
+      }
+    }
+    const before = lastNoticeId();
     const result = await connectToServer(server, username.trim(), password);
-    if (!result.ok) setError(result.error);
+    if (result.ok) closeHostPanel();
+    else reportConnectFailure(result.error, before);
   };
 
   return (
@@ -126,15 +145,13 @@ export function HomeScreen() {
               </Field>
             </div>
 
-            <ErrorLine error={error} />
-
             <div className="flex flex-col items-stretch gap-2">
               <Button
                 type="submit"
                 variant="primary"
                 size="lg"
                 className="w-full"
-                loading={connection === 'connecting'}
+                loading={connection === 'connecting' || starting}
                 disabled={!username.trim()}
               >
                 Connect

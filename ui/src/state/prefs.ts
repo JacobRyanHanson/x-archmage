@@ -1,3 +1,4 @@
+import { AVATAR_IDS, isAvatarId } from '@/components/mtg/avatars';
 import type { SortBy } from '@/components/mtg/cardSort';
 import { DEFAULT_ALT_HOTKEYS, DEFAULT_HOTKEYS, type HotkeyId, type KeyBinding } from './hotkeyDefaults';
 import type { ProfanityLevel } from './profanity';
@@ -32,33 +33,32 @@ export const DEFAULT_SERVERS: ServerEntry[] = [
 
 export type CardSize = 'sm' | 'md' | 'lg';
 
-/** Game table surfaces (see features/game/table-backgrounds.ts). */
-export type TableBackground =
-  | 'walnut'
-  | 'leather'
-  | 'stone'
-  | 'marble'
-  | 'tavern'
-  | 'felt'
-  | 'velvet'
-  | 'midnight'
-  | 'arcane'
-  | 'moss'
-  | 'ember'
-  | 'plain';
+/** The built-in game table surfaces (see features/game/table-backgrounds.ts); `custom:<id>` is one of your own pictures. */
+export const BUILT_IN_TABLES = [
+  'walnut',
+  'tavern',
+  'rosewood',
+  'cherry',
+  'oak',
+  'smoked',
+  'herringbone',
+  'cedar',
+  'barn',
+  'driftwood',
+  'pine',
+  'saddle',
+] as const;
+export type TableBackground = (typeof BUILT_IN_TABLES)[number] | `custom:${string}`;
 
 /** Purely visual and local preferences. Server-relevant settings live in `userData` and are sent as-is. */
 export interface DeckGridSettings {
   sortBy: SortBy;
-  /** creatures in a first row of their own (cards view) */
-  separateCreatures: boolean;
   /** card images in columns, or a deck list */
   view: 'cards' | 'list';
 }
 
 export const DECK_GRID_DEFAULTS: DeckGridSettings = {
   sortBy: 'Card Type',
-  separateCreatures: false,
   view: 'cards',
 };
 
@@ -131,6 +131,9 @@ export interface Prefs {
   hoverDelayMs: number;
   battlefieldCardSize: CardSize;
   tableBackground: TableBackground;
+  /** the id of your own uploaded picture (customImages) shown on your plate instead of your built-in avatar; only
+   * you see it. null: the built-in one */
+  customAvatar: string | null;
   /** the game's right panel (stack, log, chat) folded to a strip of icons */
   sidePanelCollapsed: boolean;
   /** the hand folded to a strip of card tops (a hovered card still rises in full), leaving the table more room */
@@ -212,6 +215,7 @@ export const usePrefs = create<Prefs & PrefsActions>()(
       hoverDelayMs: 300,
       battlefieldCardSize: 'md',
       tableBackground: 'walnut',
+      customAvatar: null,
       sidePanelCollapsed: false,
       handCollapsed: false,
       handScroll: false,
@@ -288,3 +292,14 @@ export const currentServer = (prefs: Pick<Prefs, 'servers' | 'lastServerId'>): S
 /** its host, which keys the per-server lists (the ignore list); empty if there is none */
 export const currentHost = (prefs: Pick<Prefs, 'servers' | 'lastServerId'>): string =>
   currentServer(prefs)?.host ?? '';
+
+/**
+ * Everyone has a built-in avatar: a new player gets a random one (rather than the server's default for all), as does
+ * a saved one outside the built-in range. Run once at startup, after the saved preferences are read.
+ */
+export function ensureAvatar(): void {
+  const { userData, set } = usePrefs.getState();
+  if (isAvatarId(userData?.avatarId)) return;
+  const avatarId = AVATAR_IDS[Math.floor(Math.random() * AVATAR_IDS.length)]!;
+  set('userData', { ...(userData ?? {}), avatarId });
+}

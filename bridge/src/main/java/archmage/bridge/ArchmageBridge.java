@@ -78,7 +78,13 @@ public final class ArchmageBridge {
         AppLifecycle.keepAlive(host::isRunning);
         rpc.require(NeedsCardDatabase.class, cards::awaitReady);
         rpc.readArgument(TournamentOptions.class, BridgeService::tournamentOptions);
-        rpc.readArgument(Connection.class, json -> ControlSocketFactory.connectingTo(Json.GSON.fromJson(json, Connection.class)));
+        // players' own avatar pictures, on servers hosted with Archmage (the key lives beside the decks)
+        SharedPictures pictures = new SharedPictures(Path.of("picture-key").toAbsolutePath());
+        rpc.readArgument(Connection.class, json -> {
+            Connection connection = Json.GSON.fromJson(json, Connection.class);
+            pictures.connectingTo(connection);
+            return ControlSocketFactory.connectingTo(connection);
+        });
         ControlSocketFactory.install();
 
         ScheduledExecutorService pinger = Executors.newSingleThreadScheduledExecutor(Threads.daemon("archmage-ping"));
@@ -120,6 +126,31 @@ public final class ArchmageBridge {
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
+        }, imageWork)));
+        // PUT and DELETE need a CORS preflight this server doesn't answer, so only the UI itself can set the picture
+        app.put("/api/pictures/mine", ctx -> {
+            byte[] body = ctx.bodyAsBytes();
+            String type = archmage.bridge.host.PictureHost.imageType(body);
+            if (body.length > archmage.bridge.host.PictureHost.MAX_BYTES || type == null) {
+                ctx.status(415);
+                return;
+            }
+            pictures.setMine(new SharedPictures.Picture(body, type));
+            ctx.status(204);
+        });
+        app.delete("/api/pictures/mine", ctx -> {
+            pictures.setMine(null);
+            ctx.status(204);
+        });
+        app.get("/api/pictures/avatar/{name}", ctx -> ctx.future(() -> CompletableFuture.runAsync(() -> {
+            Optional<SharedPictures.Picture> picture = pictures.get(ctx.pathParam("name"));
+            ctx.header("Cache-Control", "no-cache");
+            if (picture.isEmpty()) {
+                ctx.status(404);
+                return;
+            }
+            ctx.header("X-Content-Type-Options", "nosniff");
+            ctx.contentType(picture.get().type()).result(picture.get().bytes());
         }, imageWork)));
         app.ws("/ws", ws -> configureSocket(ws, port, hub, rpc, feeds));
         app.start("127.0.0.1", port);

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,8 +21,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * "Host a server" (RPC target {@code host}): starts an XMage server on this computer, forwards its two ports on the
- * router (UPnP) and lets them through the firewall, and reports each step as {@code hostStatus} events. Stopping (and
+ * "Host a server" (RPC target {@code host}): starts an XMage server on this computer, and beside it the players'
+ * pictures ({@link PictureHost}, on the server's port + 1), forwards the three ports on the router (UPnP) and lets
+ * them through the firewall, and reports each step as {@code hostStatus} events. Stopping (and
  * the bridge's exit) removes the router's forwards and ends the server. The firewall rules stay: they only let in
  * what a running server listens for.
  * <p>
@@ -35,6 +37,8 @@ public final class HostService implements HostRpc {
     public static final int DEFAULT_SECONDARY_PORT = 17179;
     public static final String DRY_RUN_PROPERTY = "archmage.host.dryRun";
     private static final long RENEW_HOURS = 6;
+    private static final int LISTEN_CHECK_MS = 500;
+    private static final InetAddress LOOPBACK_V6 = loopbackV6();
 
     private static final HostStatus.Step NOT_RUNNING = new HostStatus.Step("idle", "Not running.");
     private static final HostStatus.Step NOT_CHECKED = new HostStatus.Step("idle", "Not checked yet.");
@@ -64,6 +68,7 @@ public final class HostService implements HostRpc {
     /** bumped by each start and stop: work for an earlier one finds it changed and leaves the state alone */
     private int generation;
     private HostedServer process;
+    private PictureHost pictureHost;
     private RouterPorts routerPorts;
 
     /** {@code publish} sends each new status to the UI; the hosted server lives in {@code <working dir>/server}. */
@@ -153,12 +158,31 @@ public final class HostService implements HostRpc {
         renewals.shutdownNow();
     }
 
+    @Override
+    public boolean listening(int port) {
+        if (port < 1 || port > 65535) {
+            return false;
+        }
+        for (InetAddress loopback : List.of(InetAddress.getLoopbackAddress(), LOOPBACK_V6)) {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(loopback, port), LISTEN_CHECK_MS);
+                return true;
+            } catch (IOException e) {
+                // nothing there on this address
+            }
+        }
+        return false;
+    }
+
     static String portsProblem(int port, int secondaryPort) {
         if (port < 1024 || port > 65535 || secondaryPort < 1024 || secondaryPort > 65535) {
             return "Ports must be whole numbers from 1024 to 65535.";
         }
         if (port == secondaryPort) {
             return "The two ports must be different.";
+        }
+        if (PictureHost.portFor(port) == secondaryPort || PictureHost.portFor(port) > 65535) {
+            return "The second port can't be the first port + 1: Archmage shares players' pictures there.";
         }
         return null;
     }
@@ -179,7 +203,8 @@ public final class HostService implements HostRpc {
             Path java = HostedServer.java();
             hosted = new HostedServer(work, HostedServer.command(java, dist.serverJar(), HostedServer.maxHeapMb()));
             hosted.stopLeftover();
-            for (int p : List.of(mainPort, callbackPort)) {
+            List<Integer> ports = List.of(mainPort, callbackPort, PictureHost.portFor(mainPort));
+            for (int p : ports) {
                 if (!isFree(p)) {
                     fail(current, "Port " + p + " is already in use by another program (maybe another XMage server)."
                             + " Choose other ports and try again.", null);
@@ -187,16 +212,19 @@ public final class HostService implements HostRpc {
                 }
             }
             ServerFiles.prepare(dist, work, mainPort, callbackPort);
+            PictureHost pictures = new PictureHost(PictureHost.portFor(mainPort));
             synchronized (this) {
                 if (generation != current) {
+                    pictures.close();
                     return;
                 }
+                pictureHost = pictures;
                 process = hosted;
                 logFile = hosted.logFile().toString();
                 hosted.start(listener(current, mainPort));
             }
-            steps.execute(() -> openRouter(current, mainPort, callbackPort));
-            steps.execute(() -> openFirewall(current, mainPort, callbackPort, java));
+            steps.execute(() -> openRouter(current, ports));
+            steps.execute(() -> openFirewall(current, ports, java));
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("Hosting failed to start", e);
             fail(current, "The server couldn't start: " + e.getMessage(), null);
@@ -269,19 +297,19 @@ public final class HostService implements HostRpc {
         worker.execute(this::teardown);
     }
 
-    private void openRouter(int current, int mainPort, int callbackPort) {
-        RouterPorts ports = new RouterPorts(RouterPorts.lanDiscovery(), UpnpGateway.newHttpClient(), apply);
+    private void openRouter(int current, List<Integer> ports) {
+        RouterPorts forwards = new RouterPorts(RouterPorts.lanDiscovery(), UpnpGateway.newHttpClient(), apply);
         synchronized (this) {
             if (generation != current) {
                 return;
             }
-            routerPorts = ports;
+            routerPorts = forwards;
         }
-        RouterPorts.Outcome outcome = ports.open(List.of(mainPort, callbackPort));
+        RouterPorts.Outcome outcome = forwards.open(ports);
         synchronized (this) {
             if (generation != current) {
                 // stopped meanwhile: the teardown may have run before these forwards were made
-                steps.execute(ports::close);
+                steps.execute(forwards::close);
                 return;
             }
             router = new HostStatus.Step(outcome.state(), outcome.message());
@@ -299,8 +327,8 @@ public final class HostService implements HostRpc {
         }
     }
 
-    private void openFirewall(int current, int mainPort, int callbackPort, Path java) {
-        Firewall.Outcome outcome = Firewall.system(work, apply).allow(mainPort, callbackPort, java, waiting -> {
+    private void openFirewall(int current, List<Integer> ports, Path java) {
+        Firewall.Outcome outcome = Firewall.system(work, apply).allow(ports, java, waiting -> {
             synchronized (this) {
                 if (generation == current) {
                     firewall = new HostStatus.Step("working", waiting);
@@ -321,11 +349,17 @@ public final class HostService implements HostRpc {
     private void teardown() {
         RouterPorts ports;
         HostedServer hosted;
+        PictureHost pictures;
         synchronized (this) {
             ports = routerPorts;
             hosted = process;
+            pictures = pictureHost;
             routerPorts = null;
             process = null;
+            pictureHost = null;
+        }
+        if (pictures != null) {
+            pictures.close();
         }
         if (ports != null) {
             ports.close();
@@ -368,6 +402,14 @@ public final class HostService implements HostRpc {
             return true;
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    private static InetAddress loopbackV6() {
+        try {
+            return InetAddress.getByAddress("localhost", new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+        } catch (java.net.UnknownHostException e) {
+            throw new IllegalStateException(e);
         }
     }
 

@@ -75,6 +75,9 @@ export function portsProblem(port: number, secondaryPort: number): string | null
   const ok = (p: number) => Number.isInteger(p) && p >= 1024 && p <= 65535;
   if (!ok(port) || !ok(secondaryPort)) return 'Ports must be whole numbers from 1024 to 65535.';
   if (port === secondaryPort) return 'The two ports must be different.';
+  // the first port + 1 shares players' pictures (bridge PictureHost)
+  if (secondaryPort === port + 1 || port + 1 > 65535)
+    return "The second port can't be the first port + 1: Archmage shares players' pictures there.";
   return null;
 }
 
@@ -98,6 +101,56 @@ export async function stopHosting(): Promise<void> {
   } catch (e) {
     useHost.setState({ error: errorMessage(e) });
   }
+}
+
+/** a server list entry's host that is this computer */
+export const isThisComputer = (host: string): boolean =>
+  ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host.trim().toLowerCase());
+
+/** the second port to host with beside `port`: the chosen one, unless it no longer fits (then `port` + 8) */
+function secondaryFor(port: number): number {
+  const chosen = useHost.getState().secondaryPort;
+  return portsProblem(port, chosen) ? port + 8 : chosen;
+}
+
+/**
+ * Connecting to a server on this computer (`port`): when this computer's hosted server runs there, or another
+ * program already listens there, nothing to do; otherwise hosting starts on that port (the host panel shows its
+ * steps) and this waits until the server runs. Null when the server is there, else what went wrong.
+ */
+export async function ensureLocalServer(port: number): Promise<string | null> {
+  if (useHost.getState().preview) return null;
+  const hosted = useHost.getState().status;
+  if (hosted?.phase === 'running' && hosted.port === port) return null;
+  const starting = isHosting(hosted) && hosted?.port === port;
+  if (!starting) {
+    if (await hostApi<boolean>('listening', port).catch(() => false)) return null;
+    if (isHosting(hosted))
+      return `You're hosting on port ${hosted!.port}, and nothing runs on port ${port}. Connect to port ${hosted!.port}, or stop hosting first.`;
+    const secondaryPort = secondaryFor(port);
+    const problem = portsProblem(port, secondaryPort);
+    if (problem) return problem;
+    useHost.setState({ port, secondaryPort });
+    await startHosting();
+    const refused = useHost.getState().error;
+    if (refused) return refused;
+  }
+  openHostPanel();
+  return new Promise((resolve) => {
+    const settle = (status: HostStatus | null) => {
+      const phase = status?.phase;
+      if (phase === 'running') resolve(null);
+      else if (phase === 'failed') resolve(status?.server.message ?? "The server couldn't start.");
+      else if (phase === 'idle' || phase === 'stopping')
+        resolve('Hosting stopped before the server was running.');
+      else return false;
+      return true;
+    };
+    if (settle(useHost.getState().status)) return;
+    const unsubscribe = useHost.subscribe((s) => {
+      if (settle(s.status)) unsubscribe();
+    });
+  });
 }
 
 /** the server list entry for this computer's server (127.0.0.1 at the hosted port) */

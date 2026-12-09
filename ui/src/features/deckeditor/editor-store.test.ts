@@ -271,15 +271,14 @@ describe('deck grid', () => {
     rarity: 'C',
   });
 
-  it('puts creatures in a first row under the same columns', () => {
+  it('puts each category of the sort in a column of one row', () => {
     const list = [c('Bear', ['Creature'], 'G'), c('Bolt', ['Instant'], 'R'), c('Giant', ['Creature'], 'R')];
-    const grid = sortIntoGrid(list, (x) => x, 'Color', true);
+    const grid = sortIntoGrid(list, (x) => x, 'Color');
     expect(grid.columns).toEqual(['{G}', '{R}']);
     expect(grid.rows.map((row) => row.map((stack) => stack.map((x) => x.name)))).toEqual([
-      [['Bear'], ['Giant']],
-      [[], ['Bolt']],
+      [['Bear'], ['Bolt', 'Giant']],
     ]);
-    expect(sortIntoGrid(list, (x) => x, 'Unsorted', false).rows).toEqual([
+    expect(sortIntoGrid(list, (x) => x, 'Unsorted').rows).toEqual([
       [['Bear', 'Bolt', 'Giant'].map((n) => list.find((x) => x.name === n))],
     ]);
   });

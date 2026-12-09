@@ -1,35 +1,57 @@
 /**
- * Table surfaces the player can pick from the game menu. Photo tables are Poly Haven CC0 textures, pre-darkened
- * tiles in public/tables (see public/tables/CREDITS.md); colour tables are gradients with a film grain.
+ * Table surfaces the player can pick from the game menu: Poly Haven CC0 textures, pre-darkened tiles in public/tables
+ * (see public/tables/CREDITS.md), then the player's own pictures.
  */
-import type { TableBackground } from '@/state/prefs';
+import type { CSSProperties } from 'react';
+import { customTableId, useCustomImages } from '@/state/customImages';
+import { BUILT_IN_TABLES, type TableBackground } from '@/state/prefs';
 
 export interface TableSurface {
   id: TableBackground;
   label: string;
   /** classes for the game root */
   className: string;
+  /** an uploaded picture's preview tile: the picture itself (the game's table takes it from the root) */
+  style?: CSSProperties;
 }
 
-export const TABLE_SURFACES: TableSurface[] = [
-  { id: 'walnut', label: 'Walnut', className: 'table-photo table-walnut' },
-  { id: 'tavern', label: 'Tavern', className: 'table-photo table-tavern' },
-  { id: 'leather', label: 'Leather', className: 'table-photo table-leather' },
-  { id: 'felt', label: 'Felt', className: 'table-photo table-felt-cloth' },
-  { id: 'velvet', label: 'Velvet', className: 'table-photo table-velvet' },
-  { id: 'stone', label: 'Stone', className: 'table-photo table-slate-stone' },
-  { id: 'marble', label: 'Marble', className: 'table-photo table-marble' },
-  { id: 'midnight', label: 'Midnight', className: 'table-surface table-slate' },
-  { id: 'arcane', label: 'Arcane', className: 'table-surface table-arcane' },
-  { id: 'moss', label: 'Moss', className: 'table-surface table-felt' },
-  { id: 'ember', label: 'Ember', className: 'table-surface table-ember' },
-  {
-    id: 'plain',
-    label: 'Plain',
-    className: 'bg-[radial-gradient(120%_80%_at_50%_45%,#1a1d23_0%,var(--color-bg-0)_70%)]',
-  },
-];
+const LABELS: Record<(typeof BUILT_IN_TABLES)[number], string> = {
+  walnut: 'Walnut',
+  tavern: 'Tavern',
+  rosewood: 'Rosewood',
+  cherry: 'Cherry',
+  oak: 'Oak',
+  smoked: 'Smoked',
+  herringbone: 'Herringbone',
+  cedar: 'Cedar',
+  barn: 'Barn',
+  driftwood: 'Driftwood',
+  pine: 'Pine',
+  saddle: 'Saddle',
+};
+
+/** the built-in surfaces: one tile each in public/tables (.table-<id>) */
+export const TABLE_SURFACES: TableSurface[] = BUILT_IN_TABLES.map((id) => ({
+  id,
+  label: LABELS[id],
+  className: `table-photo table-${id}`,
+}));
+
+/** the surfaces to offer: the built-in ones, then the player's own pictures (Preferences → Display) */
+export function useTableSurfaces(): TableSurface[] {
+  const tables = useCustomImages((s) => s.table);
+  return [
+    ...TABLE_SURFACES,
+    ...tables.map((t, i) => ({
+      id: customTableId(t.id),
+      label: tables.length > 1 ? `Your picture ${i + 1}` : 'Your picture',
+      className: 'table-custom',
+      style: { '--custom-table-img': `url("${t.url}")` } as CSSProperties,
+    })),
+  ];
+}
 
 export function tableSurface(id: TableBackground | undefined): TableSurface {
+  if (id?.startsWith('custom:')) return { id, label: 'Your picture', className: 'table-custom' };
   return TABLE_SURFACES.find((t) => t.id === id) ?? TABLE_SURFACES[0]!;
 }

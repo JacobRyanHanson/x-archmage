@@ -6,13 +6,14 @@
  */
 import clsx from 'clsx';
 import { Download, Flag, Handshake, Trophy } from 'lucide-react';
-import type { GameEndView } from '@/bridge/types';
+import type { GameEndView, PlayerView } from '@/bridge/types';
 import { downloadText } from '@/components/ui/download';
 import { Button, Dialog } from '@/components/ui/primitives';
 import { duration } from '@/lib/time';
 import { useApp, type GameEnd } from '@/state/app';
 import { toMillis } from '@/state/gameLog';
 import { usePrefs } from '@/state/prefs';
+import { usePlayerAvatar } from './playerAvatar';
 import { tintFor } from './PlayerPlate';
 
 /** how long from start to end, at least a minute; nothing if either is missing */
@@ -130,15 +131,7 @@ export function GameEndDialog() {
         <ul className="flex flex-col gap-1" aria-label="Players">
           {(view.players ?? []).map((p) => (
             <li key={p.playerId} className="flex items-center gap-3 rounded-md px-1 py-1">
-              <span
-                className="flex size-7 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold"
-                style={{
-                  color: tintOf(p.name),
-                  background: `radial-gradient(120% 120% at 30% 20%, ${tintOf(p.name)}55, ${tintOf(p.name)}14 60%, transparent), var(--color-bg-3)`,
-                }}
-              >
-                {p.name.slice(0, 1).toUpperCase()}
-              </span>
+              <EndAvatar player={p} isMe={p.name === me} tint={tintOf(p.name)} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{p.name}</span>
               {needed > 1 ? (
                 <span className="tabular text-xs text-fg-muted">
@@ -167,5 +160,25 @@ export function GameEndDialog() {
         ) : null}
       </div>
     </Dialog>
+  );
+}
+
+/** a player's avatar (as on their plate), or their initial in their colour when they have none */
+function EndAvatar({ player, isMe, tint }: { player: PlayerView; isMe: boolean; tint: string }) {
+  const src = usePlayerAvatar(player, isMe);
+  return (
+    <span
+      className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full font-display text-sm font-bold"
+      style={{
+        color: tint,
+        background: `radial-gradient(120% 120% at 30% 20%, ${tint}55, ${tint}14 60%, transparent), var(--color-bg-3)`,
+      }}
+    >
+      {src ? (
+        <img src={src} alt="" className="size-full object-cover" draggable={false} />
+      ) : (
+        player.name.slice(0, 1).toUpperCase()
+      )}
+    </span>
   );
 }
