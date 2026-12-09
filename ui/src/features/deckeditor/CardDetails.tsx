@@ -163,6 +163,8 @@ function Preview({ view, displayWidth }: { view: CardView; displayWidth: number 
       <CardImage
         card={shown}
         displayWidth={displayWidth}
+        // the card you point at or chose: ahead of every result still loading
+        priority="high"
         shaped
         className="w-full shadow-card transition-[rotate] duration-300"
         style={{ rotate: turned && upsideDown ? '180deg' : undefined }}

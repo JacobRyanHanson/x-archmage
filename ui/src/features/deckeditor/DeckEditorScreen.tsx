@@ -53,7 +53,6 @@ import {
   moveCards,
   newDeck,
   removeCards,
-  removePrinting,
   renameDeck,
   showAllHidden,
   submitEditor,
@@ -320,7 +319,7 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
           {view
             ? 'The deck as it was submitted.'
             : free
-              ? 'Double-click a search result to add it (Alt: to the sideboard). In the deck, double-click removes a card; Alt+double-click or drag moves it.'
+              ? 'Double-click a search result to add it (Alt: to the sideboard), or drag it to the deck or sideboard. In the deck, double-click removes a card; Alt+double-click or drag moves it.'
               : 'Double-click or drag a card to move it between the deck and the sideboard.'}
         </span>
       </div>
@@ -331,7 +330,6 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
               <div className="flex min-h-0" style={share(splits.search)}>
                 <CardSelector
                   onAdd={(c, zone) => addPrinting(editor.id, c.set, c.number, zone)}
-                  onRemove={(c, zone) => removePrinting(editor.id, c.set, c.number, zone)}
                   onHover={(c) => setHovered(c ? { setCode: c.set, cardNumber: c.number } : null)}
                   onPick={(c) => setPicked(c ? { setCode: c.set, cardNumber: c.number } : null)}
                 />

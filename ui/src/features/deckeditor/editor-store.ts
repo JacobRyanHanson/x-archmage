@@ -377,17 +377,6 @@ export function removeCards(id: string, ids: string[]): void {
   }));
 }
 
-/** "Remove from main / sideboard": one copy of the printing */
-export function removePrinting(id: string, setCode: string, cardNumber: string, zone: Zone): void {
-  patch(id, (e) => {
-    const list = zone === 'main' ? e.main : e.side;
-    const i = list.findIndex((c) => c.setCode === setCode && c.cardNumber === cardNumber);
-    if (i < 0) return {};
-    const next = [...list.slice(0, i), ...list.slice(i + 1)];
-    return zone === 'main' ? { main: next } : { side: next };
-  });
-}
-
 /** Duplicate selected cards (free only): new copies in the same grid */
 export function duplicateCards(id: string, ids: string[], zone: Zone): void {
   const set = new Set(ids);

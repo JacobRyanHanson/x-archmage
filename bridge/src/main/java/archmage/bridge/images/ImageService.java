@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import org.apache.log4j.Logger;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -22,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Resolves and caches card images from Scryfall.
@@ -77,8 +77,22 @@ public final class ImageService {
     private final Map<Path, CompletableFuture<Optional<Path>>> inFlight = new ConcurrentHashMap<>();
     /** cache files Scryfall had no image for, with when to look again (epoch ms) */
     private final Map<Path, Long> misses = new ConcurrentHashMap<>();
-    private final ReentrantLock apiLock = new ReentrantLock();
+    /** Scryfall API calls go out one at a time, API_DELAY_MS apart; urgent ones before the others waiting */
+    private final Object apiGate = new Object();
     private long lastApiCall;
+    private int urgentWaiting;
+    /** this thread's image is one the player is looking at (a chosen or pointed-at card, their deck) */
+    private static final ThreadLocal<Boolean> URGENT = ThreadLocal.withInitial(() -> false);
+
+    /** runs {@code work} with its Scryfall API calls ahead of the other images' */
+    public static void urgently(Runnable work) {
+        URGENT.set(true);
+        try {
+            work.run();
+        } finally {
+            URGENT.remove();
+        }
+    }
 
     public ImageService(Path cacheDir) {
         this.cacheDir = cacheDir;
@@ -86,7 +100,7 @@ public final class ImageService {
 
     /**
      * Local file with the image, downloading it on first use; empty when Scryfall has no image (remembered for
-     * {@link #MISS_TTL_SECONDS}).
+     * {@link #MISS_TTL_SECONDS}). A failed download (Scryfall busy or out of reach) throws instead, not remembered.
      */
     public Optional<Path> image(CardKey key, Version version) {
         Path file = cacheFile(key, version);
@@ -112,8 +126,14 @@ public final class ImageService {
             }
             mine.complete(result);
             return result;
-        } catch (Exception e) {
+        } catch (IOException | RuntimeException e) {
+            // not a miss: Scryfall busy or out of reach, so this request fails (uncached) and the next tries again
             LOGGER.warn("Image lookup failed for " + key + ": " + e.getMessage());
+            RuntimeException failure = e instanceof RuntimeException r ? r : new UncheckedIOException((IOException) e);
+            mine.completeExceptionally(failure);
+            throw failure;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             mine.complete(Optional.empty());
             return Optional.empty();
         } finally {
@@ -140,7 +160,7 @@ public final class ImageService {
         HttpResponse<Path> response = send(url.get(), HttpResponse.BodyHandlers.ofFile(tempFileFor(target)));
         if (response.statusCode() != 200) {
             Files.deleteIfExists(response.body());
-            return Optional.empty();
+            return notFound(response);
         }
         Files.createDirectories(target.getParent());
         Files.move(response.body(), target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -163,6 +183,17 @@ public final class ImageService {
         return english.isPresent() ? english : imageFromCardJson(base + "?include_variations=true", key.name(), version);
     }
 
+    /**
+     * Scryfall has no such card or image (404): empty, and remembered as a miss. Any other answer (429 too many
+     * requests, a server error) is a failure for now, thrown so it isn't remembered and the next request tries again.
+     */
+    private static <T> Optional<T> notFound(HttpResponse<?> response) throws IOException {
+        if (response.statusCode() == 404) {
+            return Optional.empty();
+        }
+        throw new IOException("HTTP " + response.statusCode() + " from " + response.uri());
+    }
+
     private Optional<String> imageFromLink(String link, String name, Version version) throws IOException, InterruptedException {
         if (!ScryfallImageSupportCards.isApiLink(link)) {
             // direct image or "?format=image" api link: ask for the requested size on api links
@@ -178,7 +209,7 @@ public final class ImageService {
     private Optional<String> imageFromCardJson(String apiUrl, String name, Version version) throws IOException, InterruptedException {
         HttpResponse<String> response = send(apiUrl, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
-            return Optional.empty();
+            return notFound(response);
         }
         JsonObject card = JsonParser.parseString(response.body()).getAsJsonObject();
         if (card.has("card_faces") && !card.has("image_uris")) {
@@ -218,15 +249,27 @@ public final class ImageService {
     }
 
     private void throttle() throws InterruptedException {
-        apiLock.lock();
-        try {
-            long wait = lastApiCall + API_DELAY_MS - System.currentTimeMillis();
-            if (wait > 0) {
-                Thread.sleep(wait);
+        boolean urgent = URGENT.get();
+        synchronized (apiGate) {
+            if (urgent) {
+                urgentWaiting++;
             }
-            lastApiCall = System.currentTimeMillis();
-        } finally {
-            apiLock.unlock();
+            try {
+                while (true) {
+                    long wait = lastApiCall + API_DELAY_MS - System.currentTimeMillis();
+                    if (wait <= 0 && (urgent || urgentWaiting == 0)) {
+                        break;
+                    }
+                    // a waiting urgent call is woken by notifyAll; the others look again when the gap has passed
+                    apiGate.wait(wait > 0 ? wait : API_DELAY_MS);
+                }
+                lastApiCall = System.currentTimeMillis();
+            } finally {
+                if (urgent) {
+                    urgentWaiting--;
+                }
+                apiGate.notifyAll();
+            }
         }
     }
 

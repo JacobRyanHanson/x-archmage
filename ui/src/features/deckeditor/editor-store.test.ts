@@ -13,7 +13,6 @@ import {
   newDeck,
   openFreeEditor,
   removeCards,
-  removePrinting,
   cardsOnly,
   closeEditor,
   dropOnlineEditors,
@@ -333,16 +332,10 @@ describe('free building', () => {
     expect(free().main).toEqual([]);
   });
 
-  it('removes cards by id, or one copy of a printing per zone', () => {
+  it('removes cards by id', () => {
     openFreeEditor();
-    for (const zone of ['main', 'main', 'side'] as const) addPrinting(FREE_EDITOR, 'BLB', '1', zone);
+    addPrinting(FREE_EDITOR, 'BLB', '1', 'main');
     addPrinting(FREE_EDITOR, 'BLB', '2', 'main');
-    removePrinting(FREE_EDITOR, 'BLB', '1', 'side');
-    expect(free().side).toEqual([]);
-    removePrinting(FREE_EDITOR, 'BLB', '1', 'side');
-    expect(printings(free().main)).toEqual(['BLB-1', 'BLB-1', 'BLB-2']);
-    removePrinting(FREE_EDITOR, 'BLB', '1', 'main');
-    expect(printings(free().main)).toEqual(['BLB-1', 'BLB-2']);
     removeCards(FREE_EDITOR, [free().main[1]!.id]);
     expect(printings(free().main)).toEqual(['BLB-1']);
   });

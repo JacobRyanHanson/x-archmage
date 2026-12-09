@@ -24,7 +24,8 @@ import {
 } from '@/components/mtg/cardSort';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
-import { SectionTitle, Segmented, Select } from '@/components/ui/primitives';
+import { toolbarSelect } from '@/components/ui/classes';
+import { Select, Tooltip } from '@/components/ui/primitives';
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
 import { observeSize } from '../game/resize';
@@ -32,6 +33,7 @@ import { shortcutOf } from '@/state/hotkeys';
 import { otherSideOf, usePreviewSide } from './previewSide';
 import { land, launch, pressCard, registerDropTarget, useDeckDrag } from './deckDrag';
 import type { DeckCard, Zone } from './editor-store';
+import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
 
 /** how much of each card in a column shows above the next: the name bar */
 const STACK_SHOW = 0.15;
@@ -78,9 +80,9 @@ interface Section {
 }
 
 /** by card type: the list's own sections; another sort: its categories, in its order */
-function listSections(cards: DeckCard[], sortBy: SortBy): Section[] {
+function listSections(cards: DeckCard[], sortBy: SortBy, descending: boolean): Section[] {
   if (sortBy !== 'Card Type') {
-    return sortIntoPiles(cards, sortable, sortBy, sortBy !== 'Unsorted').map((pile) => ({
+    return sortIntoPiles(cards, sortable, sortBy, sortBy !== 'Unsorted', descending).map((pile) => ({
       title: pile.category || 'Cards',
       count: pile.cards.length,
       groups: groupBy(pile.cards, nameKey),
@@ -92,13 +94,14 @@ function listSections(cards: DeckCard[], sortBy: SortBy): Section[] {
     return x.manaValue - y.manaValue || x.name.localeCompare(y.name);
   });
   const placed = new Set<string>();
-  return SECTIONS.flatMap(([title, type]) => {
+  const sections = SECTIONS.flatMap(([title, type]) => {
     const mine = byMana.filter(
       (c) => !placed.has(c.id) && (type === null || sortable(c).types.includes(type)),
     );
     for (const c of mine) placed.add(c.id);
     return mine.length ? [{ title, count: mine.length, groups: groupBy(mine, nameKey) }] : [];
   });
+  return descending ? sections.reverse() : sections;
 }
 
 /** a card the catalog does not know still shows (and sorts) under a blank name, so it is never lost */
@@ -180,6 +183,9 @@ export function DeckGrid({
     return observeSize(el, report);
   }, [onHeaderHeight]);
   const { sortBy, view } = settings;
+  // grids saved before the Piles option have none: piled, as they were
+  const piles = settings.piles ?? true;
+  const descending = settings.descending ?? false;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the card right-clicked for the menu (null: the grid's empty space) */
   const [menuCard, setMenuCard] = useState<DeckCard | null>(null);
@@ -262,7 +268,44 @@ export function DeckGrid({
   );
 
   const cardsView = () => {
-    const grid = sortIntoGrid(ordered, sortable, sortBy);
+    if (!piles) {
+      const flat = sortIntoPiles(ordered, sortable, sortBy, false, descending)[0]?.cards ?? [];
+      if (!flat.length) return empty;
+      // side by side in the sort's order, wrapping as the search results do
+      return (
+        <div className="flex flex-wrap gap-2">
+          {flat.map((c) => {
+            const g = { key: c.id, cards: [c] };
+            return (
+              <div
+                key={c.id}
+                ref={(el) => land(c.id, el)}
+                data-deck-card={c.id}
+                {...handlers(g)}
+                className={clsx(
+                  'relative cursor-pointer transition-opacity duration-200',
+                  CARD_ROUNDED,
+                  draggingIds?.includes(c.id) && 'opacity-35',
+                  isSelected(g)
+                    ? 'shadow-[0_0_0_2px_var(--color-accent),0_4px_12px_rgba(0,0,0,0.5)]'
+                    : 'shadow-card',
+                )}
+                style={{ width: cardWidth, height }}
+              >
+                <CardImage
+                  card={viewOf(c)}
+                  displayWidth={cardWidth}
+                  priority="high"
+                  shaped
+                  className="size-full"
+                />
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+    const grid = sortIntoGrid(ordered, sortable, sortBy, descending);
     if (!grid.rows.length) return empty;
     return (
       <div className="flex flex-col gap-4">
@@ -309,7 +352,13 @@ export function DeckGrid({
                           )}
                           style={{ top: tops[i], width: cardWidth, height }}
                         >
-                          <CardImage card={viewOf(c)} displayWidth={cardWidth} shaped className="size-full" />
+                          <CardImage
+                            card={viewOf(c)}
+                            displayWidth={cardWidth}
+                            priority="high"
+                            shaped
+                            className="size-full"
+                          />
                         </div>
                       );
                     })}
@@ -324,17 +373,21 @@ export function DeckGrid({
   };
 
   const listView = () => {
-    const sections = listSections(ordered, sortBy);
+    const sections = listSections(ordered, sortBy, descending);
     if (!sections.length) return empty;
     return (
-      // sections flow into as many columns as fit
-      <div className="columns-[15rem] gap-6">
+      // sections flow into as many columns as fit, each headed as the cards view's columns are
+      <div className="columns-[16rem] gap-8">
         {sections.map((section) => (
-          <section key={section.title} className="mb-3 break-inside-avoid">
-            <SectionTitle className="mb-1 flex items-center gap-1.5 border-b border-line pb-1">
-              <RichText text={section.title} />
-              <span className="tabular text-fg-2">{section.count}</span>
-            </SectionTitle>
+          <section key={section.title} className="mb-5 break-inside-avoid">
+            <header className="mb-1 flex h-6 items-center gap-1.5 border-b border-line/70 px-1.5 text-xs text-fg-2">
+              <span className="min-w-0 truncate font-medium">
+                <RichText text={section.title} />
+              </span>
+              <span className="tabular shrink-0 rounded-full bg-white/8 px-1.5 text-[11px] font-semibold text-fg">
+                {section.count}
+              </span>
+            </header>
             <ul>
               {section.groups.map((g) => {
                 const card = sortable(g.cards[0]!);
@@ -344,13 +397,17 @@ export function DeckGrid({
                     {...handlers(g)}
                     className={clsx(
                       'flex h-7 cursor-pointer items-center gap-2 rounded-sm px-1.5 text-[13px]',
-                      isSelected(g) ? 'bg-accent/15 text-fg' : 'text-fg-2 hover:bg-white/[0.04]',
+                      isSelected(g)
+                        ? 'bg-accent/15 text-fg'
+                        : 'text-fg-2 hover:bg-white/[0.04] hover:text-fg',
                     )}
                   >
-                    <span className="tabular w-5 shrink-0 text-right font-semibold text-fg">
-                      {g.cards.length}
+                    <span className="tabular w-6 shrink-0 text-right text-xs text-fg-muted">
+                      {g.cards.length}×
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{card.name || 'Unknown card'}</span>
+                    <Tooltip whenTruncated content={card.name || 'Unknown card'}>
+                      <span className="min-w-0 flex-1 truncate">{card.name || 'Unknown card'}</span>
+                    </Tooltip>
                     {card.manaCost ? <ManaCost cost={card.manaCost} size="sm" className="shrink-0" /> : null}
                   </li>
                 );
@@ -373,31 +430,37 @@ export function DeckGrid({
     >
       <header className="shrink-0 px-4 pt-2.5 pb-2">
         <div style={{ minHeight: headerHeight }}>
-          <div ref={headerRows} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <h2 className="font-display text-base leading-8 font-semibold tracking-wide text-fg">{title}</h2>
+          <div ref={headerRows} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="font-display text-base leading-6 font-semibold tracking-wide text-fg">{title}</h2>
             <span className="tabular text-sm text-fg-muted">
               {pileSummary(cards.length + hiddenCount, cards.map(sortable))}
               {hiddenCount ? ` · ${hiddenCount} hidden` : ''}
             </span>
-            {/* pushes the controls right on the title's line; wrapped below it, they start at the left */}
-            <span aria-hidden className="flex-1" />
-            <div className="flex items-center gap-2">
+            {/* the controls always on their own line under the title, from the left */}
+            <span aria-hidden className="basis-full" />
+            <div className="flex flex-wrap items-center gap-2">
               <Select<SortBy>
                 value={sortBy}
                 onChange={(v) => onSettings({ ...settings, sortBy: v })}
                 options={GRID_SORTS}
                 ariaLabel={`Sort the ${title.toLowerCase()} by`}
-                className="h-7 w-36 px-2.5 text-xs"
+                className={toolbarSelect}
               />
-              <Segmented<'cards' | 'list'>
-                size="sm"
+              <SortDirection
+                descending={descending}
+                onChange={(d) => onSettings({ ...settings, descending: d })}
+              />
+              <ViewToggle<'cards' | 'list'>
                 value={view}
+                list="list"
+                cards="cards"
                 onChange={(v) => onSettings({ ...settings, view: v })}
-                options={[
-                  { value: 'cards', label: 'Cards' },
-                  { value: 'list', label: 'List' },
-                ]}
               />
+              {view === 'cards' ? (
+                <ToggleChip on={piles} onClick={() => onSettings({ ...settings, piles: !piles })}>
+                  Piles
+                </ToggleChip>
+              ) : null}
             </div>
           </div>
         </div>

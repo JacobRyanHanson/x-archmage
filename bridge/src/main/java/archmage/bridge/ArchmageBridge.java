@@ -2,6 +2,7 @@ package archmage.bridge;
 
 import com.google.gson.JsonParser;
 import archmage.bridge.images.ImageService;
+import archmage.bridge.images.ImageWork;
 import archmage.bridge.images.SizedImages;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -23,8 +24,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -119,14 +118,15 @@ public final class ArchmageBridge {
         app.get("/api/health", ctx -> ctx.contentType("application/json").result(AppLifecycle.healthJson()));
         app.get("/api/catalog",ctx -> ctx.future(() -> cards.catalog().thenAccept(catalog -> serveCatalog(ctx, catalog))));
         SizedImages sized = new SizedImages(images);
-        ExecutorService imageWork = Executors.newFixedThreadPool(IMAGE_THREADS, Threads.daemon("archmage-img"));
-        app.get("/img/card", ctx -> ctx.future(() -> CompletableFuture.runAsync(() -> {
+        ImageWork imageWork = new ImageWork(IMAGE_THREADS, Threads.daemon("archmage-img"));
+        // priority=high: a card the player is looking at (the UI's CardImage priority), served first
+        app.get("/img/card", ctx -> ctx.future(() -> imageWork.run("high".equals(ctx.queryParam("priority")), () -> {
             try {
                 serveCardImage(ctx, images, sized);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-        }, imageWork)));
+        })));
         // PUT and DELETE need a CORS preflight this server doesn't answer, so only the UI itself can set the picture
         app.put("/api/pictures/mine", ctx -> {
             byte[] body = ctx.bodyAsBytes();
@@ -142,7 +142,8 @@ public final class ArchmageBridge {
             pictures.setMine(null);
             ctx.status(204);
         });
-        app.get("/api/pictures/avatar/{name}", ctx -> ctx.future(() -> CompletableFuture.runAsync(() -> {
+        // a player's picture is on screen when asked for, so it doesn't wait behind the card images
+        app.get("/api/pictures/avatar/{name}", ctx -> ctx.future(() -> imageWork.run(true, () -> {
             Optional<SharedPictures.Picture> picture = pictures.get(ctx.pathParam("name"));
             ctx.header("Cache-Control", "no-cache");
             if (picture.isEmpty()) {
@@ -151,7 +152,7 @@ public final class ArchmageBridge {
             }
             ctx.header("X-Content-Type-Options", "nosniff");
             ctx.contentType(picture.get().type()).result(picture.get().bytes());
-        }, imageWork)));
+        })));
         app.ws("/ws", ws -> configureSocket(ws, port, hub, rpc, feeds));
         app.start("127.0.0.1", port);
         LOGGER.info("Archmage bridge listening on http://127.0.0.1:" + port);

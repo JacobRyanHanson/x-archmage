@@ -6,7 +6,7 @@
  * searches the opened cards instead, until "Clear".
  */
 import clsx from 'clsx';
-import { Check, Eraser, LayoutGrid, List, PackageOpen, Search, X } from 'lucide-react';
+import { Eraser, PackageOpen, Search, X } from 'lucide-react';
 import {
   useCallback,
   useDeferredValue,
@@ -27,7 +27,8 @@ import { MANA_BY_LETTER } from '@/components/mtg/manaColors';
 import { ManaCost } from '@/components/mtg/RichText';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { colorIdentity, rarityName, SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
-import { Button, Segmented, Select, SectionTitle, Switch, Tooltip } from '@/components/ui/primitives';
+import { toolbarSelect } from '@/components/ui/classes';
+import { Button, Select, SectionTitle, Switch, Tooltip } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
 import { lookupPrinting, setNumberKey, useCatalog, type CatalogCard } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
@@ -45,9 +46,9 @@ import {
 import type { Zone } from './editor-store';
 import { ALL_SETS, setCodesOf, useFormats } from './formats';
 import { SetPicker } from './SetPicker';
+import { pressCard } from './deckDrag';
+import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
 
-/** CardGrid.MAX_IMAGES: more results than this always show as a list */
-const MAX_IMAGES = 350;
 const ROW = 30;
 
 let pennyCache: Set<string> | null = null;
@@ -104,12 +105,10 @@ const COLOR_NAMES = Object.fromEntries(COLORS.map((c) => [c, MANA_BY_LETTER[c]!.
 
 export function CardSelector({
   onAdd,
-  onRemove,
   onHover,
   onPick,
 }: {
   onAdd: (card: CatalogCard, zone: Zone) => void;
-  onRemove: (card: CatalogCard, zone: Zone) => void;
   onHover: (card: CatalogCard | null) => void;
   /** the clicked card, or null when a click lands on no card */
   onPick: (card: CatalogCard | null) => void;
@@ -143,6 +142,7 @@ export function CardSelector({
   };
   const [sortBy, setSortBy] = useState<SortBy>('Color');
   const [piles, setPiles] = useState(true);
+  const [descending, setDescending] = useState(false);
   const [search] = useState(typingSearch);
 
   useEffect(() => {
@@ -179,14 +179,22 @@ export function CardSelector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [catalog, pool, key, pennyNames],
   );
-  const view = prefs.deckEditorSearchView === 'grid' && results.length <= MAX_IMAGES ? 'grid' : 'list';
+  const view = prefs.deckEditorSearchView;
+  // the toggle answers at once; the results follow as soon as they're drawn (a render React may interrupt)
+  const shownView = useDeferredValue(view);
+  // the cards view draws only what is in view (CardPiles), so it shows any number of results
+  // the list in the chosen sort's order, the cards in its piles (or that order, without)
+  const resultPiles = useMemo(
+    () => sortIntoPiles(results, (c) => c, sortBy, shownView === 'grid' && piles, descending),
+    [shownView, results, sortBy, piles, descending],
+  );
+  const listed = useMemo(
+    () => (shownView === 'list' ? (resultPiles[0]?.cards ?? []) : results),
+    [shownView, resultPiles, results],
+  );
   // the list gets the results through a function: React's development build logs every changed prop, and walks a
   // whole array to do it (~1s for the full catalog); a function it logs by name
-  const rowsOf = useCallback((from: number, to: number) => results.slice(from, to), [results]);
-  const current = useMemo(
-    () => (selected ? (results.find((c) => keyOf(c) === selected) ?? null) : null),
-    [results, selected],
-  );
+  const rowsOf = useCallback((from: number, to: number) => listed.slice(from, to), [listed]);
 
   return (
     <section aria-label="Card search" className="flex min-h-0 flex-1 flex-col">
@@ -219,14 +227,31 @@ export function CardSelector({
             />
           </div>
         </NotForBoosters>
-        <SetPicker formats={formats} chosen={chosen} onChange={setChosen} />
-        <NotForBoosters pool={!!pool}>
-          <label className={clsx('flex items-center gap-1.5 text-xs text-fg-muted', pool && 'opacity-40')}>
-            <Switch checked={penny} onChange={setPenny} ariaLabel="Penny Dreadful only" />
-            Penny Dreadful
-          </label>
-        </NotForBoosters>
-        <div className="ml-auto flex items-center gap-2">
+        {/* the set with the results' view, its boosters and Penny Dreadful */}
+        <div className="flex flex-wrap items-center gap-2">
+          <SetPicker formats={formats} chosen={chosen} onChange={setChosen} />
+          {/* how the results show: their sort, then list or cards, then the cards view's piles */}
+          <div className="flex items-center gap-2">
+            <Select<SortBy>
+              value={sortBy}
+              onChange={setSortBy}
+              options={SORT_BY.map((v) => ({ value: v, label: v }))}
+              ariaLabel="Sort results"
+              className={toolbarSelect}
+            />
+            <SortDirection descending={descending} onChange={setDescending} />
+            <ViewToggle
+              value={view}
+              list="list"
+              cards="grid"
+              onChange={(v) => prefs.set('deckEditorSearchView', v)}
+            />
+            {view === 'grid' ? (
+              <ToggleChip on={piles} onClick={() => setPiles(!piles)}>
+                Piles
+              </ToggleChip>
+            ) : null}
+          </div>
           <Tooltip content="Open a booster of the chosen set and search its cards (boosters add up)">
             <Button size="sm" variant="ghost" disabled={opening} onClick={() => void openBooster(setCodes)}>
               <PackageOpen className="size-3.5" /> Open booster
@@ -239,114 +264,66 @@ export function CardSelector({
               </Button>
             </Tooltip>
           ) : null}
+          <NotForBoosters pool={!!pool}>
+            <label
+              className={clsx(
+                'flex items-center gap-1.5 text-xs whitespace-nowrap text-fg-muted',
+                pool && 'opacity-40',
+              )}
+            >
+              <Switch checked={penny} onChange={setPenny} ariaLabel="Penny Dreadful only" />
+              Penny Dreadful
+            </label>
+          </NotForBoosters>
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-2">
-        <div className="relative w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder='Search, e.g. flying "draw a card"'
-            aria-label="Search cards"
-            className="h-8 w-full rounded-sm bg-bg-0/60 pr-8 pl-8 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--color-line)] outline-none placeholder:text-fg-muted focus:shadow-[inset_0_0_0_1px_var(--color-accent)]"
-          />
-          {text ? (
-            <button
-              type="button"
-              aria-label="Clean"
-              onClick={() => setText('')}
-              className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-muted hover:text-fg"
-            >
-              <X className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-        {(
-          [
-            ['deckEditorSearchNames', 'Names'],
-            ['deckEditorSearchTypes', 'Types'],
-            ['deckEditorSearchRules', 'Rules'],
-            ['deckEditorSearchUnique', 'Unique'],
-          ] as const
-        ).map(([pref, label]) => (
-          <Chip key={pref} on={prefs[pref]} onClick={() => prefs.set(pref, !prefs[pref])}>
-            {label}
-          </Chip>
-        ))}
-        <span className="tabular text-xs text-fg-muted">
-          {pool
-            ? `${results.length} of ${pool.length} opened cards`
-            : status === 'ready'
-              ? `${results.length.toLocaleString()} cards`
-              : 'Loading cards…'}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!current}
-            onClick={() => current && onAdd(current, 'main')}
-          >
-            Add to deck
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!current}
-            onClick={() => current && onAdd(current, 'side')}
-          >
-            Add to sideboard
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!current}
-            onClick={() => current && onRemove(current, 'main')}
-          >
-            Remove from deck
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!current}
-            onClick={() => current && onRemove(current, 'side')}
-          >
-            Remove from sideboard
-          </Button>
-          {view === 'grid' ? (
-            <>
-              <div className="w-32">
-                <Select<SortBy>
-                  value={sortBy}
-                  onChange={setSortBy}
-                  options={SORT_BY.map((v) => ({ value: v, label: v }))}
-                  ariaLabel="Sort results"
-                />
-              </div>
-              <Chip on={piles} onClick={() => setPiles(!piles)}>
-                Piles
-              </Chip>
-            </>
-          ) : null}
-          <Tooltip
-            content={results.length > MAX_IMAGES ? `Cards show only for ${MAX_IMAGES} results or fewer` : ''}
-          >
-            <span>
-              <Segmented
-                size="sm"
-                value={view}
-                onChange={(v) => prefs.set('deckEditorSearchView', v)}
-                options={[
-                  { value: 'list', label: <List className="size-3.5" aria-label="List" /> },
-                  { value: 'grid', label: <LayoutGrid className="size-3.5" aria-label="Cards" /> },
-                ]}
-              />
+        {/* the search and what it looks in */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="relative w-72 max-w-full">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder='Search, e.g. flying "draw a card"'
+              aria-label="Search cards"
+              className="h-8 w-full rounded-sm bg-bg-0/60 pr-8 pl-8 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--color-line)] outline-none placeholder:text-fg-muted focus:shadow-[inset_0_0_0_1px_var(--color-accent)]"
+            />
+            {text ? (
+              <button
+                type="button"
+                aria-label="Clean"
+                onClick={() => setText('')}
+                className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-muted hover:text-fg"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            {(
+              [
+                ['deckEditorSearchNames', 'Names'],
+                ['deckEditorSearchTypes', 'Types'],
+                ['deckEditorSearchRules', 'Rules'],
+                ['deckEditorSearchUnique', 'Unique'],
+              ] as const
+            ).map(([pref, label]) => (
+              <ToggleChip key={pref} on={prefs[pref]} onClick={() => prefs.set(pref, !prefs[pref])}>
+                {label}
+              </ToggleChip>
+            ))}
+            <span className="tabular ml-1 text-xs whitespace-nowrap text-fg-muted">
+              {pool
+                ? `${results.length} of ${pool.length} opened cards`
+                : status === 'ready'
+                  ? `${results.length.toLocaleString()} cards`
+                  : 'Loading cards…'}
             </span>
-          </Tooltip>
+          </div>
         </div>
       </div>
-      {view === 'list' ? (
+      {shownView === 'list' ? (
         <ResultList
           count={results.length}
           rowsOf={rowsOf}
@@ -364,7 +341,7 @@ export function CardSelector({
           }}
         >
           <CardPiles
-            piles={sortIntoPiles(results, (c) => c, sortBy, piles)}
+            piles={resultPiles}
             keyOf={keyOf}
             cardWidth={104}
             empty={<p className="py-6 text-sm text-fg-muted">No cards match.</p>}
@@ -380,8 +357,25 @@ export function CardSelector({
                 onMouseLeave={() => onHover(null)}
                 onClick={() => pick(c)}
                 onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
+                // dragged onto the deck or the sideboard, it is added there
+                onPointerDown={(e) =>
+                  pressCard(
+                    e,
+                    'search',
+                    viewOf(c),
+                    () => [],
+                    (to) => onAdd(c, to),
+                  )
+                }
               >
-                <CardImage card={viewOf(c)} displayWidth={104} lazy shaped className="size-full" />
+                <CardImage
+                  card={viewOf(c)}
+                  displayWidth={104}
+                  lazy
+                  priority="low"
+                  shaped
+                  className="size-full"
+                />
               </div>
             )}
           />
@@ -448,25 +442,6 @@ function ToggleGroup<T extends string>({
         );
       })}
     </div>
-  );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={clsx(
-        'flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors',
-        on
-          ? 'bg-accent/12 text-accent shadow-[inset_0_0_0_1px_var(--color-accent)]'
-          : 'text-fg-muted hover:text-fg',
-      )}
-    >
-      {on ? <Check className="size-3" /> : null}
-      {children}
-    </button>
   );
 }
 
@@ -544,6 +519,16 @@ function ResultList({
                 onMouseLeave={() => onHover(null)}
                 onClick={() => onSelect(c)}
                 onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
+                // dragged onto the deck or the sideboard, it is added there
+                onPointerDown={(e) =>
+                  pressCard(
+                    e,
+                    'search',
+                    viewOf(c),
+                    () => [],
+                    (to) => onAdd(c, to),
+                  )
+                }
                 className={clsx(
                   cols,
                   'absolute inset-x-0 cursor-default items-center px-2 text-[13px] text-fg-2',

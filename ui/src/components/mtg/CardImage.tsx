@@ -145,6 +145,7 @@ export const CardImage = memo(function CardImage({
   borderless = false,
   fallback,
   shaped = false,
+  priority: asked,
 }: {
   card?: CardView | null;
   imageKey?: ImageKey;
@@ -165,20 +166,32 @@ export const CardImage = memo(function CardImage({
   fallback?: ReactNode;
   /** a card's proportions and rounded corners (cardGeometry), for a card image sized by its width */
   shaped?: boolean;
+  /**
+   * The browser loads a few images at a time: "high" ones (the card you're looking at, your deck) go ahead of the
+   * rest, "low" ones (search results) after; unset, the browser decides. One pointed at before it loaded is high.
+   */
+  priority?: 'high' | 'low';
 }) {
+  const [pointed, setPointed] = useState(false);
+  const priority = pointed ? 'high' : asked;
   const key = imageKey ?? (card ? imageKeyOf(card) : null);
   const fullCard = version !== 'art_crop' && version !== 'small';
   const [box, boxSize] = useDeviceSize(fullCard && key !== null);
   const measured = boxSize[0] > 0 && boxSize[1] > 0;
   const sized = fullCard && measured && boxSize[0] <= SIZED_MAX;
   // full cards wait for their measure (one frame) so they never load a size they won't show
+  // the bridge, too, serves a high-priority image ahead of the others (its Scryfall lookups go first)
+  const urgent = priority === 'high' ? '&priority=high' : '';
   const src =
     !key || (fullCard && !measured)
       ? null
-      : sized
-        ? sizedUrl(key, version, boxSize, borderless)
-        : imageUrl(key, version);
-  const srcSet = key && !sized && displayWidth != null && fullCard ? srcSetOf(key) : undefined;
+      : (sized ? sizedUrl(key, version, boxSize, borderless) : imageUrl(key, version)) + urgent;
+  const srcSet =
+    key && !sized && displayWidth != null && fullCard
+      ? urgent
+        ? srcSetOf(key).replace(/ (\d+w)/g, `${urgent} $1`)
+        : srcSetOf(key)
+      : undefined;
   const sizes =
     displayWidth == null ? undefined : typeof displayWidth === 'number' ? `${displayWidth}px` : displayWidth;
   const id = key ? imageUrl(key, version) : null;
@@ -201,6 +214,8 @@ export const CardImage = memo(function CardImage({
       ref={box}
       className={clsx(!positioned && 'relative', 'overflow-hidden bg-bg-3', shaped && CARD_SHAPE, className)}
       style={style}
+      // the card the player points at is the one they want to see: still loading, it goes ahead of the others
+      onPointerEnter={!shownOk && priority !== 'high' ? () => setPointed(true) : undefined}
     >
       {!shownOk
         ? (fallback ?? (card ? <CardFallback card={card} compact={version === 'art_crop'} /> : null))
@@ -217,6 +232,8 @@ export const CardImage = memo(function CardImage({
           alt={alt ?? key?.name ?? ''}
           draggable={false}
           loading={lazy ? 'lazy' : 'eager'}
+          fetchPriority={priority ?? 'auto'}
+          ref={cancelWhenGone}
           decoding="async"
           onLoad={() => setResult({ src, id, ok: true })}
           onError={() => setResult({ src, id, ok: false })}
@@ -230,6 +247,22 @@ export const CardImage = memo(function CardImage({
     </div>
   );
 });
+
+/**
+ * An image removed before it loaded (scrolled past, its card gone) gives up its download, so it doesn't hold one of
+ * the browser's few connections that the images still shown are waiting for.
+ */
+function cancelWhenGone(img: HTMLImageElement | null) {
+  return () => {
+    // after the commit, and only when it really left the page (development's strict mode re-attaches it)
+    queueMicrotask(() => {
+      if (img && !img.isConnected && !img.complete) {
+        img.removeAttribute('srcset');
+        img.src = 'data:,';
+      }
+    });
+  };
+}
 
 const FRAME_TINT: Record<string, string> = {
   W: 'from-mtg-w/30',

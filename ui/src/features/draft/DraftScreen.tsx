@@ -11,6 +11,7 @@ import type { DraftPickSuggest, SimpleCardView } from '@/bridge/types';
 import { CARD_ROUNDED, cardHeight } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
 import { CardPiles } from '@/components/mtg/CardPiles';
+import { SortDirection } from '@/features/deckeditor/ToolbarControls';
 import { pileSummary, rarityName, SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
 import { ManaCost } from '@/components/mtg/RichText';
 import { cardFromSimple } from '@/components/mtg/simpleCard';
@@ -302,13 +303,14 @@ const PICK_WIDTH = 112;
 function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardView | null) => void }) {
   const sortBy = usePrefs((s) => s.draftSortBy);
   const piles = usePrefs((s) => s.draftPilesToggle);
+  const ascending = usePrefs((s) => s.draftSortAscending ?? true);
   const mode = usePrefs((s) => s.draftView);
   const set = usePrefs((s) => s.set);
   useCatalog((s) => s.status); // re-sort once the names arrive
   const [menuCard, setMenuCard] = useState<string | null>(null);
   const byId = useMemo(() => new Map(draft.picks.map((c) => [c.id, c] as const)), [draft.picks]);
   const shown = draft.shown.map((id) => byId.get(id)).filter((c): c is SimpleCardView => Boolean(c));
-  const sorted = sortIntoPiles(shown, printingOf, sortBy, piles && mode === 'cardView');
+  const sorted = sortIntoPiles(shown, printingOf, sortBy, piles && mode === 'cardView', !ascending);
 
   return (
     <section className="flex min-h-0 flex-[2] flex-col border-t border-line bg-bg-1/40">
@@ -338,6 +340,12 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
               />
             </div>
           </label>
+          <SortDirection
+            descending={!ascending}
+            onChange={(d) => set('draftSortAscending', !d)}
+            disabled={mode === 'listView'}
+            className="size-9 shadow-[inset_0_0_0_1px_var(--color-line-strong)]"
+          />
           <label className="flex items-center gap-2 text-xs text-fg-muted">
             Piles
             <Switch

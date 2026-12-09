@@ -20,6 +20,8 @@ export async function fetchCatalog(): Promise<CatalogData> {
   const cards = data.rows.map((row) => {
     const card = {} as Record<string, unknown>;
     index.forEach((column, i) => (card[column] = row[i]));
+    // a split card's halves both give their type (Instant // Instant: "Instant, Instant"): each type once
+    if (Array.isArray(card.types)) card.types = [...new Set(card.types as string[])];
     return card as unknown as CatalogCard;
   });
   return { version: data.version, cards, index: packIndex(cards) };

@@ -18,15 +18,19 @@ export const SORT_BY = [
 ] as const;
 export type SortBy = (typeof SORT_BY)[number];
 
-/** what sorting needs of a card */
+/** what sorting needs of a card (its subtypes, when known, order within the Card Type sort's piles) */
 export type SortableCard = Pick<
   CatalogCard,
   'name' | 'manaCost' | 'manaValue' | 'types' | 'supertypes' | 'rules' | 'rarity' | 'colors'
->;
+> &
+  Partial<Pick<CatalogCard, 'subtypes'>>;
 
 interface Order {
-  compare: (a: SortableCard, b: SortableCard) => number;
+  /** what the order compares: a number, or a string compared as Java's String.compareTo does */
+  key: (card: SortableCard) => number | string;
   category: (card: SortableCard) => string;
+  /** within a category, before the name: what keeps like cards together (a type's subtypes, the same cost) */
+  within?: (card: SortableCard) => string;
 }
 
 /** ObjectColor.compareTo: colorless, black, blue, green, red, white, then multicolored */
@@ -78,31 +82,38 @@ const symbols = (colors: string) => [...colors].map((c) => `{${c}}`).join('') ||
 
 const ORDERS: Record<SortBy, Order> = {
   'Card Type': {
-    compare: (a, b) => compareStrings(`[${a.types.join(', ')}]`, `[${b.types.join(', ')}]`),
+    key: (card) => `[${card.types.join(', ')}]`,
     category: (card) => card.types.join(', '),
+    within: (card) => card.subtypes?.join(' ') ?? '',
   },
   'Casting Cost': {
-    compare: (a, b) => a.manaValue - b.manaValue,
+    key: (card) => card.manaValue,
     category: (card) => `CMC: ${card.manaValue}`,
+    // the same cost together: no cost (a land) before {0}, {1}{R} before {R}{R}
+    within: (card) => card.manaCost,
   },
+  // the multicolored together by their colors
   Color: {
-    compare: (a, b) => colorRank(a.colors) - colorRank(b.colors),
+    key: (card) => colorRank(card.colors),
     category: (card) => symbols(card.colors),
+    within: (card) => card.colors,
   },
   'Color Identity': {
-    compare: (a, b) => identityHash(colorIdentity(a)) - identityHash(colorIdentity(b)),
+    key: (card) => identityHash(colorIdentity(card)),
     category: (card) => symbols(colorIdentity(card)),
   },
-  Name: {
-    compare: (a, b) => compareStrings(a.name, b.name),
-    category: (card) => card.name,
-  },
-  Rarity: {
-    compare: (a, b) => rarityOf(a)[0] - rarityOf(b)[0],
-    category: (card) => rarityOf(card)[1],
-  },
-  Unsorted: { compare: () => 0, category: () => '' },
+  Name: { key: (card) => card.name, category: (card) => card.name },
+  Rarity: { key: (card) => rarityOf(card)[0], category: (card) => rarityOf(card)[1] },
+  Unsorted: { key: () => 0, category: () => '' },
 };
+
+/** each sort's keys by card object: the catalog's cards are the same objects from one sort to the next */
+const keyCache = Object.fromEntries(
+  SORT_BY.map((s) => [s, new WeakMap<SortableCard, number | string>()]),
+) as Record<SortBy, WeakMap<SortableCard, number | string>>;
+
+const compareKeys = (a: number | string, b: number | string) =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : compareStrings(String(a), String(b));
 
 /** Java's String.compareTo: by UTF-16 code unit, not by locale */
 function compareStrings(a: string, b: string): number {
@@ -115,25 +126,43 @@ export interface Pile<T> {
   cards: T[];
 }
 
-/** The sorted cards, one pile per category with piles on, else a single pile. */
+/** The sorted cards, one pile per category with piles on, else a single pile; descending: the categories reversed. */
 export function sortIntoPiles<T>(
   cards: T[],
   cardOf: (item: T) => SortableCard | undefined,
   sortBy: SortBy,
   piles: boolean,
+  descending = false,
 ): Pile<T>[] {
   const order = ORDERS[sortBy];
-  const known = cards.filter((c) => cardOf(c));
-  const card = (item: T) => cardOf(item)!;
-  const sorted = [...known]
-    .sort((a, b) => ORDERS.Name.compare(card(a), card(b)))
-    .sort((a, b) => order.compare(card(a), card(b)));
-  if (!piles) return sorted.length ? [{ category: '', cards: sorted }] : [];
+  // each card's key worked out once (a colour identity reads the rules), not in every comparison of the sort, and
+  // kept for the next sort of the same cards
+  const cache = keyCache[sortBy];
+  const keyed: { item: T; card: SortableCard; key: number | string; within: string }[] = [];
+  for (const item of cards) {
+    const card = cardOf(item);
+    if (!card) continue;
+    let key = cache.get(card);
+    if (key === undefined) cache.set(card, (key = order.key(card)));
+    keyed.push({ item, card, key, within: order.within?.(card) ?? '' });
+  }
+  // by the order's key, then by name: the old sort by name followed by a stable sort by the order (the Card Type
+  // sort's subtypes between the two)
+  const direction = descending ? -1 : 1;
+  keyed.sort(
+    (a, b) =>
+      direction * compareKeys(a.key, b.key) ||
+      compareStrings(a.within, b.within) ||
+      compareStrings(a.card.name, b.card.name),
+  );
+  if (!piles) return keyed.length ? [{ category: '', cards: keyed.map((k) => k.item) }] : [];
   const result: Pile<T>[] = [];
-  for (const item of sorted) {
+  let lastKey: number | string | undefined;
+  for (const k of keyed) {
     const last = result.at(-1);
-    if (last && order.compare(card(item), card(last.cards[0]!)) === 0) last.cards.push(item);
-    else result.push({ category: order.category(card(item)), cards: [item] });
+    if (last && k.key === lastKey) last.cards.push(k.item);
+    else result.push({ category: order.category(k.card), cards: [k.item] });
+    lastKey = k.key;
   }
   return result;
 }
@@ -160,7 +189,8 @@ export function sortIntoGrid<T>(
   cards: T[],
   cardOf: (item: T) => SortableCard | undefined,
   sortBy: SortBy,
+  descending = false,
 ): CardGrid<T> {
-  const piles = sortIntoPiles(cards, cardOf, sortBy, true);
+  const piles = sortIntoPiles(cards, cardOf, sortBy, true, descending);
   return { columns: piles.map((p) => p.category), rows: piles.length ? [piles.map((p) => p.cards)] : [] };
 }

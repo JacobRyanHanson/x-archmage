@@ -32,11 +32,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <pre className="max-h-48 overflow-auto rounded-md bg-bg-0 p-3 text-2xs whitespace-pre-wrap text-fg-muted">
             {lines}
           </pre>
-          <div className="flex justify-end gap-2">
-            <Button variant="primary" onClick={() => this.setState({ error: null })}>
-              Try again
-            </Button>
-          </div>
+          {/* the full width, as every dialog's answer buttons */}
+          <Button variant="primary" className="w-full" onClick={() => this.setState({ error: null })}>
+            Try again
+          </Button>
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 /**
- * Dragging cards between the deck and sideboard grids with the pointer, not the browser's drag and drop: the
+ * Dragging cards between the deck and sideboard grids, and from the search results into either, with the pointer, not the browser's drag and drop: the
  * browser's drag image is a snapshot of the screen around the card, so in a stack the overlapping copies showed
  * in front of it. Here the card itself (or a small stack, for several) follows the pointer, the grid under it
  * lights up, and on release the cards fly from where they were to where they land.
@@ -12,7 +12,8 @@ import { CardImage } from '@/components/mtg/CardImage';
 import type { Zone } from './editor-store';
 
 interface Drag {
-  from: Zone;
+  /** the grid the cards come from, or the search results (new cards: the drop adds them) */
+  from: Zone | 'search';
   ids: string[];
   /** the grabbed card, drawn on top of the stack */
   view: CardView;
@@ -58,9 +59,11 @@ const zoneAt = (x: number, y: number): Zone | null =>
  */
 export function pressCard(
   e: React.PointerEvent<HTMLElement>,
-  from: Zone,
+  from: Zone | 'search',
   view: CardView,
   ids: () => string[],
+  /** a search result's drop: add the card to that grid */
+  add?: (to: Zone) => void,
 ): void {
   if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const el = e.currentTarget;
@@ -118,6 +121,10 @@ export function pressCard(
     setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
     useDeckDrag.setState({ drag: null });
     const to = ev.type === 'pointerup' ? zoneAt(ev.clientX, ev.clientY) : null;
+    if (drag.from === 'search') {
+      if (to) add?.(to);
+      return;
+    }
     const onMove = to && to !== drag.from ? targets.get(to) : undefined;
     if (!onMove) return; // dropped where it came from, or outside: it flies back by itself (it never left)
     launch(drag.ids, (id) =>

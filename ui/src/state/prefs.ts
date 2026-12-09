@@ -55,11 +55,17 @@ export interface DeckGridSettings {
   sortBy: SortBy;
   /** card images in columns, or a deck list */
   view: 'cards' | 'list';
+  /** the card images in a column per category, or side by side in the sort's order */
+  piles: boolean;
+  /** the sort's order reversed */
+  descending: boolean;
 }
 
 export const DECK_GRID_DEFAULTS: DeckGridSettings = {
   sortBy: 'Card Type',
   view: 'cards',
+  piles: true,
+  descending: false,
 };
 
 export interface DeckEditorSplits {
@@ -167,6 +173,8 @@ export interface Prefs {
   /** the draft's picks: sort order, columns per category, cards or a list (draftSortBy, draftPilesToggle, draftView) */
   draftSortBy: SortBy;
   draftPilesToggle: boolean;
+  /** the picks' sort ascending, or reversed (draftSortAscending) */
+  draftSortAscending: boolean;
   draftView: 'cardView' | 'listView';
   /** write each game's log to gamelogs/<time>_<game type>_<game number>.html when it ends (gameLogAutoSave) */
   gameLogAutoSave: boolean;
@@ -234,6 +242,7 @@ export const usePrefs = create<Prefs & PrefsActions>()(
       newTablePasswordJoin: '',
       draftSortBy: 'Color',
       draftPilesToggle: true,
+      draftSortAscending: true,
       draftView: 'cardView',
       gameLogAutoSave: true,
       draftLogAutoSave: true,
