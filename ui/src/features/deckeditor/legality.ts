@@ -1,7 +1,7 @@
 /**
  * The free deck editor's legality panel (DeckLegalityPanel, docs/spec/client-behavior.md §5.7). The bridge runs the
- * engine's validators on the deck; the panel shows until Hide, and runs again on Validate and whenever a whole deck
- * comes in (Load, Import, New, Generate, Add land) — single card moves don't re-run it, as before.
+ * engine's validators on the deck; the panel shows until Hide, and runs again on Validate, whenever a whole deck
+ * comes in (Load, Import, New, Generate, Add land) and, while it shows, after every change to the deck.
  */
 import { create } from 'zustand';
 import { bridgeApi, errorMessage } from '@/bridge/client';
@@ -49,12 +49,16 @@ const put = (id: string, value: Legality | null) =>
     return { byEditor };
   });
 
-/** DeckEditorPanel.validateDeck: show the panel and check the deck as it is now (the newest check wins) */
-export async function validateDeck(id: string): Promise<void> {
+/**
+ * DeckEditorPanel.validateDeck: show the panel and check the deck as it is now (the newest check wins). `quiet` keeps
+ * the last result as it is (no dimming) until the new one arrives.
+ */
+export async function validateDeck(id: string, { quiet = false } = {}): Promise<void> {
   const editor = useEditors.getState().editors[id];
   if (!editor) return;
   const mine = ++seq;
-  put(id, { status: 'loading', labels: useLegality.getState().byEditor[id]?.labels ?? null });
+  const shown = useLegality.getState().byEditor[id];
+  if (!quiet || !shown) put(id, { status: 'loading', labels: shown?.labels ?? null });
   try {
     const labels = await bridgeApi<LegalityLabel[]>('legality', cardsOnly(editor));
     if (mine === seq && useLegality.getState().byEditor[id]) put(id, { status: 'done', labels });
@@ -62,6 +66,17 @@ export async function validateDeck(id: string): Promise<void> {
     if (mine === seq && useLegality.getState().byEditor[id])
       put(id, { status: 'error', labels: null, error: errorMessage(err) });
   }
+}
+
+const pending: Record<string, ReturnType<typeof setTimeout>> = {};
+
+/** the deck changed: check it again shortly (one check for a burst of moves), if the panel shows */
+export function revalidateSoon(id: string): void {
+  clearTimeout(pending[id]);
+  pending[id] = setTimeout(() => {
+    delete pending[id];
+    if (useLegality.getState().byEditor[id]) void validateDeck(id, { quiet: true });
+  }, 300);
 }
 
 /** the panel's Hide button */

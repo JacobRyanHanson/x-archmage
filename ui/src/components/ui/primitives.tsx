@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -378,7 +379,7 @@ export function Tooltip({
           side={side}
           sideOffset={6}
           className={clsx(
-            'z-50 animate-fade-in text-fg',
+            'pointer-events-none z-50 animate-fade-in text-fg',
             title
               ? clsx(
                   wide ? 'w-[26rem]' : 'w-64',
@@ -407,7 +408,13 @@ export function Tooltip({
   );
 }
 
-export const TooltipProvider = RadixTooltip.Provider;
+/**
+ * A tooltip closes as soon as the pointer leaves what it explains (it never holds the pointer, so it can't cover the
+ * next thing you go to click), and clicks go through it.
+ */
+export function TooltipProvider(props: ComponentProps<typeof RadixTooltip.Provider>) {
+  return <RadixTooltip.Provider disableHoverableContent {...props} />;
+}
 
 /* ------------------------------------------------------------------ Small atoms */
 

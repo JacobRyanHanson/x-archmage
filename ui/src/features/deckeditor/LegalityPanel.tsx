@@ -49,7 +49,7 @@ export function LegalityPanel({
   const power = labels.find((l) => l.kind === 'power');
   const brackets = labels.filter((l) => l.kind === 'bracket');
   return (
-    <section aria-label="Legality" className="mt-4 flex flex-col gap-2">
+    <section aria-label="Legality" className="flex shrink-0 flex-col gap-2 border-t border-line p-4 pt-3">
       <header className="flex items-center gap-2">
         <SectionTitle as="h2">Legality</SectionTitle>
         {legality.status === 'loading' ? <Spinner className="size-3" /> : null}
@@ -69,14 +69,13 @@ export function LegalityPanel({
           legality.status === 'loading' && 'opacity-60',
         )}
       >
-        {/* chips as wide as their names, stretched to fill each row */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-3 gap-1">
           {formats.map((l) => (
             <Label key={l.name} label={l} onSelect={onSelectCards} />
           ))}
         </div>
         {power ? <Label label={power} onSelect={onSelectCards} /> : null}
-        <div className="flex gap-1.5">
+        <div className="flex gap-1">
           {brackets.map((l) => (
             <Label key={l.name} label={l} onSelect={onSelectCards} compact />
           ))}
@@ -104,8 +103,8 @@ function Label({
         onClick={() => onSelect(label.cards)}
         aria-label={stateText ? `${label.title}: ${stateText}` : label.name}
         className={clsx(
-          'flex h-7 min-w-0 grow items-center justify-center rounded-sm text-xs font-semibold whitespace-nowrap transition-[filter] hover:brightness-125',
-          compact ? 'gap-0.5 px-1' : 'gap-1 px-2',
+          'flex h-6 min-w-0 grow items-center justify-center rounded-sm text-[10.5px] font-semibold whitespace-nowrap transition-[filter] hover:brightness-125',
+          compact ? 'gap-0.5 px-1' : 'gap-0.5 px-0.5',
           STYLE[label.state],
         )}
       >
@@ -126,8 +125,7 @@ function Explain({ label }: { label: LegalityLabel }) {
           EDH Power Level: <span className="font-semibold text-warning">{label.level}</span>
         </p>
         <p>
-          Found <span className="font-semibold">{label.cards.length}</span> cards with power levels (click to
-          select them)
+          Found <span className="font-semibold">{label.cards.length}</span> cards with power levels
         </p>
         {label.hints?.length ? (
           <ul className="flex flex-col gap-0.5 pl-3 text-[11.5px] [list-style:disc]">
@@ -150,7 +148,6 @@ function Explain({ label }: { label: LegalityLabel }) {
           Deck is <span className={bad ? 'text-danger' : 'text-success'}>{bad ? 'BAD' : 'GOOD'}</span> for{' '}
           {label.title}
         </p>
-        {bad ? <p>(click to select all bad cards)</p> : null}
         {label.groups?.map((g) => (
           <div key={g.name}>
             <p className="font-semibold">
@@ -192,7 +189,7 @@ function Explain({ label }: { label: LegalityLabel }) {
           <span className="font-semibold text-danger">INVALID</span>
         )}
       </p>
-      <p className="underline">The following problems have been found (click to select problem cards):</p>
+      <p className="underline">The following problems have been found:</p>
       <table className="w-full text-[11.5px]">
         <tbody>
           {label.errors?.map((e, i) => (

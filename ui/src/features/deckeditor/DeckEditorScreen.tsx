@@ -20,7 +20,7 @@ import {
   Undo2,
   WandSparkles,
 } from 'lucide-react';
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { cards as cardsApi, errorMessage } from '@/bridge/client';
 import type { DeckCardLists } from '@/bridge/types';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
@@ -70,7 +70,7 @@ import {
   LoadDeckDialog,
   SaveDeckDialog,
 } from './EditorDialogs';
-import { validateDeck } from './legality';
+import { revalidateSoon, validateDeck } from './legality';
 import { LegalityPanel } from './LegalityPanel';
 
 /** a printing to show large */
@@ -123,6 +123,11 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
     side: (px: number) => setHeaderHeights((h) => (h.side === px ? h : { ...h, side: px })),
   }));
   const fileInput = useRef<HTMLInputElement>(null);
+  // free building: any change to the deck (a card added, removed or moved) updates the legality panel while it shows
+  const freeId = editor?.mode === 'FREE_BUILDING' ? editor.id : null;
+  useEffect(() => {
+    if (freeId) revalidateSoon(freeId);
+  }, [freeId, editor?.main, editor?.side]);
 
   if (!editor) {
     return (
@@ -141,6 +146,7 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
   // the limited layouts stack the deck over the pool; sideboarding and free building put the sideboard beside it
   const stacked = mode !== 'SIDEBOARDING' && !free;
   /** a whole deck came in (load, import, new, generate, add land): free building checks it again */
+  const selectCards = (names: string[]) => setSelectNames((s) => ({ names, seq: (s?.seq ?? 0) + 1 }));
   const changed = () => {
     if (free) void validateDeck(editor.id);
   };
@@ -357,18 +363,16 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
           </div>
         </div>
         <DragGhost />
-        <aside className="flex w-72 shrink-0 [scrollbar-gutter:stable] flex-col overflow-y-auto border-l border-line bg-bg-1 p-4">
-          <CardPreview
-            view={shown ? cardFromPrinting(shown.setCode, shown.cardNumber) : null}
-            emptyText="Point at or click a card to see it here."
-            displayWidth={256}
-          />
-          {free ? (
-            <LegalityPanel
-              editorId={editor.id}
-              onSelectCards={(names) => setSelectNames((s) => ({ names, seq: (s?.seq ?? 0) + 1 }))}
+        {/* the card preview scrolls; the legality panel stays docked at the bottom */}
+        <aside className="flex w-72 shrink-0 flex-col border-l border-line bg-bg-1">
+          <div className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto p-4">
+            <CardPreview
+              view={shown ? cardFromPrinting(shown.setCode, shown.cardNumber) : null}
+              emptyText="Point at or click a card to see it here."
+              displayWidth={256}
             />
-          ) : null}
+          </div>
+          {free ? <LegalityPanel editorId={editor.id} onSelectCards={selectCards} /> : null}
         </aside>
       </div>
       {dialog === 'land' ? (
