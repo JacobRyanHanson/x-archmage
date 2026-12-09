@@ -206,7 +206,8 @@ public final class DeckGenerator {
      * @param basicLands  list of information about basic lands from the
      *                    database.
      */
-    static void addBasicLands(int landsNeeded, Map<String, Double> percentage, Map<String, Integer> count, Map<String, List<CardInfo>> basicLands) {
+    static void addBasicLands(int landsNeeded, Map<String, Double> percentage, Map<String, Integer> count,
+                              Map<String, List<CardInfo>> basicLands) {
         int colorTotal = 0;
         ColoredManaSymbol colorToAdd = ColoredManaSymbol.U;
 

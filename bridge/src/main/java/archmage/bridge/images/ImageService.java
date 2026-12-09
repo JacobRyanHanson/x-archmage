@@ -231,7 +231,8 @@ public final class ImageService {
     }
 
     private Path cacheFile(CardKey key, Version version) {
-        String file = safe(key.name()) + "." + safe(key.number() == null ? "0" : key.number()) + "." + key.imageNumber() + (version == Version.PNG ? ".png" : ".jpg");
+        String file = safe(key.name()) + "." + safe(key.number() == null ? "0" : key.number()) + "." + key.imageNumber()
+                + (version == Version.PNG ? ".png" : ".jpg");
         return cacheDir.resolve(version.scryfall).resolve(safe(key.set())).resolve(file);
     }
 

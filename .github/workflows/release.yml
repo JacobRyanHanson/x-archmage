@@ -1,9 +1,14 @@
 name: Release
 
 # Builds the double-click downloads (one per OS, Java runtime included) and, for a v* tag, attaches them to the
-# GitHub Release of that tag. A manual run builds the same archives as workflow artifacts only.
+# GitHub Release of that tag. A push to main or a manual run builds the same archives as workflow artifacts only,
+# so every change to main proves the downloads still build and start on each OS.
+#
+# A failing step's log tail is also posted as error annotations (.github/ci/annotate-failure.sh): they show on the
+# run's summary page to anyone, while the raw logs need a signed-in admin.
 on:
   push:
+    branches: [ "main" ]
     tags: [ "v*" ]
   workflow_dispatch:
     inputs:
@@ -14,7 +19,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # a newer push to main replaces the build in progress; a tag's build always finishes
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: read
@@ -23,6 +29,10 @@ jobs:
   build:
     name: Bridge jar and server distribution
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # explicit bash runs with pipefail, so a build piped through tee still fails the step
+        shell: bash
     outputs:
       label: ${{ steps.version.outputs.label }}
       version: ${{ steps.version.outputs.version }}
@@ -53,8 +63,8 @@ jobs:
       - name: Build UI
         working-directory: ui
         run: |
-          npm ci
-          npm run build
+          npm ci 2>&1 | tee ../ui-build.log
+          npm run build 2>&1 | tee -a ../ui-build.log
       - name: Setup JDK 21
         uses: actions/setup-java@v5
         with:
@@ -64,16 +74,19 @@ jobs:
       - name: Build engine and bridge
         env:
           MAVEN_OPTS: -Xmx4g
-        run: mvn -B install -DskipTests
+        run: mvn -B install -DskipTests 2>&1 | tee maven-build.log
       - name: Build server distribution
         working-directory: engine/server
-        run: mvn -B package assembly:single -DskipTests
+        run: mvn -B package assembly:single -DskipTests 2>&1 | tee ../../server-build.log
       - name: Collect
         run: |
           mkdir -p dist
           cp bridge/target/archmage-bridge.jar engine/server/target/mage-server.zip dist/
           unzip -l dist/archmage-bridge.jar ui/index.html
           ls -la dist
+      - name: Report the failure
+        if: failure()
+        run: .github/ci/annotate-failure.sh "Build" ui-build.log maven-build.log server-build.log
       - uses: actions/upload-artifact@v4
         with:
           name: release-inputs
@@ -130,9 +143,14 @@ jobs:
           --version "$VERSION" --label "$LABEL"
           --out deploy
           --smoke
-      - name: Smoke test logs
+          2>&1 | tee package.log
+      - name: Report the failure
         if: failure()
-        run: tail -n 200 deploy/work-*/smoke-launcher.out deploy/work-*/smoke-data/logs/* 2> /dev/null || true
+        env:
+          TARGET: ${{ matrix.os }}-${{ matrix.arch }}
+        run: >-
+          .github/ci/annotate-failure.sh "Package $TARGET" package.log
+          deploy/work-*/smoke-launcher.out deploy/work-*/smoke-data/logs/*.log
       - uses: actions/upload-artifact@v4
         with:
           name: archmage-${{ matrix.os }}-${{ matrix.arch }}

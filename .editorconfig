@@ -19,6 +19,10 @@ trim_trailing_whitespace = false
 [Makefile]
 indent_style = tab
 
+# Windows batch scripts run with CRLF line ends (.gitattributes checks them out that way)
+[*.{bat,cmd}]
+end_of_line = crlf
+
 # vendored engine and card data: keep upstream formatting untouched
 [{engine/**,tools/cards/**,assets/**}]
 trim_trailing_whitespace = unset

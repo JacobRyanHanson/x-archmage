@@ -69,10 +69,10 @@ public enum DeckGeneratorCMC {
     private final List<CMC> poolCMCs60;
     private final List<CMC> poolCMCs40;
 
-    DeckGeneratorCMC(List<CMC> CMCs100, List<CMC> CMCs60, List<CMC> CMCs40) {
-        this.poolCMCs100 = CMCs100;
-        this.poolCMCs60 = CMCs60;
-        this.poolCMCs40 = CMCs40;
+    DeckGeneratorCMC(List<CMC> cmcs100, List<CMC> cmcs60, List<CMC> cmcs40) {
+        this.poolCMCs100 = cmcs100;
+        this.poolCMCs60 = cmcs60;
+        this.poolCMCs40 = cmcs40;
     }
 
     public List<CMC> get40CardPoolCMC() {

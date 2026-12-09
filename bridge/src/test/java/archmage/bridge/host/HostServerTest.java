@@ -49,7 +49,8 @@ class HostServerTest {
     @Test
     void missingAttributesAreAdded() throws IOException {
         assertThat(ServerFiles.hostedConfig("<config><server serverName=\"x\"/></config>", 2000, 2001))
-                .isEqualTo("<config><server serverName=\"x\" serverAddress=\"0.0.0.0\" port=\"2000\" secondaryBindPort=\"2001\"/></config>");
+                .isEqualTo("<config><server serverName=\"x\" serverAddress=\"0.0.0.0\" port=\"2000\""
+                        + " secondaryBindPort=\"2001\"/></config>");
         assertThatThrownBy(() -> ServerFiles.hostedConfig("<config/>", 1, 2)).hasMessageContaining("no <server>");
     }
 

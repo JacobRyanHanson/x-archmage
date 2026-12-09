@@ -23,8 +23,10 @@ jobs:
         with:
           # full history lets MegaLinter diff pull requests against the base branch
           fetch-depth: 0
+      # the cupcake flavour holds every linter .mega-linter.yml enables; pinned, so a local run of the same image
+      # (ghcr.io/oxsecurity/megalinter-cupcake:v10.1.0) gives the same result
       - name: MegaLinter
-        uses: oxsecurity/megalinter@v8
+        uses: oxsecurity/megalinter/flavors/cupcake@v10.1.0
         env:
           # whole codebase on main, changed files only on pull requests
           VALIDATE_ALL_CODEBASE: ${{ github.event_name != 'pull_request' }}

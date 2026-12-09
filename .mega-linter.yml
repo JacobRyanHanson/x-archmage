@@ -23,7 +23,6 @@ ENABLE_LINTERS:
   - JSON_JSONLINT
   - MARKDOWN_MARKDOWNLINT
   - PYTHON_RUFF
-  - REPOSITORY_GITLEAKS
   - REPOSITORY_SECRETLINT
   - XML_XMLLINT
   - YAML_YAMLLINT
@@ -32,3 +31,9 @@ JAVA_CHECKSTYLE_CONFIG_FILE: checkstyle.xml
 MARKDOWN_MARKDOWNLINT_CONFIG_FILE: .markdownlint.json
 YAML_YAMLLINT_CONFIG_FILE: .yamllint.yml
 PYTHON_RUFF_CONFIG_FILE: ruff.toml
+# editorconfig-checker keeps checking indent style (spaces vs tabs), line ends, final newlines and trailing spaces;
+# its IndentSize check is off (.github/linters/.editorconfig-checker.json): it flags every aligned continuation line
+# (prettier's JSX/CSS, numbered-list continuations in Markdown, Java/XML argument alignment), and the formatters own
+# indentation there
+# tsconfig*.json and devcontainer.json are JSONC (their tools allow comments); tsc and Dev Containers read them
+JSON_JSONLINT_FILTER_REGEX_EXCLUDE: (^|/)(tsconfig[^/]*|devcontainer)\.json$

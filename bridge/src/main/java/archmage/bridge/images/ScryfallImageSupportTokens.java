@@ -9,11 +9,14 @@ import java.util.Map;
 /**
  * @author JayDi85
  */
-public class ScryfallImageSupportTokens {
+public final class ScryfallImageSupportTokens {
 
-    private static final Map<String, String> supportedSets = new HashMap<>();
+    private ScryfallImageSupportTokens() {
+    }
 
-    private static final Map<String, String> supportedCards = new HashMap<String, String>() {
+    private static final Map<String, String> SUPPORTED_SETS = new HashMap<>();
+
+    private static final Map<String, String> SUPPORTED_CARDS = new HashMap<String, String>() {
         {
             // xmage token -> direct or api link:
             //
@@ -3259,29 +3262,29 @@ public class ScryfallImageSupportTokens {
             // MDC
 
             // generate supported sets
-            supportedSets.clear();
+            SUPPORTED_SETS.clear();
             for (String cardName : this.keySet()) {
                 String[] s = cardName.split("\\/");
                 if (s.length > 1) {
-                    supportedSets.putIfAbsent(s[0], s[0]);
+                    SUPPORTED_SETS.putIfAbsent(s[0], s[0]);
                 }
             }
         }
     };
 
     public static Map<String, String> getSupportedSets() {
-        return supportedSets;
+        return SUPPORTED_SETS;
     }
 
     /**
      * All tokens links: set/token_name[/N] -> link (for tests)
      */
     static Map<String, String> getTokenLinks() {
-        return Collections.unmodifiableMap(supportedCards);
+        return Collections.unmodifiableMap(SUPPORTED_CARDS);
     }
 
     public static String findTokenLink(String setCode, String tokenName, Integer imageNumber) {
         String search = setCode + "/" + tokenName + (!imageNumber.equals(0) ? "/" + imageNumber : "");
-        return supportedCards.getOrDefault(search, null);
+        return SUPPORTED_CARDS.getOrDefault(search, null);
     }
 }

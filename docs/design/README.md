@@ -69,7 +69,7 @@ notes are in [research-ux.md](research-ux.md) and [research-visual.md](research-
 
 ## 5. Game table layout
 
-```
+```text
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │ match · turn 7 · Your turn   [U][Up][D] [M1] [BC]…[CL]   Hand  Board  Game    │
 ├──────────────────────────────────────────────────────────────────┬────────────┤

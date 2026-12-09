@@ -50,7 +50,7 @@ import java.util.stream.Stream;
  */
 final class Legality {
 
-    private static final Logger logger = Logger.getLogger(Legality.class);
+    private static final Logger LOGGER = Logger.getLogger(Legality.class);
 
     /** LegalityLabel.TOOLTIP_MAX_ERRORS */
     private static final int MAX_ERRORS = 20;
@@ -294,7 +294,7 @@ final class Legality {
                             }
                             List<String> cards = Arrays.asList(line.split("@"));
                             if (cards.size() != 2) {
-                                logger.warn("wrong line format in commander brackets file: " + line);
+                                LOGGER.warn("wrong line format in commander brackets file: " + line);
                                 continue;
                             }
                             Collections.sort(cards);

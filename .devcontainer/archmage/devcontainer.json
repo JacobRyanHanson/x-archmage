@@ -1,114 +1,114 @@
 {
-	// Archmage dev container: JDK 21 + Maven (engine, bridge), Node 24 (ui), Python and Perl (tools)
-	//
-	// How-to use:
-	// 1. Install Docker, VS Code and extension Dev Containers (ms-vscode-remote.remote-containers)
-	// 2. Open the repository root and let VS Code reopen it in the container
-	// 3. Run `make build` once to install every Maven module, then `make ui`
-	// 4. `make run` starts the bridge on :17380 (serves the built UI); `make ui-dev` starts Vite on :5173
-	//
-	// Offline work mode:
-	// - run the container once with internet to download dependencies (`make build`, `npm ci` in ui/)
-	// - disable VS Code and extension auto-update on the host, then run Maven with -o (offline)
-	//
-	"name": "Archmage (Java 21, Node 24)",
-	"image": "mcr.microsoft.com/devcontainers/java:3-21-bookworm",
-	"features": {
-		"ghcr.io/devcontainers/features/java:1": {
-			"version": "none", // java version comes from the image
-			"installMaven": "true"
-		},
-		"ghcr.io/devcontainers/features/node:1": {
-			"version": "24"
-		},
-		"ghcr.io/devcontainers/features/python:1": {
-			"version": "latest",
-			"installTools": true
-		},
-		"ghcr.io/devcontainers/features/github-cli:1": {}
-	},
-	"remoteUser": "vscode",
-	"postCreateCommand": {
-		// .m2 keeps the maven download cache between rebuilds
-		"maven-cache": "sudo chown -R vscode:vscode /home/vscode/.m2",
-		// perl modules for tools/cards/*.pl scripts (gen-card.pl, cut.pl, etc)
-		"perl-modules": "sudo apt-get update && sudo apt-get install -y libtext-template-perl libarchive-zip-perl libarchive-extract-perl libwww-perl liblwp-protocol-https-perl"
-	},
-	"mounts": [
-		"source=maven-repo-cache,target=/home/vscode/.m2,type=volume"
-	],
-	"forwardPorts": [
-		5173,
-		17380
-	],
-	"portsAttributes": {
-		"5173": {
-			"label": "ui (vite dev server)",
-			"onAutoForward": "notify",
-			"protocol": "http"
-		},
-		"17380": {
-			"label": "bridge",
-			"onAutoForward": "silent",
-			"protocol": "http"
-		}
-	},
-	"customizations": {
-		"vscode": {
-			"settings": {
-				"java.autobuild.enabled": false,
-				"java.import.exclusions": [
-					"**/node_modules/**",
-					"**/.metadata/**",
-					"**/archetype-resources/**",
-					"**/META-INF/maven/**",
-					"**/target/**"
-				],
-				"files.watcherExclude": {
-					"**/target/**": true
-				},
-				"editor.formatOnSave": false,
-				"debug.console.collapseIdenticalLines": false, // do not collapse same game logs, e.g. for tests
-				"debug.console.wordWrap": false, // better format for ai and load test logs
-				"debug.console.maximumLines": 10000,
-				"terminal.integrated.scrollback": 10000,
-				"[java]": {
-					"editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-				},
-				"java.sources.organizeImports.starThreshold": 5, // intelij idea settings
-				"java.sources.organizeImports.staticStarThreshold": 3, // intelij idea settings
-				// test runner must use add-opens too (require for load tests with server connection)
-				"java.test.config": [
-					{
-						"name": "java 8",
-						"vmArgs": []
-					},
-					{
-						"name": "java 9+",
-						"vmArgs": [
-							"--add-opens=java.base/java.io=ALL-UNNAMED"
-						]
-					}
-				],
-				"java.test.defaultConfig": "java 9+"
-			},
-			"extensions": [
-				// dev tools
-				"ms-azuretools.vscode-containers",
-				"OleksandrHavrysh.intellij-formatter", // intellij idea code formatter
-				"lkqm.gitblame-annotations", // git blame like intellij idea (right click on line number)
-				"donjayamanne.githistory", // git file or line history
-				"emilast.LogFileHighlighter", // logs highlighter until migrate to log4j2
-				// script and config editors
-				"DotJoshJohnson.xml",
-				"ms-python.python",
-				"ms-python.vscode-pylance",
-				// ui
-				"esbenp.prettier-vscode",
-				"oxc.oxc-vscode",
-				"bradlc.vscode-tailwindcss",
-				"EditorConfig.EditorConfig"
-			]
-		}
-	}
+  // Archmage dev container: JDK 21 + Maven (engine, bridge), Node 24 (ui), Python and Perl (tools)
+  //
+  // How-to use:
+  // 1. Install Docker, VS Code and extension Dev Containers (ms-vscode-remote.remote-containers)
+  // 2. Open the repository root and let VS Code reopen it in the container
+  // 3. Run `make build` once to install every Maven module, then `make ui`
+  // 4. `make run` starts the bridge on :17380 (serves the built UI); `make ui-dev` starts Vite on :5173
+  //
+  // Offline work mode:
+  // - run the container once with internet to download dependencies (`make build`, `npm ci` in ui/)
+  // - disable VS Code and extension auto-update on the host, then run Maven with -o (offline)
+  //
+  "name": "Archmage (Java 21, Node 24)",
+  "image": "mcr.microsoft.com/devcontainers/java:3-21-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "none", // java version comes from the image
+      "installMaven": "true"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "latest",
+      "installTools": true
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "remoteUser": "vscode",
+  "postCreateCommand": {
+    // .m2 keeps the maven download cache between rebuilds
+    "maven-cache": "sudo chown -R vscode:vscode /home/vscode/.m2",
+    // perl modules for tools/cards/*.pl scripts (gen-card.pl, cut.pl, etc)
+    "perl-modules": "sudo apt-get update && sudo apt-get install -y libtext-template-perl libarchive-zip-perl libarchive-extract-perl libwww-perl liblwp-protocol-https-perl"
+  },
+  "mounts": [
+    "source=maven-repo-cache,target=/home/vscode/.m2,type=volume"
+  ],
+  "forwardPorts": [
+    5173,
+    17380
+  ],
+  "portsAttributes": {
+    "5173": {
+      "label": "ui (vite dev server)",
+      "onAutoForward": "notify",
+      "protocol": "http"
+    },
+    "17380": {
+      "label": "bridge",
+      "onAutoForward": "silent",
+      "protocol": "http"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "java.autobuild.enabled": false,
+        "java.import.exclusions": [
+          "**/node_modules/**",
+          "**/.metadata/**",
+          "**/archetype-resources/**",
+          "**/META-INF/maven/**",
+          "**/target/**"
+        ],
+        "files.watcherExclude": {
+          "**/target/**": true
+        },
+        "editor.formatOnSave": false,
+        "debug.console.collapseIdenticalLines": false, // do not collapse same game logs, e.g. for tests
+        "debug.console.wordWrap": false, // better format for ai and load test logs
+        "debug.console.maximumLines": 10000,
+        "terminal.integrated.scrollback": 10000,
+        "[java]": {
+          "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+        },
+        "java.sources.organizeImports.starThreshold": 5, // intelij idea settings
+        "java.sources.organizeImports.staticStarThreshold": 3, // intelij idea settings
+        // test runner must use add-opens too (require for load tests with server connection)
+        "java.test.config": [
+          {
+            "name": "java 8",
+            "vmArgs": []
+          },
+          {
+            "name": "java 9+",
+            "vmArgs": [
+              "--add-opens=java.base/java.io=ALL-UNNAMED"
+            ]
+          }
+        ],
+        "java.test.defaultConfig": "java 9+"
+      },
+      "extensions": [
+        // dev tools
+        "ms-azuretools.vscode-containers",
+        "OleksandrHavrysh.intellij-formatter", // intellij idea code formatter
+        "lkqm.gitblame-annotations", // git blame like intellij idea (right click on line number)
+        "donjayamanne.githistory", // git file or line history
+        "emilast.LogFileHighlighter", // logs highlighter until migrate to log4j2
+        // script and config editors
+        "DotJoshJohnson.xml",
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        // ui
+        "esbenp.prettier-vscode",
+        "oxc.oxc-vscode",
+        "bradlc.vscode-tailwindcss",
+        "EditorConfig.EditorConfig"
+      ]
+    }
+  }
 }

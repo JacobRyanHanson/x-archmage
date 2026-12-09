@@ -65,6 +65,7 @@ Label under the password field: "(use empty password for servers without registr
 `setServerSettings(address, port, needRegistration)` always reloads the username from `<address>/userName` (`:122-131`).
 
 **Other controls:**
+
 - The port field accepts only digits (`keyTyped`, `:686-691`).
 - Pressing Enter in any of the four text fields triggers Connect (`:49-52`).
 - Esc or Cancel calls `onCancel` (`:97-108`), which saves `autoConnect` and `connectFlag`. If a connect task is running, it cancels it (and so cancels the remote task). Otherwise it hides the dialog.
@@ -124,6 +125,7 @@ Source: `Mage.Common/src/main/java/mage/remote/Connection.java`.
 ### 1.4 `UserData` sent at login
 
 `PreferencesDialog.getUserData()` (`PreferencesDialog.java:4018-4040`) builds `new UserData(...)`. The constructor is at `Mage/src/main/java/mage/players/net/UserData.java:44-79`. The server then:
+
 - stores it via `connectSetUserData(sessionId, userData, clientVersion.toString(), userIdStr)` right after a successful `connectUser`, unless the username is `Admin` (`SessionImpl.java:286-288`);
 - updates it later via `updatePreferencesForServer` (section 9).
 
@@ -176,12 +178,14 @@ The engine's own defaults differ (`Mage/src/main/java/mage/players/net/UserSkipP
 ### 1.6 `SessionHandler.connect` (session restore) and what `connectStart` does
 
 `SessionHandler.connect(connection)` (`SessionHandler.java:65-85`):
+
 1. `restoreSessionId = MagePreferences.findRestoreSession(host, username)`. The pref node is `restoreSessionsListString/<host>`, key `<username>` (`MagePreferences.java:149-160`). If it is non-empty, call `session.setRestoreSessionId(restoreSessionId)`.
 2. Call `session.connectStart(connection)`.
 3. **Success:** `saveRestoreSession(host, username, session.getSessionId())`. This also writes `lastUpdated`.
 4. **Failure:** `lastConnectError = session.getLastError()`, then `disconnect(false, true)`. With keep=true, the stored restore id is **not** cleared.
 
 `SessionImpl.connectStart` (`Mage.Common/src/main/java/mage/remote/SessionImpl.java:259-299`). The bridge does this; it is listed so the UI knows the failure modes.
+
 1. `doRemoteConnection`:
    - If already connected, first `connectStop(true,false)`.
    - Open the transport and callback channel. The client-side validator pings every 4 s with a 3 s timeout.
@@ -201,11 +205,13 @@ The engine's own defaults differ (`Mage/src/main/java/mage/players/net/UserSkipP
 5. `client.connected(username@host:port)` sets the toolbar button text to `"<user>@<host>:<port> "` (`MageFrame.java:1744-1749`).
 
 **Server-side session restore semantics** (`Mage.Server/src/main/java/mage/server/Session.java:283-412`). If a user with the same name is already online, the server takes over that user instance (keeping its tables) when any of these hold:
+
 - auth is enabled (same user); or
 - anonymous mode and the same host; or
 - `restoreSessionId` equals that user's stored restore id.
 
 Otherwise it rejects with "User X already connected or your IP address changed - try another user". After a takeover the server re-sends active state (`User.onReconnect`, `Mage.Server/src/main/java/mage/server/User.java:427-490`):
+
 - `JOINED_TABLE` for **every** table in the user's table map, even started ones; the waiting dialog closes itself for non-waiting states (section 4);
 - `START_TOURNAMENT`, `START_GAME` and `START_DRAFT` for active ones, plus the booster;
 - `CONSTRUCT` with time 0;
@@ -214,10 +220,12 @@ Otherwise it rejects with "User X already connected or your IP address changed -
 The server auto-joins the lobby chat at login, but the client also calls `joinChat` for it (2.2).
 
 **Errors from the remote task** are all shown through `client.showMessage("Remote task error: ...")` (`SessionImpl.java:130-138`). Special texts:
+
 - "Probably the server version is not compatible with the client or connection blocked by ISP/VPN."
 - "Maybe the server version is not compatible."
 
 `CannotConnectException` shows `"Unable connect to server. " + reason`, where reason is one of (`:486-533`):
+
 - "Server is likely offline."
 - "Check your internet connection."
 - "Server is not responding."
@@ -227,6 +235,7 @@ The server auto-joins the lobby chat at login, but the client also calls `joinCh
 ### 1.7 Ping, disconnect detection, `disconnected()` handling
 
 **Ping.** Every 20 s the client calls `session.ping()` (`SessionImpl.java:1744-1781`):
+
 - It is a no-op unless connected with a `sessionId` and `serverState`.
 - It calls `server.ping(sessionId, lastPingInfo)`. `lastPingInfo` looks like `"12ms (avg: 15ms)"`: the last value and the average of the last 10 pings. The server shows it in the lobby users "Ping" column (`MageServerImpl.java:438-440`).
 - If ping returns false or throws: show the error, then `connectStop(true, true)`.
@@ -234,6 +243,7 @@ The server auto-joins the lobby chat at login, but the client also calls `joinCh
 The server expires users who don't ping. Per the comment, `PING_SERVER_SECS` must stay below the server's `USER_CONNECTION_TIMEOUTS_CHECK_SECS` (`TablesPanel.java:69-70`).
 
 **`connectStop(askForReconnect, keepMySessionActive)`** (`SessionImpl.java:540-582`):
+
 - If keep=true, set the callback client's session id to the magic string `"keep_my_old_session"` before disconnecting. The server then does not treat this as a user disconnect, and the user's tables/games stay alive until the server timeout.
 - If `askForReconnect`, show the error `"Network error. Can't connect to <host>"`.
 - Always call `client.disconnected(askForReconnect, keep)`.
@@ -241,6 +251,7 @@ The server expires users who don't ping. Per the comment, `PING_SERVER_SECS` mus
 **Lost connection** (jboss `ConnectionListener`) → `connectReconnect` → `client.disconnected(true, true)` (`:585-588, 656-664`).
 
 **`MageFrame.disconnected(askToReconnect, keep)`** (`MageFrame.java:1751-1783`), on the UI thread:
+
 1. `SessionHandler.disconnect(false, keep)`. If `keep == false`, this clears the stored restore session for `(serverHost, userName)` (`SessionHandler.java:95-105`).
 2. Toolbar text becomes `"CONNECT TO SERVER"`.
 3. `hideGames()` (`:1352-1379`) closes every game pane, draft pane and tournament pane, and every deck editor in mode LIMITED_BUILDING, SIDEBOARDING, LIMITED_SIDEBOARD_BUILDING or VIEW_LIMITED_DECK. The offline FREE_BUILDING editor stays open.
@@ -248,6 +259,7 @@ The server expires users who don't ping. Per the comment, `PING_SERVER_SECS` mus
 5. If `askToReconnect`, show the "Connection lost" dialog (1.5).
 
 **User-initiated disconnect/exit** (`tryDisconnectOrExit`, `MageFrame.java:1298-1325`):
+
 - **Connected:** title `"Confirm disconnect"` (or `"Confirm exit"`), text `"You are connected and has N active table(s). You can quit from all your tables (concede) or ask server to wait a few minutes for reconnect. What to do?"`. N counts visible panes with `isActiveTable()`. Buttons:
   - [Cancel]
   - [Wait for me → `CLIENT_DISCONNECT_KEEP_GAMES` / `CLIENT_EXIT_KEEP_GAMES`]
@@ -310,6 +322,7 @@ The server expires users who don't ping. Per the comment, `PING_SERVER_SECS` mus
 ### 2.1 Showing the lobby
 
 `MageFrame.prepareAndShowServerLobby()` (`MageFrame.java:1338-1350`) → `TablesPane.showTables()` (`mage/client/table/TablesPane.java`):
+
 1. `roomId = session.getMainRoomId()` (`server.serverGetMainRoomId()`). If it is null, nothing happens.
 2. Pane title "Server's lobby". Then `TablesPanel.showTables(roomId)` (`TablesPanel.java:761-797`):
    1. Quick-start buttons "2 player", "4 player" and "MCTS" are visible **only if** `session.isTestMode()` (2.7).
@@ -338,6 +351,7 @@ The server expires users who don't ping. Per the comment, `PING_SERVER_SECS` mus
 - Toggling "Finished" calls `startUpdateTasks(true)`, which restarts all three tasks immediately (`:1758-1765`).
 
 **In Archmage the bridge runs these loops, not the UI** (`bridge/src/main/java/archmage/bridge/Feeds.java`), with the same calls, cadence and randomization; each delay starts when the previous call has finished. The UI only says what it shows:
+
 - `feeds.watch(topic)` and `feeds.unwatch(topic)` RPCs, counted per socket. A topic's query runs while at least one socket watches it, and all of a socket's watches end with the socket (the UI re-sends them when it reconnects).
 - The bridge pushes `{"event": "feed", "payload": {"topic": ..., "data": ...}}` only when the data changed. A new watcher gets the latest data at once. A failed call keeps the last data.
 - Lobby topics: `tables:<roomId>`, `users:<roomId>` and, while "Finished" is on, `finished:<roomId>`. The server messages are read with the tables (first run, then every 61st) and pushed to the `tables:` watchers as topic `serverMessages:<roomId>`.
@@ -353,7 +367,7 @@ Model: `mage/client/table/TablesTableModel.java`. Data: `TableView` from the ser
 | 1 | Deck Type | `getDeckType()` | |
 | 2 | Name | `getTableName()` | |
 | 3 | Seats | `getSeatsInfo()` (`"occupied/total"`) | Light green (`#9CF092`) if occupied != total |
-| 4 | Owner / Players | `getControllerName()` (owner first, then `, `-joined others) | |
+| 4 | Owner / Players | `getControllerName()` (owner first, then the others joined with `", "`) | |
 | 5 | Game Type | `getGameType()` | For tournaments this is the tournament type name |
 | 6 | Info | `getAdditionalInfoShort()`; tooltip `getAdditionalInfoFull()` | |
 | 7 | Status | `getTableStateText()` | |
@@ -368,6 +382,7 @@ Model: `mage/client/table/TablesTableModel.java`. Data: `TableView` from the ser
 Hidden model columns: 15 = `isTournament`, 16 = first game id or null, 17 = tableId (`:183-192`). Column tooltips are defined at `TablesPanel.java:80-138`.
 
 **Action column logic** (`TablesTableModel.java:151-181`):
+
 - `WAITING`: `""` if owner == my username, else **"Join"**.
 - `CONSTRUCTING` / `DRAFTING`: **"Show"** for tournaments. For a non-tournament it falls through to DUELING.
 - `DUELING`:
@@ -377,6 +392,7 @@ Hidden model columns: 15 = `isTournament`, 16 = first game id or null, 17 = tabl
 - Any other state: `""`. "Remove" and "Replay" are never produced, so those handlers are dead code.
 
 **Sorting:**
+
 - Default sort: Seats ascending (free seats first, by a custom comparator), then Created descending.
 - Clicking Seats or Created toggles between that 2-key sort and no sort (`TablesPanel.java:302-358`).
 - Column widths and order are persisted: prefs `tablePanelColumnWidth` / `tablePanelColumnSort`, defaults `{35,150,100,50,120,180,80,120,80,60,40,40,60}`.
@@ -399,6 +415,7 @@ Toggle buttons, all selected by default (`TablesPanel.java:1102-1495`). They are
 `[Waiting, Active, Finished, Match, TourneyConstructed, TourneyLimited, Block, Standard, Modern, Legacy, Vintage, Premodern, Commander, TinyLeader, Limited, Other, Beginner, Casual, Serious, Rated, Unrated, Open, Password, Oathbreaker, Pioneer]`
 
 Filter semantics (`setTableFilter`, `:844-1010`):
+
 - **Groups.** Inside a group, the selected buttons are combined with OR (regex against a column). The groups are combined with AND.
 - **If any group has no selection, nothing is shown.** This uses the regex "Nothing" on the skill column.
 
@@ -417,6 +434,7 @@ Note that the Deck Type column is `TableView.deckType` = `Table.getDeckType()` =
 ### 2.6 Hiding the lobby
 
 `hideTables()` (`TablesPanel.java:821-838`):
+
 1. Save divider locations.
 2. Call `doClose()` on every open `TableWaitingDialog`.
 3. Stop polling.
@@ -442,6 +460,7 @@ It is called on disconnect and when `getRoomChatId` fails.
 - **Remove** is unreachable. If it were reached, it would ask "Removing table" / "Are you sure you want to remove table?" with [No] [Yes → `CLIENT_REMOVE_TABLE`], whose handler calls `removeTable(msg.roomId, msg.tableId)`, but this message never sets roomId/tableId.
 
 **Finished matches table** (`mage/client/table/MatchesTableModel.java`):
+
 - Columns: Deck Type, Players, Game Type, Rating (`YES`/`""`), Result, Duration, Start Time (`HH:mm:ss`), End Time (`HH:mm:ss`), Action.
 - Duration is `end - start` rendered with PrettyTime ("approximate duration"), or empty if `endTime` is null.
 - Default sort: End Time descending.
@@ -488,6 +507,7 @@ It is called on disconnect and when `getRoomChatId` fails.
 ### 2.10 Test-mode quick start (`TablesPanel.createTestGame`, `:1683-1734`)
 
 Visible only when `isTestMode()`. All three buttons:
+
 1. Load deck `test.dck` from the working directory. If it is missing, use a temp deck of 5 each of Swamp, Forest, Island, Mountain and Plains.
 2. `MatchOptions(name, gameType, multiPlayer = numPlayers > 2)`:
    - playerTypes `[HUMAN, ai, ...]`; deckType `"Variant Magic - Freeform Commander"`;
@@ -501,6 +521,7 @@ Visible only when `isTestMode()`. All three buttons:
 6. `startMatch`.
 
 The buttons:
+
 - "2 player": `"Test 2 player"`, `"Commander Free For All"`, AI `COMPUTER_MAD`, 2 players.
 - "4 player": `"Test 4 player"`, same game type, 4 players.
 - "MCTS": `"Test Monte Carlo AI"`, `"Two Player Duel"`, AI `COMPUTER_MONTE_CARLO`, 2 players.
@@ -510,6 +531,7 @@ The buttons:
 `session.getPlayerTypes()` returns `serverState.getPlayerTypes()`: the types configured in the server's `config.xml`. Enum: `HUMAN "Human"`, `COMPUTER_DRAFT_BOT "Computer - draftbot"`, `COMPUTER_MONTE_CARLO "Computer - monte carlo"`, `COMPUTER_MAD "Computer - mad"` (`Mage/src/main/java/mage/players/PlayerType.java:11-14`). `toString()` returns the description. `getByDescription` throws if the description is unknown, which matters for pref parsing.
 
 The combo for each extra seat is filled with this array:
+
 - The **default selection is index 1** (`ClientDefaultSettings.otherPlayerIndex = "1"`), clamped to the last index.
 - That default is then overridden by the saved player type.
 - When a non-human type is selected, the name becomes `"Computer " + <last 2 chars of "Player N">.trim()`, i.e. "Computer 2", "Computer 3", ..., and is **not editable**. The skill spinner is 1..10, default 2 (`mage/client/table/TablePlayerPanel.java:26-58, 128-139`; `NewPlayerPanel.java:124`).
@@ -521,6 +543,7 @@ The combo for each extra seat is filled with this array:
 ### 3.1 New table (`mage/client/dialog/NewTableDialog.java`)
 
 **On open** (`showDialog`, `:834-856`). The first time per sessionId:
+
 - player 1 name = my username;
 - Game Type combo = `session.getGameTypes()` (`List<GameTypeView>`); Deck Type combo = `session.getDeckTypes()` (`String[]`), with "Limited" selected by default;
 - combos for `MatchTimeLimit`, `MatchBufferTime`, `RangeOfInfluence`, `MultiplayerAttackOption` and `SkillLevel` values.
@@ -559,6 +582,7 @@ Fields **not set by the dialog**, so they keep the MatchOptions defaults: `multi
 The multiplayer options row (players, range, attack) is hidden when none of those controls is enabled (`:739-763`).
 
 **Extra seats** (`createPlayers`, `:765-817`): `numPlayers - 1` `TablePlayerPanel`s labelled "Player 2", "Player 3", .... For each seat `i`:
+
 - type = `prefPlayerTypes[i]`, else HUMAN;
 - skill = `prefPlayerSkills[i]` (pref `newTablePlayerSkills`, joined by `@@@`), else 2;
 - deck = `prefPlayerDecks[i]` (pref `newTablePlayerDecks`, joined by `@@@`, default `"Human"`). If the file does not exist, the previous seat's existing deck is used.
@@ -591,6 +615,7 @@ Game type → deck type (exact match):
 No deck legality or deck presence check happens on the client; the server checks the deck on join.
 
 **OK sequence** (`btnOKActionPerformed`, `:500-547`). The order matters:
+
 1. `options = getMatchOptions()`. If `checkMatchOptions` fails, return.
 2. `onSaveSettings(0, options, player1DeckFile)` saves the "last" profile **before** the server call (3.4).
 3. `table = session.createTable(roomId, options)` (`roomCreateTable`). On null: "Error creating table." and stop. The server can refuse with SHOW_USERMESSAGE "Create table" / "You have already N not started tables. You can't create another." (`MageServerImpl.java:230`).
@@ -606,6 +631,7 @@ No deck legality or deck presence check happens on the client; the server checks
 ### 3.2 New tournament (`mage/client/dialog/NewTournamentDialog.java`)
 
 **On open** (`:96-123`). The first time per sessionId:
+
 - Tournament Type combo = `session.getTournamentTypes()` (`TournamentTypeView`);
 - Game Type combo = `session.getTournamentGameTypes()`; Deck Type combo = `session.getDeckTypes()`;
 - time/buffer/skill enums; Draft Cube combo = `session.getDraftCubes()`;
@@ -615,6 +641,7 @@ No deck legality or deck presence check happens on the client; the server checks
 **Every open:** `onLoadSettings(0)`.
 
 **Panel visibility per tournament type** (`activatePanelElements`, `:1011-1053`):
+
 - Draft options panel only if `isDraft()`.
 - Number of rounds hidden if `isElimination()`.
 - Construction time only if `isLimited()`.
@@ -657,17 +684,20 @@ No deck legality or deck presence check happens on the client; the server checks
 **Never set by this dialog:** `matchOptions.name` (stays `""`), `spectatorsAllowed`, `password` inside matchOptions, `quitRatio`/`minimumRating`/`edhPowerLevel` inside matchOptions (0), `TournamentOptions.planeChase` (false).
 
 **Extra seats** (`createPlayers`, `:1210-1250`; `mage/client/table/TournamentPlayerPanel.java`): type combo plus skill 1..10 (default 2).
+
 - Name: the hidden name field becomes "Computer N" for AI.
 - **Changing one seat's type sets the same type on all seats below it** (`playerActionPerformed`, `:1267-1282`).
 - No per-seat deck.
 
 **Validation** (`btnOkActionPerformed`, `:674-771`):
+
 1. Random/RichMan/Reshuffled with 0 selected sets → "Warning, you must select at least one set for the pool".
 2. Draft with timing NONE → "Warning, you must select draft timing option". This is unreachable, because NONE is not in the combo.
 3. Single-game tourney (`matchOptions.isSingleGameTourney()`) with more than **6** "workable" players (HUMAN, MAD, MONTE_CARLO; draft bots do not count) → `"Warning, in single game mode you can choose 6 human/ai players but selected N"`.
 4. Draft whose cube name contains "Cube From Deck" with a null or empty `cubeFromDeck` → "Found empty cube. You must choose Cube From Deck again and select existing deck file."
 
 **OK sequence:**
+
 1. `onSaveSettings(0, tOptions)`.
 2. `table = session.createTournamentTable(roomId, tOptions)` (`roomCreateTournament`). On null, return silently; the server sends the message, e.g. "Create tournament" / "It's only allowed to use a maximum of N AI players.".
 3. **For each non-HUMAN seat**: `session.joinTournamentTable(roomId, tableId, "Computer N", type, skill, DeckImporter.importDeckFromFile(player1DeckFile, true), "")`. **AI players get the human's deck file.** On false: `removeTable` and return.
@@ -690,6 +720,7 @@ Shared by tables (keys `newTable*`) and tournaments (keys `newTournament*`). `wr
 | `perPlayerEmblemCards` / `globalEmblemCards` | "Emblem Cards (Experimental)" + "Per-Player File" / "Starting Player File" | | No / `""` |
 
 Emblem handling:
+
 - If the emblem checkbox is on and a file path is non-empty: `Deck.load(DeckImporter.importDeckFromFile(path, true), true, true)` → `clearLayouts()` → `prepareCardsOnlyDeck().getCards()`.
 - A load error shows "Error loading deck" and sets an empty set.
 - If the checkbox is off, both sets are empty.
@@ -726,6 +757,7 @@ The button label is `"Custom Options..."`, or `"Custom Options (N)"` with N = th
 ### 4.2 Polling
 
 `UpdateSeatsTask` (`:381-460`) loops, **every 1 s, fixed**:
+
 - `session.getTable(roomId, tableId)` (`roomGetTableById`).
 - If it is empty, `dialog.doClose()`. Otherwise publish it.
 - In Archmage the bridge runs this loop while the dialog watches topic `table:<roomId>:<tableId>` (see 2.2); a table that is gone is pushed as `null`.
@@ -741,6 +773,7 @@ The button label is `"Custom Options..."`, or `"Custom Options (N)"` with N = th
 The client does not navigate away by itself: the start of a game, draft or tournament arrives as a separate `START_*` callback.
 
 **Join/leave notifications.** The task counts **seats with a HUMAN player** (`getPlayersCount`, `:439-449`). On the first publish it only records the count. On later publishes, when the count changes and the previous count was > 0:
+
 - count == total seats → tray message "The game can start." + `GameCanStart.wav`;
 - count increased → "New player joined your game." + `OnPlayerJoined.wav`;
 - count decreased → "A player left your game." + `OnPlayerLeft.wav`;
@@ -794,6 +827,7 @@ Selection is single-row and is kept across refreshes. Default column widths: `{2
 ## 5. Deck editor
 
 Path conventions in this section:
+
 - `C:` = old client, `Mage.Client/src/main/java/` (read-only copy).
 - `E:` = engine, `Mage/src/main/java/` in this repo.
 - `S:` = `Mage.Server/src/main/java/`, `R:` = `Mage.Common/src/main/java/`, `P:` = `Mage.Server.Plugins/`.
@@ -822,12 +856,14 @@ Modes are listed in `C:mage/client/constants/Constants.java:101-117`. Each has a
   - `getFlag()`
 
 **DeckView to client Deck conversion** (`C:mage/client/util/DeckUtil.java:22-45`, `DeckUtil.construct`):
+
 - A new `Deck` is created with `name = view.getName()`.
 - For every `SimpleCardView` in `view.getCards().values()` and `view.getSideboard().values()`, the client calls `CardRepository.instance.findCard(setCode, cardNumber)` and then `.createMockCard()`.
 - **Card ids are not preserved.** New mock cards get new UUIDs.
 - A card that is missing from the local DB is silently dropped, with only a `log.fatal`. See gotcha G1.
 
 **Window identity** (`C:MageFrame.java:1381-1434`):
+
 - Name format: `"Deck Editor"` (FREE mode) or `"Deck Editor - " + mode.title`, then `+ " - " + deck.name` if the name is non-empty, then `+ " - table " + tableId` if a table id is set.
 - If a `DeckEditorPane` with exactly that title already exists, it is only brought to front. **No re-init and no timer reset.** This is what happens when the server re-sends `SIDEBOARD` on reconnect.
 - Otherwise a new `DeckEditorPane` is created and `show(mode, deck, name, currentTableId, parentTableId, visibleTimer)` is called (`C:mage/client/deckeditor/DeckEditorPane.java:43-49`).
@@ -838,6 +874,7 @@ Modes are listed in `C:mage/client/constants/Constants.java:101-117`. Each has a
 ### 5.2 Per-mode UI configuration (`C:mage/client/deckeditor/DeckEditorPanel.java:238-333`)
 
 `showDeckEditor` always:
+
 - sets `this.deck = deck` when the deck is non-null;
 - stores both table ids and the mode;
 - hides `btnAddLand`;
@@ -861,10 +898,12 @@ Modes are listed in `C:mage/client/constants/Constants.java:101-117`. Each has a
 | Deck name field | visible | visible | visible | visible |
 
 Notes:
+
 - The fall-through from LIMITED_* into SIDEBOARDING is intentional (`:254-293`).
 - After the switch, the panel calls `init()` (`:352-615`), which wires card events, does the first `refreshDeck(true,false)` (with layout, without validation), and in FREE mode only installs an OS drag-and-drop target. Then it calls `deckArea.setDeckEditorMode(mode)`.
 
 **OS drag-and-drop** (FREE mode only, `:597-612`):
+
 - A dropped file goes to `loadDeck(path, saveAutoFixedFile=true)`.
 - Dropped plain text is written to a temp `.txt` file with `mage.util.DeckUtil.writeTextToTempFile` (`E:mage/util/DeckUtil.java:54-71`), then `loadDeck(tmp, false)`.
 
@@ -916,6 +955,7 @@ All of this happens only in LIMITED_BUILDING, LIMITED_SIDEBOARD_BUILDING and SID
    - Validates with `table.getValidator()` unless the server is in test mode.
 
 **`removeDeckEditor()`** (`:709-720`) hides popups, runs `cleanUp()` and removes the pane. `cleanUp()` (`:174-202`):
+
 - saves the divider and deck-area settings;
 - stops and drops both timers;
 - runs `cardSelector.cleanUp()`, which persists the search checkboxes;
@@ -928,33 +968,39 @@ All of this happens only in LIMITED_BUILDING, LIMITED_SIDEBOARD_BUILDING and SID
 These handlers are wired in `init()` (`DeckEditorPanel.java:352-595`).
 
 **Top area: the card selector (search results)** (`:359-391`):
+
 - **Double-click.**
   - Game modes (any mode other than FREE) call `moveSelectorCardToDeck`. The selector acts as the sideboard: the real card is taken from `deck.getSideboard()` by id, moved to main, removed from the selector, and the count is updated (`:650-683`).
   - FREE mode: a plain double-click adds a new mock card from `CardRepository.findCard(set, number).createMockCard()` to main. Alt+double-click adds it to the sideboard (`:685-703`).
 - **"Remove from main/side"** buttons fire `DECK_REMOVE_SELECTION_MAIN` / `_SIDEBOARD`, which run `removeSelectedCards()` on the deck grids.
 
 **Main deck grid** (`:396-485`):
+
 - FREE mode: double-click deletes the card from main; Alt+double-click moves it main → sideboard.
 - Game modes: double-click always moves main → sideboard and reloads the hidden selector's sideboard list.
 - Drag between grids fires `DECK_REMOVE_SPECIFIC_CARD` (the card is held in `temporaryCards`) followed by `DECK_ADD_SPECIFIC_CARD`, which restores the same `Card` object so its id is preserved.
 
 **Sideboard grid** (`:490-592`):
+
 - FREE mode: double-click deletes; Alt+double-click moves side → main.
 - Game modes: double-click moves side → main. Cards can never be deleted.
 
 **Legacy `SET_NUMBER`** (`setCardNumberToCardsList`, `:618-648`): adds or removes copies to reach N, matching by name + number + set. Only `table/TableModel.setNumber` fires it, and the deck grids do not use that model, so it is effectively dead code.
 
 **"New" button** (`:1542-1557`):
+
 - Game modes: moves all main cards to the sideboard.
 - FREE: `deck = new Deck()`.
 - Then `refreshDeck(false, true)`, which includes validation.
 
 **Grid context menu** (`C:mage/client/cards/DragCardGrid.java:1977-1999`, `C:mage/client/deckeditor/DeckArea.java:85-160`):
+
 - **"Hide (hidden in sideboard)".** In the main grid this MOVES the card to the sideboard (it fires removed + added) and hides it. In the sideboard grid it only hides. "Show all" clears the hidden set. Hidden cards are still in the deck that is sent to the server.
 - **"Invert selection"** and **"Select same cards"** (matches by name).
 - **"Duplicate selected cards"** (FREE only): adds new mock copies.
 
 **Toolbar-only features (FREE mode):**
+
 - Bling (`DragCardGrid.java:1602`) and "oldest printing" (`:1752`) are both no-ops outside FREE mode.
 - Mana analyser.
 - Card type counters.
@@ -970,6 +1016,7 @@ These handlers are wired in `init()` (`DeckEditorPanel.java:352-595`).
 File: `C:mage/client/deckeditor/CardSelector.java`.
 
 **Controls and their defaults.** All toggles are initially selected (`:618-1030`):
+
 - Colors: R, G, U, B, W, Colorless.
 - Types: Land, Creatures, Artifacts, Sorceries, Instants, Enchantments, Planeswalkers.
 - Rarities: Common, Uncommon, Rare, Mythic, Special.
@@ -985,6 +1032,7 @@ File: `C:mage/client/deckeditor/CardSelector.java`.
 - Sort combobox and "Piles" checkbox, both enabled only in grid view.
 
 **When a search runs:**
+
 - A color, type or rarity toggle refilters immediately.
 - **Alt+click** a toggle to select *only* that one; **Ctrl+click** selects all *others* (`:404-452`).
 - Enter in the search field or the Search button calls `filterCards()`. The Clean button clears the text and refilters.
@@ -994,7 +1042,7 @@ File: `C:mage/client/deckeditor/CardSelector.java`.
 
 **Query built for FREE mode** (`buildCriteria()`, `:346-401`, plus `filterCards()`, `:454-508`):
 
-```
+```text
 CardCriteria c = new CardCriteria();         // defaults: nightCard=false, all colors true, no limit
 c.black(tbBlack).blue(tbBlue).green(tbGreen).red(tbRed).white(tbWhite).colorless(tbColorless);
 if tbLand        -> c.types(LAND)
@@ -1014,6 +1062,7 @@ List<CardInfo> found = CardRepository.instance.findCards(c);   // no start/count
 ```
 
 The SQL semantics come from `E:mage/cards/repository/CardCriteria.java:216-371`:
+
 - The query always includes `nightCard = false` (constructor default, `:59`) and `splitCardHalf = false`.
 - Rarities are ORed together.
 - Set codes are ORed together.
@@ -1023,6 +1072,7 @@ The SQL semantics come from `E:mage/cards/repository/CardCriteria.java:216-371`:
 - With 0 rarities the rarity clause is skipped, so every rarity matches.
 
 After the DB query, filtering continues on the client for each `CardInfo`:
+
 1. If Penny Dreadful is checked, the card's name must be in `PennyDreadfulLegalityUtil.getLegalCardList()`. That list is loaded from the engine classpath resource `/pennydreadful.properties` (`E:mage/cards/decks/PennyDreadfulLegalityUtil.java:8-22`) and cached in a static map.
 2. `card = cardInfo.createMockCard()`.
 3. `FilterCard.match(card)` with `CardTextPredicate(text.trim(), names, types, rules, unique)` (`buildFilter()`, `:232-296`). Its semantics, from `E:mage/filter/predicate/card/CardTextPredicate.java`:
@@ -1037,6 +1087,7 @@ After the DB query, filtering continues on the client for each `CardInfo`:
 **Opening the FREE editor runs this query with every filter on, so it loads the entire card DB** (every non-night, non-split-half card) as mock cards. The result count is shown in `cardCount`.
 
 **Limited or "booster" pool mode** (`limited == true`). This is set by `loadSideboard()`, which is not used visibly in the current UI, or by "Open Booster":
+
 - Filtering runs over the in-memory `cards` list using predicates only (`:238-293`):
   - an OR of `ColorPredicate` for each selected color, plus `ColorlessPredicate`;
   - an OR of `CardType.X.getPredicate()`;
@@ -1047,6 +1098,7 @@ After the DB query, filtering continues on the client for each `CardInfo`:
 - **"Clear"** (`:1294-1298`) empties the pool and returns to DB mode.
 
 **Set/format combobox** (`C:mage/client/util/sets/ConstructedFormats.java`):
+
 - Entries are `ConstructedFormats.getTypes(false)`, which excludes `"- XMAGE"`.
 - Order: `"- All Sets"`, `"- Standard"`, `"- Extended"`, `"- Frontier"`, `"- Pioneer"`, `"- Modern"`, `"- Vintage / Legacy"`, `"- Historic"`, `"- Joke Sets"`, `"- Custom"`. Then come block entries (`"* <block> Block"`) and every set by name, sorted by set type and release date (`:182-276`).
 
@@ -1070,18 +1122,21 @@ How each format maps to set codes (`buildLists()`, `:93-180`):
 The lists are rebuilt on `ExpansionRepository` `DB_UPDATED`.
 
 **Multi-set selection** (`btnExpansionSearch`, `:1458-1497`):
+
 - The fast-search checkbox list allows several entries.
 - The combobox shows a synthetic first item `"Multiple sets selected: N"`.
 - `getFilteredSets()` takes the union of the set codes of every checked entry (`:310-344`).
 - If the combobox is hidden, no set filter applies.
 
 **List-view columns** (`C:mage/client/deckeditor/table/TableModel.java:54`): Qty, Name, Cost, Color, Type, Stats, Rarity, Set, Card number, Draft Rating (`RateCard.rateCard(card, emptyList)`), Color Identity.
+
 - Double-click a row: add to main. Alt+double-click: add to sideboard (`CardSelector.java:144-159`).
 - Buttons: "Add to main", "Add to sideboard", "Remove from main", "Remove from sideboard".
 
 ### 5.6 Deck file formats: import, export, load, save
 
 **Everything here is engine code** (`E:mage/cards/decks/importer/*`, `exporter/*`, `DeckFormats`). The client only:
+
 - chooses files;
 - applies the `ImportFilter` UI filter (`C:DeckEditorPanel.java:1673-1706`);
 - writes clipboard text to temp files;
@@ -1108,13 +1163,15 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 `.dck_info` does NOT match `dck` (it ends in `info`). Loading a `.dck_info` file through the Load button therefore produces an empty deck. Because no importer runs, no error message is shown either. See G5.
 
 **PlainTextDeckImporter behaviour** (`PlainTextDeckImporter.java:31-90`):
+
 - Lines are trimmed and passed to `readLine`.
 - If `saveAutoFixedFile` is true and every line can be fixed and something changed, the file is **rewritten in place** with the fixed lines.
 - If no cards are found, it appends "ERROR, unknown deck format, can't find any cards".
 - Messages go to the caller's `errorMessages`.
 
 **`.dck` grammar** (`DckDeckImporter.java:24-30`, `:139-200`):
-- Card line regex: `(SB:)?\s*(\d*)\s*\[([^]:]+):([^]:]+)\]\s*(.*)\s*$`, i.e. `N [SET:NUM] Name`, with an `SB: ` prefix for sideboard cards.
+
+- Card line regex: `(SB:)?\s*(\d*)\s*\[([^]:]+):([^]:]+)\]\s*(.*)\s*$`, i.e. `N [SET:NUM] Name`, with an `"SB: "` prefix for sideboard cards.
 - Lookup is by set + number via `CardRepository.findCard(set, num, true)`.
   - If the found card's name differs from the file, or nothing is found, it falls back to `findPreferredCoreExpansionCard(name, set)`.
   - Night cards are rejected with an error.
@@ -1135,18 +1192,20 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 - `XmageDeckExporter` (`exporter/XmageDeckExporter.java`):
   - writes `NAME:`, then `AUTHOR:`;
   - writes main lines `%d [%s:%s] %s`, aggregated by `setCode+cardNumber`, in first-seen order;
-  - writes sideboard lines with the same format behind an `SB: ` prefix;
+  - writes sideboard lines with the same format behind an `"SB: "` prefix;
   - writes the `LAYOUT MAIN:` and `LAYOUT SIDEBOARD:` lines only when `cardLayout != null`.
-- `XmageInfoDeckExporter` writes the same lines plus ` ;; <color> ;; <types> ;; <manaValue>`.
+- `XmageInfoDeckExporter` writes the same lines plus `" ;; <color> ;; <types> ;; <manaValue>"`.
 - **`MtgOnlineDeckExporter` writes plain text** (`N Name`, a blank line, then the sideboard), not the XML that `DekDeckImporter` reads. A `.dek` export therefore does not round-trip (G6).
 
 **Load** (button "Load", `:1488-1540`):
+
 - File chooser filters: `*.dck` and `*.dck_info`. "All files" is off.
 - Start folder: pref `lastDeckFolder` (`MageFrame.getPreferences()`).
 - Runs `Deck.load(DeckImporter.importDeckFromFile(path, errors, saveAutoFixedFile=true), ignoreErrors=true, mockCards=true)`, shows errors, then `refreshDeck(useLayout=true, validate=true)`.
 - Saves the canonical path of the *file* (not its folder) to `lastDeckFolder`.
 
 **Save** (`:1414-1486`):
+
 - Sets `deck.name` from the text field.
 - Pre-fills the file name with the deck name.
 - Shows an overwrite confirmation.
@@ -1156,6 +1215,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 - Saves `lastDeckFolder`.
 
 **Import** (`:779-894`) offers a choice of "From file", "From clipboard (new deck)" or "From clipboard (append cards)".
+
 - **From file:**
   - Filter is `ImportFilter`: dec, mwdeck, txt, dek, cod, o8d, json, draft, mtga. **It excludes dck.**
   - Start folder: pref `lastImportFolder`.
@@ -1170,10 +1230,12 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 - **Clipboard (append):** same temp file, then `Deck.append(loaded, current)`, which copies the cards (`E:Deck.java:53-62`).
 
 **Export** (`:896-968`) offers "To file" or "To clipboard".
+
 - **To file:** the chooser filters are `DeckFormats.getFileFilters()`. The default extension is appended if missing. Writes with `DeckFormats.writeDeck(path, deck.prepareCardsOnlyDeck())`, which picks the format by extension. **No layout is written.** Pref `lastExportFolder`.
 - **To clipboard:** a combobox of the 4 exporter descriptions (first one selected) and a text preview from `exporter.writeDeck(baos, deck.prepareCardsOnlyDeck())`. Copy puts it on the clipboard (`DeckExportClipboardDialog.java:29-85`).
 
 **Deck to DeckCardLists** (`E:mage/cards/decks/Deck.java:173-186`, `prepareCardsOnlyDeck`):
+
 - Sets `name`.
 - Adds one `DeckCardInfo(card.getName(), card.getCardNumber(), card.getExpansionSetCode())` with amount 1 per physical card, to `cards` and to `sideboard`.
 - No author, no layout.
@@ -1182,6 +1244,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 - **`DeckCardInfo`** fields: `cardName`, `setCode`, `cardNumber` (a String), and `amount`, with a maximum of 99 enforced.
 
 **DeckCardLists to Deck** (`Deck.load`, `Deck.java:77-122`):
+
 - Each `DeckCardInfo` is expanded `amount` times.
 - Lookup is by `findCard(setCode, cardNumber)`. **Name is ignored.**
 - At most 2000 cards (`MAX_CARDS_PER_DECK`, `:25`).
@@ -1193,15 +1256,18 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 **There is no Session method for validation.** Legality is computed locally with the server plugin validator classes, which the client links against. These are `mage.deck.*` in `P:Mage.Deck.Constructed/src/mage/deck/`.
 
 **When it runs** (`DeckEditorPanel.refreshDeck(useLayout, useDeckValidation)`, `:736-747`):
+
 - The "Legality" button, which is visible in FREE mode only.
 - Load, Import, New, Generate, and Add Land, all of which call `refreshDeck(..., true)`.
 - Double-click moves **do not** revalidate.
 
 **How** (`C:mage/client/deckeditor/DeckLegalityPanel.java`):
+
 - If the deck contains mock cards, it is converted first with `Deck.load(deck.prepareCardsOnlyDeck(), true, false)`, which creates real cards.
 - Each label then runs `validator.validate(deck)`.
 
 **Labels, in order** (`initDeckLabels`):
+
 - Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Historic, Commander, Oathbreaker, Brawl, Frontier, HistoricalType2, PennyDreadfulCommander, EuropeanHighlander, CanadianHighlander. Each shows the validator's `getShortName()`.
 - `EdhPowerLevelLegalityLabel`: "EDH Power Level: N", from `Commander.getEdhPowerLevel(deck, foundCards, info)`, with the top 25 hints in the tooltip.
 - `BracketLegalityLabel` B1 through B5 (`C:mage/client/components/BracketLegalityLabel.java`). Per-level limits for Game Changers / two-card combos / mass land destruction / extra turns:
@@ -1228,6 +1294,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 **Availability:** FREE, LIMITED_BUILDING and LIMITED_SIDEBOARD_BUILDING. Not available in SIDEBOARDING or VIEW.
 
 **Set list** (`:47-106`):
+
 - **Default set (non-FREE modes):** the first set in `deck.getExpansionSetCodes()` that has basic lands and no snow basics.
 - Otherwise it looks at block sets. Note the bug at `:70-71`: it tests `blockSet.hasBasicLands()` but checks snow and takes the name from the deck's own `expansionInfo`.
 - The combobox holds every `ExpansionRepository.getSetsWithBasicLandsByReleaseDate()` set, sorted alphabetically by name in a TreeSet. Snow-basic sets are excluded outside FREE mode.
@@ -1239,6 +1306,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 **"Suggest lands":** runs `DeckBuildUtils.landCountSuggestion(deckSize, deck.getMaindeckCards())` and fills the spinners in the order P, I, S, M, F (`E:mage/util/DeckBuildUtils.java:25`; `:478-487`).
 
 **"Add lands"** (`:143-223`). For each basic, in the order Forest, Island, Mountain, Plains, Swamp:
+
 - Build `CardCriteria`:
   - A specific set gives `setCodes(code)`. Random gives `ignoreSetsWithSnowLands()`.
   - In FREE mode with a snow-only set: `nameContains(name)`. Otherwise `name(name)`.
@@ -1251,6 +1319,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 ### 5.9 Deck generator (FREE mode, `C:mage/client/deck/generator/*`)
 
 `DeckGenerator.generateDeck()` (`DeckGenerator.java:43-81`):
+
 - Shows the modal `DeckGeneratorDialog`.
 - **Colors** come from `ColorsChooser`, using pref `newDeckGeneratorDeckColors` (default "u"). `X` means a random color.
 - **Format/set** comes from `ConstructedFormats.getTypes(false)`, using pref `newDeckGeneratorSet`. An empty set list means all `ExpansionRepository` set codes.
@@ -1265,6 +1334,7 @@ The engine importers take a **file path**, not a stream. A new UI has to write t
 - These prefs are listed at `C:mage/client/dialog/PreferencesDialog.java:266-278`.
 
 The generator then:
+
 - builds the deck from `CardCriteria` queries (creatures, non-creatures, and non-basic lands with `notSupertypes(BASIC)`) through `DeckGeneratorPool`;
 - writes it to `<java.io.tmpdir>/Generated-Deck-<timestamp>.dck` with the XMAGE exporter;
 - has the editor load it with `Deck.load(DeckImporter.importDeckFromFile(path, false), true, true)` (`DeckEditorPanel.java:1570-1586`).
@@ -1284,7 +1354,7 @@ All of these are purely client-side. None of them are sent to the server.
 | `deckEditorSearchNames` / `Types` / `Rules` / `Unique` | true/true/true/false | search scope checkboxes |
 | `deckEditorLastSort`, `deckEditorLastSeparateCreatures` | NONE, false | deck grid sort (`DragCardGrid.java:917-970`) |
 | `editorHorizontalDividerLocationNormal` / `...Limited` | "" | selector/deck split, keyed by FREE vs other modes |
-| `editorDeckAreaSettings` | "" | `DeckArea.Settings`: `main grid settings|side grid settings|dividerNormal|dividerLimited` (`DeckArea.java:43-70`) |
+| `editorDeckAreaSettings` | "" | `DeckArea.Settings`: `main grid settings\|side grid settings\|dividerNormal\|dividerLimited` (`DeckArea.java:43-70`) |
 | `newDeckGenerator*` | see 5.9 | generator |
 
 ### 5.11 Gotchas
@@ -1325,6 +1395,7 @@ Server sources (for reference): `DRAFT_INIT` from `DraftSession.init()` with `ti
 **Opening** (`MageFrame.showDraft`, `mage/client/MageFrame.java:850-856`): always creates a NEW `DraftPane` (no de-duplication by draftId, unlike tournaments), adds it to the desktop, calls `DraftPane.showDraft(tableId, draftId)` and makes it the active pane. `DraftPane.showDraft` sets title `"Draft - " + draftId` (`mage/client/draft/DraftPane.java:46-51`) and calls `DraftPanel.showDraft(draftId)`:
 
 `DraftPanel.showDraft` (`mage/client/draft/DraftPanel.java:184-198`):
+
 1. stores draftId, registers panel in static map `MageFrame.DRAFTS` (`MageFrame.addDraft`, `MageFrame.java:1724-1726`) — this map is what routes DRAFT_* callbacks;
 2. calls `SessionHandler.joinDraft(draftId)` → `session.joinDraft(draftId)` → `server.draftJoin(draftId, sessionId)` (`mage/client/SessionHandler.java:311-313`, `Mage.Common/src/main/java/mage/remote/SessionImpl.java:1161-1173`). If it returns false, the pane is closed via `hideDraft()` (map entry is NOT removed);
 3. creates the draft logger (6.8).
@@ -1332,6 +1403,7 @@ Server sources (for reference): `DRAFT_INIT` from `DraftSession.init()` with `ti
 `joinDraft` is mandatory: server-side `DraftController.join` marks the player joined and the draft only starts when all players joined (`Mage.Server/src/main/java/mage/server/draft/DraftController.java:92-102, 130-140`); `startDraft` then sends `DRAFT_INIT` to every session.
 
 **Closing**:
+
 - `DRAFT_OVER` → `MageFrame.removeDraft(draftId)`: removes from `DRAFTS`, then `DraftPanel.hideDraft()` walks up to the `DraftPane` and calls `removeDraft()` → `DraftPanel.cleanUp()` (stops & clears countdown/protection timers, clears picks and booster grids) + `removeFrame()` (`DraftPanel.java:156-173, 516-524`, `DraftPane.java:58-61`). DRAFT_OVER is also sent to a player that was replaced by a bot (`DraftController.java:111-121`).
 - On connection loss, `MageFrame.hideGames()` removes all `DraftPane`s (but does not clear `DRAFTS`) (`MageFrame.java:1352-1366`, called from disconnect handler `MageFrame.java:1767`).
 - The pane has no "close window" button; leaving is only via "Quit Tournament" (6.7).
@@ -1381,6 +1453,7 @@ Booster layout (`DraftGrid.java:114-161`): order exactly as received (no sorting
 ### 6.5 Picks area
 
 `draftPicks` is a `CardsList` with sort setting `SortSettingDraft` (`DraftPanel.java:127`):
+
 - prefs: `draftSortBy` (default `"Color"`), `draftSortIndex` (default `"1"`), `draftSortAscending` (default `"1"`), `draftPilesToggle` (default `"true"`) (`mage/client/deckeditor/SortSettingDraft.java:19-21`, `SortSetting.java:22-35`, keys `mage/client/dialog/PreferencesDialog.java:283-286`).
 - Sort-by options (combo, `Constants.SortBy`): Card Type, Casting Cost, Color, Color Identity, Name, Rarity, Unsorted, EDH Power Level (`mage/client/constants/Constants.java:119-127`). Cards are first sorted by name then (stable) by the chosen comparator; with "Piles" on, a new column starts whenever the comparator category changes and each column gets a count label `"<n> <category>"` (`mage/client/cards/CardsList.java:302-360`).
 - View toggle card view / list (table) view persisted as pref `draftView` = `"cardView"`|`"listView"` (default `cardView`) (`CardsList.java:146-157, 642-658`). In list view sort/piles controls are disabled. Count labels: total, creatures, lands (`CardsList.java:176`).
@@ -1399,6 +1472,7 @@ Booster layout (`DraftGrid.java:114-161`): order exactly as received (no sorting
 Static texts: timer field initially `"WAITING"` (red), message `"Waiting start of the draft..."`, `"Card #123"` placeholder (`DraftPanel.java:727-738, 783`).
 
 `updateDraft(draftView)` (DRAFT_UPDATE) (`DraftPanel.java:200-247`):
+
 - Pack 1..3 text fields: if `setNames.size() != 3` all three show `"Random Boosters"`, else `getBoosterInfo(0..2)`. Checkboxes "done": pack1 checked if `boosterNum > 1`, pack2 if `> 2`, pack3 if `> 3`.
 - `labelCardNumber = "Card #" + cardNum`; updates `packNo`, `pickNo`, `setCodes`; writes log header (once).
 - Table image `/draft/table_left.png` if `boosterNum` odd else `/draft/table_right.png` (passing direction).
@@ -1413,13 +1487,15 @@ Quit button `"Quit Tournament"` (`DraftPanel.java:715, 1094-1100`): shows a User
 - Enabled by pref `draftLogAutoSave` (default `"true"`; Preferences checkbox `cbDraftLogAutoSave`) (`DraftPanel.java:619-622`, `PreferencesDialog.java:79, 3015, 3457`).
 - File: `gamelogs/Draft_<yyyyMMdd_HHmmss>_<draftId>.draft` relative to the client working dir; directory created; file truncated at creation (`DraftPanel.java:191-197`, `mage/client/draft/DraftPickLogger.java:24-35`).
 - Header written on the first `updateDraft` only (`DraftPickLogger.java:42-58`):
-  ```
+
+  ```text
   Event #: <draftId>
   Time:    <M/d/yyyy h:mm:ss a>
   Players:
       <name>        (one line per player, 4 spaces)
   <blank>
   ```
+
 - Per pick (`DraftPickLogger.java:60-73`): if `pickNo == 1` first `"------ <SETCODE> ------\n\n"`; then `"Pack <p> pick <n>:\n"`, one line per booster card (`"--> "` prefix for the picked card name, else 4 spaces), blank line.
 - Because the client never learns which card was auto-picked, it logs the PREVIOUS booster when the next booster arrives: the last element of `draftPickView.picks` is taken as the last pick, logged with `pickNo - 1` against the cached previous booster names (only if that booster had >1 card); a booster with exactly 1 card is logged immediately with its own `pickNo` (`DraftPanel.java:582-606`). Set code = `setCodes[packNo-1]` or `"   "` (`:608-617`). Card names come from the local card DB (`:644-650`). Known quirk: the pack number used for the deferred log entry is the NEW booster's pack, so the last pick of a pack is logged under the next pack number with pick = 0.
 
@@ -1437,6 +1513,7 @@ Quit button `"Quit Tournament"` (`DraftPanel.java:715, 1094-1100`): shows a User
 `MageFrame.showTournament` (`MageFrame.java:868-891`): reuses an existing `TournamentPane` whose `getTournamentId()` equals tournamentId; otherwise creates one, adds it, `TournamentPane.showTournament(tableId, tournamentId)` (title `"Tournament " + tournamentId`, `mage/client/tournament/TournamentPane.java:20-26`). Either way the pane is activated.
 
 `TournamentPanel.showTournament(tournamentId)` (`mage/client/tournament/TournamentPanel.java:166-179`):
+
 1. `chatId = SessionHandler.getTournamentChatId(tournamentId)` (→ `server.chatFindByTournament`, `SessionImpl.java:915-926`);
 2. `SessionHandler.joinTournament(tournamentId)` (→ `server.tournamentJoin`, `SessionImpl.java:1176-1188`);
 3. if join returned true AND chatId present: chat panel `connect(chatId)` (→ `SessionHandler.joinChat(chatId)` and register in `MageFrame` chat map, `mage/client/chat/ChatPanelBasic.java:153-158`), start polling, show; else `hideTournament()` (close).
@@ -1459,6 +1536,7 @@ Chat: `ChatPanelBasic` with `ChatType.TOURNAMENT`, view mode `NONE` (`Tournament
 First update only (`firstInitDone`): pane title → `"Tournament [<name>]"`; fields Name, Type, Start time (`DateFormat.getDateTimeInstance()` default locale format); End time = `"running..."`.
 
 Every update:
+
 - State field: `"Constructing"` → `"Constructing (<h:mm:ss left>)"` where left = `constructionTime - (serverTime - stepStartTime)/1000` seconds (`Format.getDuration`, format `h:mm:ss`, `mage/client/util/Format.java:33-49`); `"Dueling"` / `"Drafting"` → `"<state> (<h:mm:ss elapsed since stepStartTime, by serverTime>)"`; other → raw state. Empty parentheses if `stepStartTime` null. If `runningInfo` non-empty append `", " + runningInfo`. Times use server-side `serverTime`, not the client clock; values only advance per poll (every 2 s).
 - End time: replaced by formatted `endTime` once it becomes non-null.
 - Players table and matches table reloaded.
@@ -1467,6 +1545,7 @@ Every update:
 **Players table** (`TournamentPlayersTableModel`, `TournamentPanel.java:531-596`), columns: `Loc` (flag icon from `flagName`, tooltip country name; empty → `"world"`; icon resource `/flags/<code>.png`, `mage/client/util/gui/countryBox/CountryCellRenderer.java:15-25`), `Player Name`, `State`, `Points`, `Results`, `History`. Default widths `{30,150,150,60,400,100}`; widths/order persisted in prefs `tournamentPlayerPanelColumnWidth` / `tournamentPlayerPanelColumnSort` (`TournamentPanel.java:41, 67-69`, `PreferencesDialog.java:187-188`). Row values from `TournamentPlayerView` (`Mage.Common/src/main/java/mage/view/TournamentPlayerView.java:23-37`): `state` = `TournamentPlayerState` text (Joined, Drafting, Constructing, Dueling, Sideboarding, Waiting for next round, Eliminated, Canceled, Finished — `Mage/src/main/java/mage/constants/TournamentPlayerState.java:9-17`) + `" (<stateInfo>)"` if any + disconnect info; `quit = !isInTournament`; `history` and `flagName` from the player's `UserData`. Not editable, no sorter.
 
 **Matches table** (`mage/client/table/TournamentMatchesTableModel.java:15-112`), one row per game of every round (rounds flattened in order; `RoundView` adds finished `GameInfo`s then still-running games, `Mage.Common/src/main/java/mage/view/RoundView.java:28-38`). Visible columns: `Round Number`, `Players` (`"<p1> - <p2>"`), `State` (`"Dueling (h:mm:ss)"` / `"Finished (h:mm:ss)"` or GameInfo state), `Result` (winner text), `Action`; hidden model columns 5/6/7 = tableId, matchId, gameId. `Action` = `"Watch"` iff `watchingAllowed && state.startsWith("Dueling")`, else `""` (replay commented out). Default widths `{60,140,140,400,80}`; persisted in `tournamentMatchPanelColumnWidth` / `tournamentMatchPanelColumnSort` (`TournamentPanel.java:42, 71-72`, `PreferencesDialog.java:189-190`).
+
 - Watch button (`TablesButtonColumn` on the Action column): row identified by search id `"<tableId>;<TournamentGameView.toString()>"`; if state starts with `"Dueling"` and action text is `"Watch"` → `SessionHandler.watchTournamentTable(tableId)` (→ `server.roomWatchTournament(sessionId, tableId)`, `SessionImpl.java:798-810`). The server then answers with a `WATCHGAME` callback (handled by the game screen flow) (`TournamentPanel.java:77-103`).
 
 Layout persistence: split-pane divider locations in prefs `tournamentPanelDividerLocation1/2`, restored only if the desktop size equals saved `KEY_MAGE_PANEL_LAST_SIZE` (`TournamentPanel.java:138-164`). Defaults: vertical split (players/matches) at 230 px, resize weight 0.5; chat on the right (`:449-471`).
@@ -1485,6 +1564,7 @@ Layout persistence: split-pane divider locations in prefs `tournamentPanelDivide
 ### 8.1 Chat lifecycle
 
 Each chat view is bound to a `chatId`. Two calls manage the binding:
+
 - `ChatPanelBasic.connect(chatId)` (`mage/client/chat/ChatPanelBasic.java:153-158`) calls `session.joinChat(chatId)` (`server.chatJoin(chatId, sessionId, userName)`, `SessionImpl.java:1083-1096`). If that returns true, the panel is registered in `MageFrame.chats[chatId]`.
 - `cleanUp()` (`:107-110`) → `disconnect()` (`:160-165`) calls `session.leaveChat(chatId)` (`chatLeave`) and unregisters the panel.
 
@@ -1502,15 +1582,18 @@ Where the chat ids come from:
 ### 8.2 Sending
 
 `ChatPanelBasic.handleKeyTyped` (`:398-415`) runs on Enter:
+
 1. If the text is longer than `MAX_CHAT_MESSAGE_SIZE` = 500 characters (`Mage.Common/src/main/java/mage/constants/Constants.java:46`), show the warning "Can't send too long message" (title "Chat") and keep the text.
 2. Send to the parent chat's id if `parentChatRef` is set (game only), otherwise to its own id: `SessionHandler.sendChatMessage(chatId, text)`.
 3. Clear the input. Empty text is still sent; the server ignores it.
 
 `SessionHandler.sendChatMessage` (`SessionHandler.java:378-384`):
+
 - If `LocalCommands.handleLocalCommands(chatId, text)` returns true, nothing goes to the server (8.4).
 - Otherwise: `session.sendChatMessage(chatId, text)` → `server.chatSendMessage(chatId, userName, message)` (`SessionImpl.java:1113-1125`).
 
 **Server-side commands.** These are handled by `ChatManagerImpl`, so the client passes them through unchanged. The command list (`Mage.Server/src/main/java/mage/server/ChatManagerImpl.java:204-214`) is:
+
 - `\history`, `\h [user]`
 - `\me`
 - `\list`, `\l`
@@ -1528,16 +1611,18 @@ Every chat is an HTML append-only pane. `receiveMessage(username, message, time,
 1. **Prefix.** If `time != null`: timestamp color `#CCCC33`, formatted with Java `DateFormat.getTimeInstance(SHORT)` (`:31`), plus `", " + turnInfo` when present, plus `": "`.
 2. **Colors** (`:37-57`):
 
-| messageType | name color | text color | separator |
-|---|---|---|---|
-| `STATUS` | `#FFCC33` | `#FFCC33` | `" "` |
-| `USER_INFO` | `Yellow` | `Yellow` | `" "` |
-| others (TALK, WHISPER_*, GAME) | `#7FFFD4` if username == my name, else `#FF7F50` | `White` | `": "` |
+   | messageType | name color | text color | separator |
+   |---|---|---|---|
+   | `STATUS` | `#FFCC33` | `#FFCC33` | `" "` |
+   | `USER_INFO` | `Yellow` | `Yellow` | `" "` |
+   | others (TALK, WHISPER_*, GAME) | `#7FFFD4` if username == my name, else `#FF7F50` | `White` | `": "` |
 
    Then `color == ORANGE` → text color "Orange", and `color == YELLOW` → text color "Yellow". The other `MessageColor` values have no effect.
 3. **Whisper relabeling:**
+
    - `WHISPER_FROM`: the name is shown as `"Whisper from <name>"`. If the sender is **myself** and the text starts with `profanity 0|1|2` (case-insensitive), save pref `gameUseProfanityFilter` to that level. This is how the profanity filter is configured: whisper yourself.
    - `WHISPER_TO`: the name is shown as `"Whisper to <name>"`.
+
 4. **Profanity filter**, pref `gameUseProfanityFilter`, default `"0"` (off):
    - It applies only to TALK and WHISPER_*. USER_INFO, GAME and STATUS are never filtered.
    - Card-name spans `<font bgcolor=orange...</font>` are removed before testing.
@@ -1549,12 +1634,14 @@ Every chat is an HTML append-only pane. `receiveMessage(username, message, time,
 6. The message HTML from the server is trusted and rendered as HTML: card names arrive as `<font bgcolor=orange ...>` spans with hover popups. The web UI must render HTML, but should sanitize it while keeping the same visual result.
 
 **Split view in the lobby** (`mage/client/chat/ChatPanelSeparated.java:39-79`; `mage/client/table/PlayersChatPanel.java:85, 263, 279`):
+
 - TALK, WHISPER_TO, WHISPER_FROM and USER_INFO go to the "Talk" tab.
 - STATUS and GAME go to the "System" tab, with the same colors and timestamp.
 
 The table-waiting and tournament chats are a single pane.
 
 **Start message.** The first message received by a panel (`isStartMessageDone == false`) first injects a client-generated USER_INFO message, without a timestamp (`CallbackClientImpl.java:568-635`):
+
 - Lobby (`ChatType.TABLES`):
   - `Download card images by using the "Images" main menu.`
   - `Download icons and symbols by using the "Symbols" main menu.`
@@ -1619,6 +1706,7 @@ The server stores the whole `UserData` object (`Mage.Server/.../Session.java:423
 ### 9.2 Server-affecting preferences
 
 These are exactly the `UserData` fields in 1.4. Tab locations:
+
 - **Main tab:**
   - `gameAllowRequestShowHandCards`, `gameConfirmEmptyManaPool`, `gameAskMoveToGraveORder`;
   - `autoTargetLevel`, a combo with indexes 0/1/2.
@@ -1649,12 +1737,12 @@ Grouped by purpose. All of these are local to the UI. The web UI may store them 
 | Dialog profiles | `newTable*`, `newTournament*`, `newTablePasswordJoin`, `lastDeckFolder`, `newDeckGenerator*` | 2.8, 3.x, 5 |
 | Misc | `settingsVersion`, `newsPageLastVersion`, `newsPageCookiesV2`, `gameUseProfanityFilter` ("0") | |
 
-
 ---
 
 ## 10. Card images & symbols
 
 Path conventions in this section:
+
 - `C:` = old client, relative to `Mage.Client/src/main/java/`
 - `E:` = engine repo (`/home/jacob/Documents/repos/x-archmage/`), relative to repo root
 
@@ -1704,10 +1792,12 @@ All of these are serialized in every `CardView` the server sends (including `Per
 ### 10.3 Runtime lookup: `CardView` to image (exact algorithm)
 
 `ImageCache.getKey` (`C: org/mage/plugins/card/images/ImageCache.java:235-246`) builds the key `imageFileName' + "#" + expansionSetCode + "#" + imageNumber + "#" + cardNumber + "#" + size [+ "#usesVariousArt"]`:
+
 - `imageFileName' = (imageFileName.isEmpty() ? name : imageFileName).replace(" Token", "")`
 - `name` is `card.getName()` for the current side (`getCardImageOriginal`, line 173) or `card.getAlternateName()` for the other side (`getCardImageAlternate`, line 180).
 
 `ImageCache.createCardOrTokenImage` (`ImageCache.java:49-110`) parses the key back:
+
 1. If `cardNumber` is `"null"`, it becomes `"0"` (lines 62-64).
 2. **If `cardNumber` is empty or `"0"`, the object is a TOKEN** (line 69):
    - First try `TOK/<SET>/<name>[ N].full.jpg` (lines 75-77).
@@ -1720,21 +1810,24 @@ Note that `buildImagePathToCardView` (`CardImageUtils.java:152-192`) uses a slig
 
 **Rule for the new UI:**
 
-```
+```text
 isTokenImage = cardNumber == "" || cardNumber == "0"
 imgName      = (imageFileName != "" ? imageFileName : name).replace(" Token", "")
 ```
 
 `name` is the side to show:
+
 - `name` gives the face currently in play. A transformed permanent already carries the back-face name.
 - `alternateName` or `secondCardFace` gives the hover "other side".
 
 ### 10.4 How each object kind fills the image fields (server side)
 
 #### 10.4.1 Normal cards
+
 `expansionSetCode`, `cardNumber`, `imageFileName`, `imageNumber` and `usesVariousArt` are copied from the card (`E: Mage.Common/src/main/java/mage/view/CardView.java:334-339`). The client resolves them to `<SET>/<name>.full.jpg`, which is Scryfall `/cards/<set>/<number>`.
 
 #### 10.4.2 Double-faced, MDFC, transform, meld
+
 - Back faces go in `secondCardFace` and `alternateName` (`CardView.java:545-580`):
   - `PermanentCard.getOtherFace()`
   - `DoubleFacedCard.getRightHalfCard()`
@@ -1747,17 +1840,20 @@ imgName      = (imageFileName != "" ? imageFileName : name).replace(" Token", ""
 - Scryfall mapping: a back face is `face=back`, or `card_faces[1].image_uris` from the card JSON (see 10.5.2).
 
 #### 10.4.3 Flip cards (Kamigawa)
+
 - The flipped side is stored under the flip name with the same set and number (`DownloadPicturesService.java:623-637`).
 - Scryfall has one image for both halves, and the client stores that same image under both names (`C: org/mage/plugins/card/dl/sources/ScryfallApiCard.java:64-87`).
 - The new UI should use the card's single image and rotate it 180° for the flipped side. Rotation is a renderer concern of the in-game spec.
 
 #### 10.4.4 Split, aftermath, adventure, omen and other "spell option" cards
+
 - One physical card, so one image at set/number.
 - A split `name` is `"Left // Right"`, and the file name becomes `"Left - Right.full.jpg"`.
 - `CardScanner` also stores the left and right halves as separate `CardInfo` rows (`E: Mage/src/main/java/mage/cards/repository/CardScanner.java:73-77`). They get their own downloads under the half names, resolved through the Scryfall bulk face index (`C: org/mage/plugins/card/dl/sources/ScryfallImageSource.java:824-863`).
 - Scryfall names adventures `"A // B"`. The client renames them to the first face (`ScryfallApiCard.java:57-62`).
 
 #### 10.4.5 Tokens
+
 - On creation, `TokenImpl.generateTokenInfo` picks the image (`E: Mage/src/main/java/mage/game/permanent/token/TokenImpl.java:154-205`, applied at `:298-312`).
   - Token copied from a card (embalm, eternalize and similar): `cardNumber` is not empty, so the card image of the source set and name is used (`TokenImpl.java:161-163`).
   - Copy of a token: the set code and image number are kept (`:166-172`).
@@ -1767,6 +1863,7 @@ imgName      = (imageFileName != "" ? imageFileName : name).replace(" Token", ""
 - The transformable token back face is chosen the same way (`TokenImpl.java:306-312`).
 
 #### 10.4.6 Face-down (morph, manifest, cloak, disguise, foretell, manual face-down)
+
 - `BecomesFaceDownCreatureEffect` sets: set `XMAGE`, `cardNumber "0"`, `imageFileName` set to one of `"Morph"`, `"Manifest"`, `"Cloak"`, `"Disguise"` or `"Face Down"`, and `imageNumber` (`E: Mage/src/main/java/mage/abilities/effects/common/continuous/BecomesFaceDownCreatureEffect.java:252,328-360`).
 - The `imageNumber` is chosen with `new Random(objectId.getLeastSignificantBits())`, which makes it stable for each object (`TokenRepository.java:407-427`).
 - `CardView.fillEmptyWithImageInfo` (`CardView.java:1084-1171`) clears all characteristics and keeps the image info only if the set is `XMAGE`. With no image it falls back to `"Foretell"` for foretold cards (`:1146-1158`) or `"Face Down"` (`:1162-1169`).
@@ -1774,25 +1871,30 @@ imgName      = (imageFileName != "" ? imageFileName : name).replace(" Token", ""
 - For the controller, or after the game ends, `secondCardFace` is the real card and `transformable=true` (`CardView.java:380-385`).
 
 #### 10.4.7 Emblems
+
 - `Emblem.setSourceObjectAndInitImage`: `TokenRepository.findPreferredTokenInfoForClass(emblemClass, sourceSet)`, then `cardNumber ""`, `imageFileName ""`, `usesVariousArt false`, plus `imageNumber` (`E: Mage/src/main/java/mage/game/command/Emblem.java:62-81`).
 - The `CardView(EmblemView)` copy is at `CardView.java:893-915`.
 - The name is `"Emblem <X>"`, for example `TOK/BFZ/Emblem Gideon.full.jpg`.
 - XMage helper emblems use XMAGE images (`XmageHelperEmblem`, `TheRingEmblem`, `RadiationEmblem`).
 
 #### 10.4.8 Planes
+
 - Chosen by class (`E: Mage/src/main/java/mage/game/command/Plane.java:72`).
 - `CardView(PlaneView)` sets `cardNumber ""`, `imageFileName ""`, `imageNumber 0`, `rotate=true` (`CardView.java:940-962`).
 - The name is `"Plane - <X>"`, for example `TOK/PCA/Plane - Bant.full.jpg`.
 
 #### 10.4.9 Dungeons
+
 - `Dungeon.java:191` and `CardView(DungeonView)` set `cardNumber ""` (`CardView.java:917-938`).
 - The name is the dungeon name, for example `TOK/AFR/Tomb of Annihilation.full.jpg`.
 
 #### 10.4.10 Designations (Monarch, City's Blessing, Speed, …)
+
 - `CardView(Designation, StackAbility)` copies the designation's set, number and imageFileName (`CardView.java:964-985`).
 - They are XMAGE helper tokens (`Speed.java:26`).
 
 #### 10.4.11 Deck editor and draft cards
+
 - These are `CardView`s built from `CardInfo` via `MockCard`.
 - They carry DB set and number values, so the rules are the same as for normal cards.
 
@@ -1812,10 +1914,12 @@ Image download sources, in the order the dialog lists them (`DownloadPicturesSer
 Gotcha: the combo box selects SCRYFALL_NORM, but `selectedSource` is initialised to `ScryfallImageSource.getInstance()` (BIG) until the user changes the combo (`DownloadPicturesService.java:270-271`).
 
 Other download settings:
+
 - Download threads: options 10 down to 1, default 5 (`:76,286-287`).
 - Language combo default: preference `KEY_CARD_IMAGES_PREF_LANGUAGE` (`"cardImagesPreferredImageLaguage"`, default `"en"`; `C: mage/client/dialog/PreferencesDialog.java:661-663`).
 
 #### 10.5.1 What is downloaded (`prepareMissingCards`, `DownloadPicturesService.java:595-720`)
+
 - Card list: `CardRepository.findCards(new CardCriteria().nightCard(null))`, all rows including night cards (`:327-329`).
 - Each row with a non-empty number other than `"0"` and a non-empty set gets:
   - the main side, if it is not a night card or if it is a meld card;
@@ -1835,6 +1939,7 @@ Language map, CardLanguage to Scryfall code (`:76-91`): ENGLISH=`en`, SPANISH=`e
 Set code: `findScryfallSetCode(x) = x.toLowerCase()` (`ScryfallImageSupportCards.java:812-814`). Token sets are also just lower-cased (`ScryfallImageSource.java:1031-1038`). In this fork there is **no** XMage-to-Scryfall set code remap table.
 
 Collector numbers are converted XMage to Scryfall by suffix only (`ScryfallApiCard.java:150-176`):
+
 - trailing `*` → `★`
 - trailing `+` → `†`
 - trailing `Ph` → `Φ`
@@ -1842,6 +1947,7 @@ Collector numbers are converted XMage to Scryfall by suffix only (`ScryfallApiCa
 The reverse mapping is used when reading Scryfall data.
 
 URL selection order:
+
 1. A URL prepared earlier from bulk data or the back-face JSON lookup is used as is (`:94-97`).
 2. **Token**: `ScryfallImageSupportTokens.findTokenLink(set, name, imageNumber)`. The key is `SET/Name` when `imageNumber == 0`, otherwise `SET/Name/N` (`ScryfallImageSupportTokens.java:3283-3286`).
    - The map has about 2,770 hard-coded entries (`ScryfallImageSupportTokens.java:16-3270`). Most look like `https://api.scryfall.com/cards/t<set>/<n>/en?format=image`. Planes look like `https://api.scryfall.com/cards/opca/<n>/en?format=image`.
@@ -1857,6 +1963,7 @@ URL selection order:
    - Fallback: `https://api.scryfall.com/cards/<set lower>/<cn>?format=image&include_variations=true` (`:156-172`)
 
 Bulk-data optimisation (`:52-70,283-298,344-563,565-868`):
+
 - Enabled by default. Disable with the JVM property `-Dxmage.scryfallEnableBulkData=false`.
 - Fetches `https://api.scryfall.com/bulk-data/all-cards`, reads `jsonl_download_uri`, downloads it gzip-compressed to `<root>/downloading/scryfall_bulk_cards.jsonl.gz`, and unpacks it to `scryfall_bulk_cards.jsonl`.
 - The file is reused for 7 days.
@@ -1871,11 +1978,13 @@ Bulk-data optimisation (`:52-70,283-298,344-563,565-868`):
   - collector numbers are mapped from Scryfall to XMage format.
 
 Back faces without bulk data (`getFaceImageUrl`, `:192-280`):
+
 - GET the JSON `https://api.scryfall.com/cards/<set>/<cn>/<lang>`, falling back to `…/<set>/<cn>` for non-English.
 - Take `card_faces[isSecondSide ? 1 : 0].image_uris.large`.
 - **Always `large`, whatever the source size.**
 
 Rate limiting and HTTP:
+
 - `doPause` sleeps 300 ms under a global lock before each request that is not to `scryfall.io` (`:50,999-1029`).
 - HTTP 429 stops the whole download immediately. `Retry-After` is reported (`DownloadPicturesService.java:1180-1190`).
 - The download is cancelled after 50 errors or after 300 consecutive network failures (`:72-73`).
@@ -1887,7 +1996,7 @@ Rate limiting and HTTP:
 
 Inputs are `CardView` fields, using the side being displayed.
 
-```
+```text
 set  = expansionSetCode.toLowerCase()
 cn   = xmageToScryfallNumber(cardNumber)        // */+/Ph suffix rule
 lang = scryfall code of the image-language preference (default "en")
@@ -1906,11 +2015,13 @@ else:
 ```
 
 How "back face" is detected in the old client:
+
 - The `CardView` came from `secondCardFace`, or
 - it is a `PermanentView` with `transformed=true`, or
 - the hover "alternate" image was requested with `alternateName`.
 
 The image is found under the back-face name with the front's set and number. Flip-card sides and meld results are **not** `face=back`:
+
 - the flip side uses the same single image;
 - a meld result has its own number.
 
@@ -1919,6 +2030,7 @@ The image is found under the back-face name with the front's set and number. Fli
 Symbol downloads run from `CardPluginImpl.downloadSymbols` (`C: org/mage/plugins/card/CardPluginImpl.java:655-700`), started from the menu or the "Download additional resources" prompt (`C: mage/client/MageFrame.java:1247-1252`).
 
 Mana and other symbols as SVG (`ScryfallSymbolsSource`, `C: org/mage/plugins/card/dl/sources/ScryfallSymbolsSource.java`):
+
 1. Fetch `https://scryfall.com/docs/api/colors`.
 2. Take the single `link[rel=stylesheet]` href, which is Scryfall's CSS (`:32-33,160-179`).
 3. Regex-extract `card-symbol-<CODE>{background-image…base64,<data>")}` (`:39`) and base64-decode it to SVG.
@@ -1930,6 +2042,7 @@ Mana and other symbols as SVG (`ScryfallSymbolsSource`, `C: org/mage/plugins/car
 Gatherer PNG mana symbols (`GathererSymbols`, `https://gatherer.wizards.com/handlers/image.ashx?size=%s&name=%s&type=symbol`) are **disabled**. The jobs are built but not added (`CardPluginImpl.java:664-669`).
 
 Set/rarity icons (`GathererSets`, `C: org/mage/plugins/card/dl/sources/GathererSets.java`):
+
 - URL: `https://gatherer-static.wizards.com/set_symbols/<CODE>/large-<rarity>-<CODE>.png`, where rarity is `common|uncommon|rare|mythic|special` (`:350-368`).
 - `<CODE>` goes through `codeReplacements` first (for example `TMP→TE`, `USG→UZ`, `YMID→Y22`; `:131-186`).
 - Saved to `<root>/symbols/large/<XMAGECODE>-<R>.png`, where `R` is `C|U|R|M` and `special` is also saved as `-M` (`:188-194,350-351`). The dest file uses the original XMage code, not the replaced one.
@@ -1940,6 +2053,7 @@ Set/rarity icons (`GathererSets`, `C: org/mage/plugins/card/dl/sources/GathererS
 - The "generate small icons" block (`ManaSymbols.java:163-203`) skips every rarity whose large file exists, so it effectively never generates anything. Small set icons `symbols/small/<SET>-<R>.png` only exist if supplied separately.
 
 Other files:
+
 - `DirectLinksForDownload` writes `<root>/default/cardback.jpg` from the Wikimedia card back URL above. It is re-downloaded on every run (`DirectLinksForDownload.java:26-48`).
 - For Scryfall-only symbols the new UI can use `https://svgs.scryfall.io/card-symbols/<CODE>.svg` (Scryfall's public symbology). This is functionally equivalent to the old CSS scraping, but the old client did not use that URL.
 
@@ -1961,6 +2075,7 @@ Other files:
 ### 10.7 Image preferences that matter
 
 All of these are client-local; none is sent to the server.
+
 - `cardImagesUseDefault`, `cardImagesPath`, `cardImagesSaveToZip`, `cardImagesPreferredImageLaguage` (`PreferencesDialog.java:83-86`).
 
 ## 11. Card database
@@ -2013,6 +2128,7 @@ All of these are client-local; none is sent to the server.
   These are covered in section 5. A web UI can replace them with a server-side or bridge query, or with Scryfall data, without changing any server contract.
 
 **In Archmage** the bridge keeps the card DB (in its working directory) and the UI reads it through the bridge:
+
 - At startup the bridge opens or builds the DB on a background thread and emits the event `cardDatabaseReady` once it can be queried. The UI calls `bridge.getInfo()` once each time its socket opens (`cardDatabaseReady` says whether it is ready already) and otherwise waits for the event. It does not poll. RPCs that need the DB (`@NeedsCardDatabase`) wait for it on the bridge side.
 - `GET /api/catalog` is the whole card catalog as one gzipped JSON stream; the UI runs the deck editor's card search and filters on it. Its `ETag` is the DB version and it is sent with `Cache-Control: no-cache`, so the browser revalidates and gets a `304 Not Modified` while the DB is unchanged.
 
@@ -2083,6 +2199,7 @@ The objectId of the callback is the id of the started entity.
 | `TOURNAMENT_UPDATE`, `TOURNAMENT_OVER` | | fall to `default`, i.e. ignored. The tournament panel polls instead (section 7). | |
 
 Server senders (`Mage.Server/src/main/java/mage/server/User.java:288-378`):
+
 - `ccGameStarted`: from `TableController.java:706` (match start, per player) and `game/GameController.java:415` (late join / reconnect).
 - `ccTournamentStarted`: `TableController.java:765`.
 - `ccDraftStarted`: `TableController.java:784`.
@@ -2095,6 +2212,7 @@ Server senders (`Mage.Server/src/main/java/mage/server/User.java:288-378`):
 ### 12.5 USER_REQUEST_DIALOG and client-side request dialogs
 
 Data: `UserRequestMessage` (`Mage.Common/src/main/java/mage/view/UserRequestMessage.java`):
+
 - `title`, `message` (HTML allowed);
 - `windowSizeRatio` (default 1.0);
 - `relatedUserId`, `relatedUserName`;
@@ -2102,6 +2220,7 @@ Data: `UserRequestMessage` (`Mage.Common/src/main/java/mage/view/UserRequestMess
 - `button1Text/Action`, `button2Text/Action`, `button3Text/Action`.
 
 **Display** (`MageFrame.showUserRequestDialog`, `MageFrame.java:1436-1449`; `mage/client/dialog/UserRequestDialog.java:52-91`):
+
 - A new **modal** internal dialog at (100,100).
 - Title = `title`. Body = `<html><p style="text-align:center; margin-left:10px; margin-right:10px">` + message + `</p></html>`.
 - Each button is shown only if its text is non-null.
@@ -2158,6 +2277,7 @@ Both answers go through the default branch: `sendPlayerAction(action, gameId, re
 ### 12.6 Callbacks from the bridge's own connection layer
 
 These are not ClientCallbacks, but the web UI must surface them identically. They are `MageClient` and `CallbackClient` interface methods that `SessionImpl` invokes (`Mage.Common/src/main/java/mage/interfaces/MageClient.java:13-21`, `Mage.Common/src/main/java/mage/interfaces/callback/CallbackClient.java:10`):
+
 - `connected(message)`: sets the "connected as" label `"<user>@<host>:<port> "`.
 - `disconnected(askToReconnect, keepMySessionActive)`: 1.7.
 - `showMessage(message)`: modal box with title "Message" (`MageFrame.java:1785-1790`).
@@ -2169,7 +2289,8 @@ These are not ClientCallbacks, but the web UI must surface them identically. The
 
 ## Appendix A. Surprising behaviors and gotchas (keep identical unless the product owner decides otherwise)
 
-**Connection / account**
+### Connection / account
+
 1. The version check is strict: major, minor, release **and** `releaseInfo` must all be equal, otherwise the login fails (1.6).
 2. On a failed login the client waits 3 s on purpose, so that the server's SHOW_USERMESSAGE error can arrive before the connection closes (1.6).
 3. **Registration ignores the password the user typed.** The server emails a generated one, yet the client saves the typed password to prefs. The next auto-login with it fails until the user updates it (1.8).
@@ -2183,38 +2304,43 @@ These are not ClientCallbacks, but the web UI must surface them identically. The
 11. The client sends its own skip-step defaults, which differ from the engine's `UserSkipPrioritySteps` defaults (1.4).
 12. An avatar click updates the server immediately; every other preference needs "Save" (9.1).
 
-**Lobby / tables**
-13. Lobby polling (tables 5–9 s, users 10–17 s, finished 30–53 s) runs **only while the lobby pane is active**. Server promo messages reload about every 61 table polls (2.2). Archmage's bridge runs these loops for the UI (2.2).
-14. "Remove" and "Replay" are never produced by the active-tables model, and the Remove request dialog never sets room/table ids. This is dead code (2.3, 2.7).
-15. Joining an unpassworded **limited** tournament from the lobby skips the dialog and sends `deck = null`, `password = ""` (2.7).
-16. The Join dialog is reused, so the previous deck path is re-sent on the next join (2.8).
-17. If any filter group is empty, the list is empty. The Commander/Tiny/Oathbreaker format regexes start with `^Commander` and similar, so they don't match the `"Variant Magic - ..."` deck-type names (2.5).
-18. The "bring my waiting dialog to front" check compares titles, and fails once the title gains its ` - deckType / gameType` suffix (2.7, 4.1).
+### Lobby / tables
 
-**Create / join**
-19. The New Table dialog saves the profile **before** creating the table. Range and attack option are never saved. The EDH power-level spinner model default is 100, but the loaded default is 0 (3.1).
-20. AI seats join **before** the owner. If any join fails, the table is removed. The owner joins with the table password (3.1).
-21. Tournament AI players join with the **owner's deck file**. Changing one seat's type cascades to all seats below it (3.2).
-22. Draft timing is never restored from prefs, because of a name vs `toString` mismatch. Tournament player types are joined with `@@@`, table player types with `,` (3.2, 3.4).
-23. Custom-option emblem file paths are loaded without the profile suffix (3.3).
-24. Tournament MatchOptions never set `name`, `spectatorsAllowed`, `quitRatio` or `minimumRating` inside matchOptions. Attack/range are forced to MULTIPLE/ALL. Single-game mode forces winsNeeded=1 (3.2).
+1. Lobby polling (tables 5–9 s, users 10–17 s, finished 30–53 s) runs **only while the lobby pane is active**. Server promo messages reload about every 61 table polls (2.2). Archmage's bridge runs these loops for the UI (2.2).
+2. "Remove" and "Replay" are never produced by the active-tables model, and the Remove request dialog never sets room/table ids. This is dead code (2.3, 2.7).
+3. Joining an unpassworded **limited** tournament from the lobby skips the dialog and sends `deck = null`, `password = ""` (2.7).
+4. The Join dialog is reused, so the previous deck path is re-sent on the next join (2.8).
+5. If any filter group is empty, the list is empty. The Commander/Tiny/Oathbreaker format regexes start with `^Commander` and similar, so they don't match the `"Variant Magic - ..."` deck-type names (2.5).
+6. The "bring my waiting dialog to front" check compares titles, and fails once the title gains its `" - deckType / gameType"` suffix (2.7, 4.1).
 
-**Waiting dialog**
-25. The waiting dialog polls `getTable` **every 1 s** (in Archmage, through the bridge's `table:` feed, 4.2). Any state other than WAITING or READY_TO_START closes it. Seat moves are only possible in READY_TO_START (4.2, 4.4).
-26. Closing the dialog does **not** leave the table; only Cancel does. Cancel by the owner removes the table server-side. A false result (already started) keeps the dialog open (4.4).
-27. Join/leave sounds count HUMAN seats only (4.2).
+### Create / join
 
-**Chat**
-28. Messages longer than 500 characters are blocked client-side. The server truncates as well (8.2).
-29. The profanity filter level is set by whispering yourself `profanity 0|1|2` (8.3).
-30. `\ignore` and `\unignore` never reach the server. Their responses are injected as fake CHATMESSAGE callbacks (8.4).
-31. Messages for unregistered chatIds are dropped, and the first message to each lobby or tournament chat triggers a client-generated help text (8.3, 12.2).
+1. The New Table dialog saves the profile **before** creating the table. Range and attack option are never saved. The EDH power-level spinner model default is 100, but the loaded default is 0 (3.1).
+2. AI seats join **before** the owner. If any join fails, the table is removed. The owner joins with the table password (3.1).
+3. Tournament AI players join with the **owner's deck file**. Changing one seat's type cascades to all seats below it (3.2).
+4. Draft timing is never restored from prefs, because of a name vs `toString` mismatch. Tournament player types are joined with `@@@`, table player types with `,` (3.2, 3.4).
+5. Custom-option emblem file paths are loaded without the profile suffix (3.3).
+6. Tournament MatchOptions never set `name`, `spectatorsAllowed`, `quitRatio` or `minimumRating` inside matchOptions. Attack/range are forced to MULTIPLE/ALL. Single-game mode forces winsNeeded=1 (3.2).
 
-**Callbacks**
-32. Ordering: UPDATE-type callbacks older than the newest TABLE_CHANGE/DIALOG messageId are dropped. The watermark resets per connection (12.1).
-33. `SHOW_USERMESSAGE` is shown only when the payload has exactly 2 strings (12.3).
-34. `TOURNAMENT_INIT`, `TOURNAMENT_UPDATE` and `TOURNAMENT_OVER` are ignored; the tournament panel polls (12.4, section 7), in Archmage through the bridge's `tournament:` feed (7.2).
-35. `JOINED_TABLE`, `START_GAME` and `START_DRAFT` always create new windows (no dedupe). `WATCHGAME` and `SHOW_TOURNAMENT`/`START_TOURNAMENT` dedupe by game/tournament id. The server replays all of these on reconnect (12.4, 1.6).
-36. `CLIENT_QUIT_DRAFT_TOURNAMENT` carries the draft id in `tournamentId` (12.5).
+### Waiting dialog
+
+1. The waiting dialog polls `getTable` **every 1 s** (in Archmage, through the bridge's `table:` feed, 4.2). Any state other than WAITING or READY_TO_START closes it. Seat moves are only possible in READY_TO_START (4.2, 4.4).
+2. Closing the dialog does **not** leave the table; only Cancel does. Cancel by the owner removes the table server-side. A false result (already started) keeps the dialog open (4.4).
+3. Join/leave sounds count HUMAN seats only (4.2).
+
+### Chat
+
+1. Messages longer than 500 characters are blocked client-side. The server truncates as well (8.2).
+2. The profanity filter level is set by whispering yourself `profanity 0|1|2` (8.3).
+3. `\ignore` and `\unignore` never reach the server. Their responses are injected as fake CHATMESSAGE callbacks (8.4).
+4. Messages for unregistered chatIds are dropped, and the first message to each lobby or tournament chat triggers a client-generated help text (8.3, 12.2).
+
+### Callbacks
+
+1. Ordering: UPDATE-type callbacks older than the newest TABLE_CHANGE/DIALOG messageId are dropped. The watermark resets per connection (12.1).
+2. `SHOW_USERMESSAGE` is shown only when the payload has exactly 2 strings (12.3).
+3. `TOURNAMENT_INIT`, `TOURNAMENT_UPDATE` and `TOURNAMENT_OVER` are ignored; the tournament panel polls (12.4, section 7), in Archmage through the bridge's `tournament:` feed (7.2).
+4. `JOINED_TABLE`, `START_GAME` and `START_DRAFT` always create new windows (no dedupe). `WATCHGAME` and `SHOW_TOURNAMENT`/`START_TOURNAMENT` dedupe by game/tournament id. The server replays all of these on reconnect (12.4, 1.6).
+5. `CLIENT_QUIT_DRAFT_TOURNAMENT` carries the draft id in `tournamentId` (12.5).
 
 Sections 5, 6, 7, 10 and 11 list their own additional gotchas inline: deck-hash wipe on save, 1 s deck autosave, booster dedupe, token tables, image language codes, and DB schema version.

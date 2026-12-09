@@ -71,7 +71,7 @@ make run          # start the bridge in ./bridge-data, then open http://127.0.0.
 The bridge stores its card database (`db/`), image cache (`images/`) and decks (`decks/`) in its working directory.
 Start it with the `--add-opens` flags listed in its manifest if you run it from an IDE.
 
-For UI work, run the bridge and then `make ui-dev` (Vite on http://localhost:5173, proxied to the bridge).
+For UI work, run the bridge and then `make ui-dev` (Vite on <http://localhost:5173>, proxied to the bridge).
 After changing engine view classes, run `make ui-types` to regenerate `ui/src/bridge/generated.ts`.
 
 To host a local XMage server, package it with `make package` and unzip `deploy/mage-server.zip`.

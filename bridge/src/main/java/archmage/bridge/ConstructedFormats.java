@@ -8,7 +8,13 @@ import mage.constants.SetType;
 import mage.deck.Standard;
 import mage.game.events.Listener;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The deck editor's set/format list and the sets behind each entry: the Swing client's
@@ -31,24 +37,24 @@ public final class ConstructedFormats {
     public static final Standard STANDARD_CARDS = new Standard();
 
     // Attention -Month is 0 Based so Feb = 1 for example. //
-    private static final Date extendedDate = new GregorianCalendar(2009, Calendar.AUGUST, 20 - 1).getTime();
-    private static final Date frontierDate = new GregorianCalendar(2014, Calendar.JULY, 18 - 1).getTime();
-    private static final Date pioneerDate = new GregorianCalendar(2012, Calendar.OCTOBER, 5 - 1).getTime();
-    private static final Date modernDate = new GregorianCalendar(2003, Calendar.JULY, 28 - 1).getTime();
-    private static final Date historicDate = new GregorianCalendar(2017, Calendar.SEPTEMBER, 29 - 1).getTime();
+    private static final Date EXTENDED_DATE = new GregorianCalendar(2009, Calendar.AUGUST, 20 - 1).getTime();
+    private static final Date FRONTIER_DATE = new GregorianCalendar(2014, Calendar.JULY, 18 - 1).getTime();
+    private static final Date PIONEER_DATE = new GregorianCalendar(2012, Calendar.OCTOBER, 5 - 1).getTime();
+    private static final Date MODERN_DATE = new GregorianCalendar(2003, Calendar.JULY, 28 - 1).getTime();
+    private static final Date HISTORIC_DATE = new GregorianCalendar(2017, Calendar.SEPTEMBER, 29 - 1).getTime();
 
     // for all sets just return empty list
-    private static final List<String> all = new ArrayList<>();
+    private static final List<String> ALL = new ArrayList<>();
 
-    private static final Map<String, List<String>> underlyingSetCodesPerFormat = new HashMap<>();
-    private static final List<String> formats = new ArrayList<>();
-    private static final Listener<RepositoryEvent> setsDbListener;
+    private static final Map<String, List<String>> UNDERLYING_SET_CODES_PER_FORMAT = new HashMap<>();
+    private static final List<String> FORMATS = new ArrayList<>();
+    private static final Listener<RepositoryEvent> SETS_DB_LISTENER;
 
     static {
         buildLists();
 
         // auto-update sets list on changes
-        setsDbListener = new Listener<RepositoryEvent>() {
+        SETS_DB_LISTENER = new Listener<RepositoryEvent>() {
             @Override
             public void event(RepositoryEvent event) {
                 if (event.getEventType().equals(RepositoryEvent.RepositoryEventType.DB_UPDATED)) {
@@ -57,7 +63,7 @@ public final class ConstructedFormats {
             }
         };
         // it's a static, so no needs to unsubscribe later
-        ExpansionRepository.instance.subscribe(setsDbListener);
+        ExpansionRepository.instance.subscribe(SETS_DB_LISTENER);
     }
 
     private ConstructedFormats() {
@@ -65,33 +71,33 @@ public final class ConstructedFormats {
 
     /** The formats and sets, without the XMAGE set of inner cards/tokens like morph (the old getTypes(false)). */
     public static List<String> getTypes() {
-        List<String> res = new ArrayList<>(formats);
+        List<String> res = new ArrayList<>(FORMATS);
         res.removeIf(s -> s.equals(XMAGE_SETS));
         return res;
     }
 
     public static List<String> getSetsByFormat(final String format) {
         if (!format.equals(ALL_SETS)) {
-            return underlyingSetCodesPerFormat.get(format);
+            return UNDERLYING_SET_CODES_PER_FORMAT.get(format);
         }
-        return all;
+        return ALL;
     }
 
     /** Synchronized: the lists are static and also rebuilt from the repository's DB_UPDATED listener. */
     public static synchronized void buildLists() {
-        underlyingSetCodesPerFormat.clear();
-        underlyingSetCodesPerFormat.put(STANDARD, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(EXTENDED, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(FRONTIER, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(PIONEER, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(MODERN, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(VINTAGE_LEGACY, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(HISTORIC, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(JOKE, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(CUSTOM, new ArrayList<>());
-        underlyingSetCodesPerFormat.put(XMAGE_SETS, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.clear();
+        UNDERLYING_SET_CODES_PER_FORMAT.put(STANDARD, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(EXTENDED, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(FRONTIER, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(PIONEER, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(MODERN, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(VINTAGE_LEGACY, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(HISTORIC, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(JOKE, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(CUSTOM, new ArrayList<>());
+        UNDERLYING_SET_CODES_PER_FORMAT.put(XMAGE_SETS, new ArrayList<>());
         final Map<String, ExpansionInfo> expansionInfo = new HashMap<>();
-        formats.clear(); // prevent NPE on sorting if this is not the first try
+        FORMATS.clear(); // prevent NPE on sorting if this is not the first try
 
         // no sets before the card database is open
         if (!ExpansionRepository.instance.instanceInitialized) {
@@ -99,73 +105,73 @@ public final class ConstructedFormats {
         }
 
         // inner sets
-        underlyingSetCodesPerFormat.get(XMAGE_SETS).add(TokenRepository.XMAGE_TOKENS_SET_CODE);
+        UNDERLYING_SET_CODES_PER_FORMAT.get(XMAGE_SETS).add(TokenRepository.XMAGE_TOKENS_SET_CODE);
 
         // build formats list for deck validators
         for (ExpansionInfo set : ExpansionRepository.instance.getAll()) {
             expansionInfo.put(set.getName(), set);
-            formats.add(set.getName());
+            FORMATS.add(set.getName());
 
             // full list
-            underlyingSetCodesPerFormat.put(set.getName(), new ArrayList<>());
-            underlyingSetCodesPerFormat.get(set.getName()).add(set.getCode());
+            UNDERLYING_SET_CODES_PER_FORMAT.put(set.getName(), new ArrayList<>());
+            UNDERLYING_SET_CODES_PER_FORMAT.get(set.getName()).add(set.getCode());
 
             // custom
             if (set.getType().isCustomSet()) {
-                underlyingSetCodesPerFormat.get(CUSTOM).add(set.getCode());
+                UNDERLYING_SET_CODES_PER_FORMAT.get(CUSTOM).add(set.getCode());
                 continue;
             }
 
             // joke
             if (set.getType().isJokeSet()) {
-                underlyingSetCodesPerFormat.get(JOKE).add(set.getCode());
+                UNDERLYING_SET_CODES_PER_FORMAT.get(JOKE).add(set.getCode());
                 continue;
             }
 
             // vintage/legacy (any set, TODO: even ?custom set?)
-            underlyingSetCodesPerFormat.get(VINTAGE_LEGACY).add(set.getCode());
+            UNDERLYING_SET_CODES_PER_FORMAT.get(VINTAGE_LEGACY).add(set.getCode());
 
             // historic
-            if (set.getType().isHistoricLegal() && set.getReleaseDate().after(historicDate)) {
-                underlyingSetCodesPerFormat.get(HISTORIC).add(set.getCode());
+            if (set.getType().isHistoricLegal() && set.getReleaseDate().after(HISTORIC_DATE)) {
+                UNDERLYING_SET_CODES_PER_FORMAT.get(HISTORIC).add(set.getCode());
             }
 
             // standard (dependent on current date)
             if (STANDARD_CARDS.getSetCodes().contains(set.getCode())) {
-                underlyingSetCodesPerFormat.get(STANDARD).add(set.getCode());
+                UNDERLYING_SET_CODES_PER_FORMAT.get(STANDARD).add(set.getCode());
             }
 
             // extended
-            if (set.getType().isStandardLegal() && set.getReleaseDate().after(extendedDate)) {
-                underlyingSetCodesPerFormat.get(EXTENDED).add(set.getCode());
+            if (set.getType().isStandardLegal() && set.getReleaseDate().after(EXTENDED_DATE)) {
+                UNDERLYING_SET_CODES_PER_FORMAT.get(EXTENDED).add(set.getCode());
             }
 
             // frontier
-            if (set.getType().isStandardLegal() && set.getReleaseDate().after(frontierDate)) {
-                underlyingSetCodesPerFormat.get(FRONTIER).add(set.getCode());
+            if (set.getType().isStandardLegal() && set.getReleaseDate().after(FRONTIER_DATE)) {
+                UNDERLYING_SET_CODES_PER_FORMAT.get(FRONTIER).add(set.getCode());
             }
 
             // pioneer
-            if (set.getType().isStandardLegal() && set.getReleaseDate().after(pioneerDate)) {
-                underlyingSetCodesPerFormat.get(PIONEER).add(set.getCode());
+            if (set.getType().isStandardLegal() && set.getReleaseDate().after(PIONEER_DATE)) {
+                UNDERLYING_SET_CODES_PER_FORMAT.get(PIONEER).add(set.getCode());
             }
 
             // modern
-            if (set.getType().isModernLegal() && set.getReleaseDate().after(modernDate)) {
-                underlyingSetCodesPerFormat.get(MODERN).add(set.getCode());
+            if (set.getType().isModernLegal() && set.getReleaseDate().after(MODERN_DATE)) {
+                UNDERLYING_SET_CODES_PER_FORMAT.get(MODERN).add(set.getCode());
             }
 
             // BLOCKS formats
 
             if (set.getType() == SetType.EXPANSION && set.getBlockName() != null) {
                 String blockDisplayName = getBlockDisplayName(set.getBlockName());
-                underlyingSetCodesPerFormat.computeIfAbsent(blockDisplayName, k -> new ArrayList<>());
+                UNDERLYING_SET_CODES_PER_FORMAT.computeIfAbsent(blockDisplayName, k -> new ArrayList<>());
 
-                underlyingSetCodesPerFormat.get(blockDisplayName).add(set.getCode());
+                UNDERLYING_SET_CODES_PER_FORMAT.get(blockDisplayName).add(set.getCode());
 
                 if (expansionInfo.get(blockDisplayName) == null) {
                     expansionInfo.put(blockDisplayName, set);
-                    formats.add(blockDisplayName);
+                    FORMATS.add(blockDisplayName);
                 }
 
                 if (expansionInfo.get(blockDisplayName).getReleaseDate().after(set.getReleaseDate())) {
@@ -182,7 +188,7 @@ public final class ConstructedFormats {
             }
         }
 
-        formats.sort((name1, name2) -> {
+        FORMATS.sort((name1, name2) -> {
             ExpansionInfo expansionInfo1 = expansionInfo.get(name1);
             ExpansionInfo expansionInfo2 = expansionInfo.get(name2);
 
@@ -262,19 +268,19 @@ public final class ConstructedFormats {
             return expansionInfo1.getType().compareTo(expansionInfo2.getType());
         });
 
-        if (!formats.isEmpty()) {
-            formats.add(0, XMAGE_SETS);
-            formats.add(0, CUSTOM);
-            formats.add(0, JOKE);
-            formats.add(0, HISTORIC);
-            formats.add(0, VINTAGE_LEGACY);
-            formats.add(0, MODERN);
-            formats.add(0, PIONEER);
-            formats.add(0, FRONTIER);
-            formats.add(0, EXTENDED);
-            formats.add(0, STANDARD);
+        if (!FORMATS.isEmpty()) {
+            FORMATS.add(0, XMAGE_SETS);
+            FORMATS.add(0, CUSTOM);
+            FORMATS.add(0, JOKE);
+            FORMATS.add(0, HISTORIC);
+            FORMATS.add(0, VINTAGE_LEGACY);
+            FORMATS.add(0, MODERN);
+            FORMATS.add(0, PIONEER);
+            FORMATS.add(0, FRONTIER);
+            FORMATS.add(0, EXTENDED);
+            FORMATS.add(0, STANDARD);
         }
-        formats.add(0, ALL_SETS);
+        FORMATS.add(0, ALL_SETS);
     }
 
     private static String getBlockDisplayName(String blockName) {

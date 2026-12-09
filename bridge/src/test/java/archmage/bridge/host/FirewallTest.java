@@ -88,7 +88,8 @@ class FirewallTest {
                 StandardCharsets.UTF_16LE);
         assertThat(script).contains("Start-Process -FilePath '" + state.resolve("open-ports.cmd").toAbsolutePath() + "' -Verb RunAs -Wait");
         assertThat(Files.readString(state.resolve("open-ports.cmd"))).contains(
-                "netsh advfirewall firewall add rule name=\"Archmage server\" dir=in action=allow protocol=TCP localport=17171,17179 profile=any");
+                "netsh advfirewall firewall add rule name=\"Archmage server\" dir=in action=allow protocol=TCP"
+                        + " localport=17171,17179 profile=any");
         assertThat(progress).singleElement().asString().contains("Windows prompt");
     }
 

@@ -13,7 +13,11 @@ import mage.util.RandomUtil;
 import mage.util.TournamentUtil;
 import org.apache.log4j.Logger;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -21,7 +25,7 @@ import java.util.stream.Collectors;
  */
 public class DeckGeneratorPool {
 
-    private static final Logger logger = Logger.getLogger(DeckGeneratorPool.class);
+    private static final Logger LOGGER = Logger.getLogger(DeckGeneratorPool.class);
 
     public static final int DEFAULT_CREATURE_PERCENTAGE = 38;
     public static final int DEFAULT_NON_CREATURE_PERCENTAGE = 21;
@@ -61,9 +65,9 @@ public class DeckGeneratorPool {
      * @param isCommander           reserve commander card
      * @param deckGeneratorCMC      the CMC curve to use for this deck
      */
-    public DeckGeneratorPool(final int deckSize, final int creaturePercentage, final int nonCreaturePercentage, final int landPercentage,
-                             final List<ColoredManaSymbol> allowedColors, boolean isSingleton, boolean colorlessAllowed, boolean isCommander,
-                             boolean isAdvanced, DeckGeneratorCMC deckGeneratorCMC) {
+    public DeckGeneratorPool(final int deckSize, final int creaturePercentage, final int nonCreaturePercentage,
+                             final int landPercentage, final List<ColoredManaSymbol> allowedColors, boolean isSingleton,
+                             boolean colorlessAllowed, boolean isCommander, boolean isAdvanced, DeckGeneratorCMC deckGeneratorCMC) {
         this.deckSize = deckSize;
         this.allowedColors = allowedColors;
         this.colorlessAllowed = colorlessAllowed;
@@ -446,7 +450,8 @@ public class DeckGeneratorPool {
         }
 
         if (deckCards.size() != nonLandSize) {
-            logger.info("Can't generate full deck for selected settings - try again or choose more sets and less colors (wrong non land cards amount)");
+            LOGGER.info("Can't generate full deck for selected settings - try again or choose more sets and less colors"
+                    + " (wrong non land cards amount)");
         }
 
         return deckCards;
@@ -534,8 +539,9 @@ public class DeckGeneratorPool {
      */
     private int getCardCount(String cardName) {
         Object cC = cardCounts.get((cardName));
-        if (cC == null)
+        if (cC == null) {
             cardCounts.put(cardName, 0);
+        }
         return cardCounts.get((cardName));
     }
 
@@ -631,7 +637,8 @@ public class DeckGeneratorPool {
 
                 // can't finish deck, stop and use reserved cards later
                 if (tries > DeckGenerator.MAX_TRIES) {
-                    logger.info("Can't generate full deck for selected settings - try again or choose more sets and less colors (max tries exceeded)");
+                    LOGGER.info("Can't generate full deck for selected settings - try again or choose more sets and less colors"
+                            + " (max tries exceeded)");
                     break;
                 }
 

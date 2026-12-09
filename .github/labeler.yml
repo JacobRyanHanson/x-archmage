@@ -1,31 +1,31 @@
 dev:
   - changed-files:
-    - any-glob-to-any-file: [ '*', 'tools/**', '.github/**', '.devcontainer/**' ]
+      - any-glob-to-any-file: [ '*', 'tools/**', '.github/**', '.devcontainer/**' ]
 
 engine:
   - changed-files:
-    - any-glob-to-any-file: [ 'engine/core/**', 'engine/common/**' ]
+      - any-glob-to-any-file: [ 'engine/core/**', 'engine/common/**' ]
 
 server:
   - changed-files:
-    - any-glob-to-any-file: [ 'engine/server/**', 'engine/server-plugins/**', 'engine/server-console/**' ]
+      - any-glob-to-any-file: [ 'engine/server/**', 'engine/server-plugins/**', 'engine/server-console/**' ]
 
 bridge:
   - changed-files:
-    - any-glob-to-any-file: [ 'bridge/**' ]
+      - any-glob-to-any-file: [ 'bridge/**' ]
 
 ui:
   - changed-files:
-    - any-glob-to-any-file: [ 'ui/**' ]
+      - any-glob-to-any-file: [ 'ui/**' ]
 
 docs:
   - changed-files:
-    - any-glob-to-any-file: [ 'docs/**', '**/*.md' ]
+      - any-glob-to-any-file: [ 'docs/**', '**/*.md' ]
 
 tests:
   - changed-files:
-    - any-glob-to-any-file: [ 'engine/verify/**', 'engine/tests/**', 'engine/reports/**', '**/src/test/**' ]
+      - any-glob-to-any-file: [ 'engine/verify/**', 'engine/tests/**', 'engine/reports/**', '**/src/test/**' ]
 
 cards:
   - changed-files:
-    - any-glob-to-any-file: [ 'engine/sets/**', 'tools/cards/**' ]
+      - any-glob-to-any-file: [ 'engine/sets/**', 'tools/cards/**' ]

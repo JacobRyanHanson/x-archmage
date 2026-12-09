@@ -163,7 +163,8 @@ final class AddLands {
             }
         }
         if (foundNoneAfter >= 1000 && useFullArt) {
-            messages.add("Unable to add enough " + landName + "s.  You encountered an error in adding chosen lands.  Unable to find enough full art lands in the set " + landSetName + ".");
+            messages.add("Unable to add enough " + landName + "s.  You encountered an error in adding chosen lands."
+                    + "  Unable to find enough full art lands in the set " + landSetName + ".");
         }
     }
 }

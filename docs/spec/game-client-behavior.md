@@ -46,6 +46,7 @@ Others:
 - Other: `cheatShow(gameId, playerId)`, `sendChatMessage(chatId, text)`, `updatePreferencesForServer(UserData)`.
 
 **Data typing is load-bearing.** The server dispatches on Java runtime type:
+
 - `PlayerResponse` has separate UUID, Boolean, Integer, String and ManaType slots.
 - `sendPlayerAction` data is checked with `instanceof UUID`, `instanceof Integer` and `instanceof String`.
 
@@ -192,10 +193,12 @@ Shared helpers, used by almost every handler:
 ### 2.3 GAME_ASK (yes/no question)
 
 `GamePanel.ask` (`:1769-1772`):
+
 - `updateGame(msgId, gv, false, options, null)`
 - then `prepareFeedback(QUESTION, message, "", special = false, options, needFeedback = true, phase)`
 
 Feedback panel (section 5): left "Yes", right "No".
+
 - `options["UI.left.btn.text"]` / `["UI.right.btn.text"]` relabel them. Mulligan sends `"Mulligan"` / `"Keep"` (`HumanPlayer:437-470`). `chooseUse` sends the card's own texts (`HumanPlayer:478-530`).
 - The action semantics do not change: **left → `sendPlayerBoolean(true)`, right → `sendPlayerBoolean(false)`**. Mulligan = true, Keep = false.
 - Secondary text comes from `options["secondMessage"]`.
@@ -205,6 +208,7 @@ Feedback panel (section 5): left "Yes", right "No".
 ### 2.4 GAME_TARGET (pick target, cards or triggered-ability order)
 
 `GamePanel.pickTarget` (`:2060-2093`):
+
 1. `updateGame(msgId, gv, false, options, targets)`. `targets` (Set<UUID>) becomes `lastGameData.targets`, so matching objects on battlefield, hands, stack, graveyards, exile, command zone, and player avatars are marked **choosable** (6.1).
 2. `hideAll(); fadeOut(); clearPickTargetDialogs()` removes the previous target dialogs.
 3. `options["queryType"]` (`PlayerQueryEvent.QueryType`, always present: `PlayerQueryEvent:88`):
@@ -232,6 +236,7 @@ Feedback panel (section 5): left "Yes", right "No".
 7. Auto-choice is entirely server-side (`target.tryToAutoChoose`, driven by `UserData.autoTargetLevel`). The client never auto-picks targets.
 
 Server-side variants that all arrive as GAME_TARGET:
+
 - **Battlefield or player targets**: `cardsView` empty; `targets` = possible ids; options contain `chosenTargets`, `targetZone`, maybe `UI.right.btn.text`.
 - **Cards** (library search, choose from hand, etc.: `HumanPlayer:907-990`): `cardsView` = the cards; options contain `possibleTargets`, `chosenTargets`, `targetZone`, `UI.right.btn.text`.
 - **Permanents list** (`GameController:909-923`): `cardsView` = PermanentViews.
@@ -245,6 +250,7 @@ Server-side variants that all arrive as GAME_TARGET:
 ### 2.5 GAME_SELECT (priority, declare attackers or blockers)
 
 `GamePanel.select` (`:2109-2154`):
+
 1. `updateGame(msgId, gv, true, options, null)` → playable highlighting on.
 2. `hideAll(); fadeOut(); abilityPicker.setVisible(false)`.
 3. **Local only**: `holdingPriority = false` and the "Hold" label is hidden. **No UNHOLD_PRIORITY is sent**; the server resets its own flag. The menu checkbox states are reset from prefs.
@@ -255,6 +261,7 @@ Server-side variants that all arrive as GAME_TARGET:
 6. `prepareFeedback(SELECT, message, additionalMessage, gv.special, options + {"your_turn": true}, true, phase)` → right button "Done". The Special button shows if `options["specialButton"]` is set or `gv.special` is true.
 
 Server meaning (`HumanPlayer:1258-1530`, priority):
+
 - `sendPlayerBoolean` or `sendPlayerInteger` → **pass priority**. If mana is in the pool and `confirmEmptyManaPool` is set, the server asks first with a GAME_ASK.
 - `sendPlayerString("special")` → special actions. A GAME_CHOOSE_CHOICE follows if any exist.
 - `sendPlayerUUID(objectId)` → try to play or activate that object:
@@ -266,6 +273,7 @@ Server meaning (`HumanPlayer:1258-1530`, priority):
 Messages: priority = "Play spells and abilities" (active player, main phase, empty stack) or "Play instants and activated abilities", plus " (as X)" when controlling (`GameImpl.firePriorityEvent`).
 
 **Declare attackers** (`HumanPlayer:1842-1945`): message "Select attackers".
+
 - `options["possibleAttackers"]` = `List<UUID>` → red attack overlay on those permanents.
 - `options["specialButton"] = "All attack"` if the list is non-empty.
 - Click a creature UUID → toggles it as attacker. With more than one defender, a defender-choice dialog follows.
@@ -273,6 +281,7 @@ Messages: priority = "Play spells and abilities" (active player, main phase, emp
 - boolean or integer → done (validated server-side; re-asked if invalid).
 
 **Declare blockers** (`HumanPlayer:2112-2165`): message "Select blockers".
+
 - `options["possibleBlockers"]` = `List<UUID>`.
 - Click a blocker → if more than one attacker can be blocked, a GAME_TARGET "Select attacker to block" follows (with one attacker it is auto-chosen). Clicking an existing blocker again removes it.
 - boolean or integer → done.
@@ -280,6 +289,7 @@ Messages: priority = "Play spells and abilities" (active player, main phase, emp
 ### 2.6 GAME_PLAY_MANA
 
 `playMana` (`:2156-2162`):
+
 - `updateGame(..., showPlayable = true, options, null)`
 - `prepareFeedback(CANCEL, message ("Pay {cost}" + controlling hint), "", gv.special, options, true, phase)`
 
@@ -297,6 +307,7 @@ Responses (`HumanPlayer:1678-1725`):
 `pickAbility` (`:2176-2182`): `updateGame(..., false, null, null)`; `hideAll`; `abilityPicker.show(apv, mousePosition)`. **The feedback panel is not changed.**
 
 `client/components/ability/AbilityPicker.java`:
+
 - **Items**: one per `apv.choices` entry, in map order (a `LinkedHashMap` on the server; JSON must keep the order).
   - Text = first character upper-cased, mana symbols rendered (`:113-130`).
   - The server pre-numbers abilities: `"1. rule"`, `"2. rule"` (`AbilityPickerView:23-47`).
@@ -340,11 +351,13 @@ Server: mode chosen → returns that mode; DONE → ends; CANCEL → clears the 
   - Otherwise OK does nothing (the dialog stays open).
 - **Cancel, Esc or window close** → `clearChoice()`.
 - **Sent**:
-  ```
+
+  ```text
   prefix = choice.isChosenSpecial() ? "#" : ""
   value  = isKeyChoice ? choice.getChoiceKey() : choice.getChoice()
   sendPlayerString(gameId, value == null ? null : prefix + value)
   ```
+
   - Cancel therefore sends `sendPlayerString(null)`.
   - The server treats null or empty as cancel when not required, and re-asks when required (`HumanPlayer:675-731`).
   - The `#` prefix is meaningful only for replacement-effect order (`HumanPlayer:635-648`): it stores an auto-choice.
@@ -353,6 +366,7 @@ Server: mode chosen → returns that mode; DONE → ends; CANCEL → clears the 
 ### 2.9 GAME_CHOOSE_PILE
 
 `pickPile` → `client/dialog/PickPileDialog.java` (`:57-112`; modal; previous pile dialogs are removed first).
+
 - Shows `message` and two card lists. Clicks on cards inside it still send `sendPlayerUUID`, as for any game card; the server ignores them.
 - "Pile 1" → `sendPlayerBoolean(true)`. "Pile 2" → `sendPlayerBoolean(false)`.
 - Closing without picking sends nothing.
@@ -360,6 +374,7 @@ Server: mode chosen → returns that mode; DONE → ends; CANCEL → clears the 
 ### 2.10 GAME_GET_AMOUNT
 
 `getAmount` → `client/dialog/PickNumberDialog.java` (`:32`, `:198`).
+
 - Spinner with range `min..max` and initial value `min`. The label reads "from min to max" ("any" when there is no max).
 - Enter = OK. Cancel button **hidden**.
 - OK → `sendPlayerInteger(gameId, value)`.
@@ -369,6 +384,7 @@ Server: mode chosen → returns that mode; DONE → ends; CANCEL → clears the 
 ### 2.11 GAME_GET_MULTI_AMOUNT
 
 `getMultiAmount` → `client/dialog/PickMultiNumberDialog.java` (`:50-170`, `:261-270`).
+
 - `options["title"]` → window title. `options["header"]` → header HTML (mana symbols). `options["canCancel"] == true` → Cancel button visible.
 - One row per `MultiAmountMessage`:
   - label = `message`; if the message is exactly `W`/`U`/`B`/`R`/`G`, it shows the mana symbol plus the colour name
@@ -381,6 +397,7 @@ Server: mode chosen → returns that mode; DONE → ends; CANCEL → clears the 
 ### 2.12 GAME_UPDATE_AND_INFORM
 
 Sent to non-acting players, e.g. "`<step>` - Waiting for `<player>`" (`GameController.informOthers`).
+
 - `inform` → `updateGame(msgId, gv)` with showPlayable false and options and targets **null**.
 - Then `prepareFeedback(INFORM, message, "", gv.special, null, needFeedback = false, phase)`: no buttons, neutral panel colour.
 
@@ -405,7 +422,7 @@ Sent to non-acting players, e.g. "`<step>` - Waiting for `<player>`" (`GameContr
 
 All in-game card components are created with the gameId. The click path:
 
-```
+```text
 arcane/CardPanel.mouseReleased (:734)
   → MageActionCallback.mouseReleased (client/plugins/adapters/MageActionCallback.java:262-296)
   → simulateCardClick (:298)
@@ -414,7 +431,7 @@ arcane/CardPanel.mouseReleased (:734)
 
 `DefaultActionCallback` sends:
 
-```
+```text
 if gameId != null:
     sendPlayerUUID(gameId, card.isAbility() && card.getAbility() != null ? card.getAbility().getId() : card.getId())
 ```
@@ -474,10 +491,10 @@ Watchers also send card-click UUIDs. They are harmless: the server has no pendin
 | REQUEST_PERMISSION_TO_SEE_HAND_CARDS | **UUID** = target player's id | Player popup on another player's battlefield "Cards on hand (name) > Request permission to see the hand cards"; watcher popup "Request permission to see hand cards (name)" | `PlayAreaPanel.java:406-414, 479-481` |
 | ADD_PERMISSION_TO_SEE_HAND_CARDS | **UUID** = requesting user's id (`UserRequestMessage.relatedUserId`) | "Accept" in the server's hand-request dialog. "Reject" sends nothing (null action) | `MageFrame.java:1860-1863`; `GameSessionPlayer:166-182` |
 | REVOKE_PERMISSIONS_TO_SEE_HAND_CARDS | null | Own popup "Cards on hand (me) > Revoke all permission(s) to see your hand cards" | `PlayAreaPanel.java:427-433` |
-| PERMISSION_REQUESTS_ALLOWED_ON / _OFF | null | Own popup checkbox "Allow hand requests from other users" (also saves pref `KEY_GAME_ALLOW_REQUEST_SHOW_HAND_CARDS`). Initial state = own `PlayerView.userData.allowRequestHandToAll` | `PlayAreaPanel.java:415-425` |
+| PERMISSION_REQUESTS_ALLOWED_ON / \_OFF | null | Own popup checkbox "Allow hand requests from other users" (also saves pref `KEY_GAME_ALLOW_REQUEST_SHOW_HAND_CARDS`). Initial state = own `PlayerView.userData.allowRequestHandToAll` | `PlayAreaPanel.java:415-425` |
 | VIEW_LIMITED_DECK | **UUID** = panel player's id | popup "View deck (me or name)"; enabled only for yourself or a non-human player, else "..., restricted". Server answers with a VIEW_LIMITED_DECK callback | `PlayAreaPanel.java:438-448` |
 | VIEW_SIDEBOARD | **UUID** = panel player's id | popup "View sideboard (...)", same restriction | `PlayAreaPanel.java:451-460` |
-| MANA_AUTO_PAYMENT_ON / _OFF | null | popup "Mana payment > Automatically" (default checked); saves pref `KEY_GAME_MANA_AUTOPAYMENT` | `PlayAreaPanel.java:231-244` |
+| MANA_AUTO_PAYMENT_ON / \_OFF | null | popup "Mana payment > Automatically" (default checked); saves pref `KEY_GAME_MANA_AUTOPAYMENT` | `PlayAreaPanel.java:231-244` |
 | MANA_AUTO_PAYMENT_RESTRICTED_ON / _OFF | null | popup "Mana payment > No automatic usage for mana already in the pool" (default checked); pref `KEY_GAME_MANA_AUTOPAYMENT_ONLY_ONE` | `PlayAreaPanel.java:246-259` |
 | USE_FIRST_MANA_ABILITY_ON / _OFF | null | popup "Use first mana ability when tapping lands" (default unchecked; pref `KEY_USE_FIRST_MANA_ABILITY`). **Also Alt+1 press → ON, Alt+1 release → OFF** (pref not saved; held key auto-repeat re-sends ON) | `PlayAreaPanel.java:261-274`; `GamePanel.java:2642-2684` |
 | RESET_AUTO_SELECT_REPLACEMENT_EFFECTS | null | popup "Auto-answers > Replacement effects - reset all auto-answers" | `PlayAreaPanel.java:280-285` |
@@ -491,6 +508,7 @@ Watchers also send card-click UUIDs. They are harmless: the server has no pendin
 | UNHOLD_PRIORITY | null | unchecking the popup "Hold Priority" checkbox while holding. The client resets its local flag on every GAME_SELECT without sending | `GamePanel.java:3194-3204` |
 
 Client-only actions, never sent as such:
+
 - `CLIENT_CONCEDE_GAME` → CONCEDE
 - `CLIENT_CONCEDE_MATCH` → `quitMatch`
 - `CLIENT_STOP_WATCHING` → `stopWatching(gameId)` and close the pane
@@ -499,6 +517,7 @@ Client-only actions, never sent as such:
 Not used in-game by the old client: `REQUEST_PERMISSION_TO_ROLLBACK_TURN` (server-internal).
 
 Server effect of the pass actions (`PlayerImpl.sendPlayerAction:2751-2806`):
+
 - Each one resets other pass modes, sets its flag, and calls `skip()`. `skip()` **immediately answers the pending request with integer 0** (`HumanPlayer:2809-2817`).
 - So pressing F4 while a GAME_SELECT is pending passes priority right away. No extra boolean is needed.
 - F10 does nothing if the stack is empty.
@@ -537,17 +556,20 @@ The chat "start message" lists the hotkeys (`CallbackClientImpl.java:567-623`).
 ### 4.3 USER_REQUEST_DIALOG responses
 
 `client/dialog/UserRequestDialog.java:160-190`: up to three buttons, each with `(text, PlayerAction)`.
+
 - Clicking → `MageFrame.sendUserReplay(action, msg)` (`MageFrame.java:1808-1866`).
 - A null action sends nothing.
 - For any non-client action: `sendPlayerAction(action, msg.gameId, msg.relatedUserId)`.
 
 Server-originated in-game requests:
+
 - **Rollback**: title "Request by `<user>`"; message "Allow rollback to the start of the current turn?" / "...previous turn?" / "Allow to rollback N turns?". Buttons Accept → ADD_PERMISSION_TO_ROLLBACK_TURN, Deny → DENY_PERMISSION_TO_ROLLBACK_TURN.
 - **Hand request**: "User request" / "Allow user `<b>name</b>` for this match to see your hand cards?...". Accept → ADD_PERMISSION_TO_SEE_HAND_CARDS with data = requester user id (UUID). Reject → nothing.
 
 ### 4.4 Triggered-ability order popup
 
 `GamePanel.java:3067-3146`. Right-click a card in a `PICK_ABILITY` ShowCardsDialog:
+
 - `abilityId` = that AbilityView's id.
 - `ruleText` = `ability.getRules().get(0).replace("{this}", card.getName())`.
 
@@ -583,15 +605,18 @@ Server-originated in-game requests:
 | SELECT | – | "Done" | |
 | END | – | "Close game" | auto-click after 8 s |
 
-**Message**
+#### Message
+
 - Main text = `message`, HTML with mana symbols.
 - Secondary text (smaller) = the client `additionalMessage`, then `options["secondMessage"]`, joined with `<br>`.
 
-**Special button**
+#### Special button
+
 - If `options["specialButton"]` is present, the button shows that text (e.g. "All attack").
 - Otherwise it is labelled "Special" and is visible iff `special` (= `GameView.special`, true when the controlling priority player has special actions available).
 
 **`updateOptions(options)`** (`:181-200`) runs at the end of `prepareFeedback` **and** after every `updateGame()`:
+
 - `options["UI.left.btn.text"]` → left label, and the button is visible iff the label is non-empty.
 - `options["UI.right.btn.text"]` → right label, same rule.
 - These can **make a button visible in modes that normally hide it** (e.g. "Done" in INFORM for a required target).
@@ -614,6 +639,7 @@ The right button also removes the connected dialog first.
 Visible HelperPanel buttons call `clickButton` (`HelperPanel.java:240-247`): it hides all buttons immediately (prevents double-sends), then does `doClick` on the linked FeedbackPanel button. Undo is linked directly.
 
 **Panel colour** while `needFeedback` (`HelperPanel.java:316-366`):
+
 - blue in main phases, red in combat, green otherwise
 - neutral when no feedback is needed
 - a sound after 100 ms if the app window is inactive
@@ -621,6 +647,7 @@ Visible HelperPanel buttons call `clickButton` (`HelperPanel.java:240-247`): it 
 ### 5.2 F2 / "Confirm current request"
 
 `pressOKYesOrDone()` (`FeedbackPanel.java:303-309`):
+
 - If the left text is "OK" or "Yes" → left.
 - Else if the right text is "OK", "Yes" or "Done" → right.
 - **Button visibility is not checked**, and custom labels (Mulligan/Keep, "Myr tapping complete", ...) are not matched, so F2 does nothing for them.
@@ -669,7 +696,7 @@ Menu items are built at `HelperPanel.java:452-490`.
 
 `prepareSelectableView` (`GamePanel.java:1786-2046`):
 
-**Inputs**
+#### Inputs
 
 | Input | Source |
 |---|---|
@@ -681,6 +708,7 @@ Menu items are built at `HelperPanel.java:452-490`.
 If all three sets are empty, it does nothing.
 
 **Per zone**, only if `needZone` is that zone or ALL:
+
 - **HAND**: myHand, opponentHands, watchedHands.
 - **STACK**: stack objects (stack objects can be playable, e.g. Lightning Storm).
 - **BATTLEFIELD**: every player's permanents.
@@ -690,16 +718,19 @@ If all three sets are empty, it does nothing.
 - **COMMAND**: command objects.
 
 For each object:
+
 - `choosable = id ∈ needSelectable`
 - `selected = id ∈ needChosen`
 - `playableStats = needPlayable.getStats(id)` when it is contained
 
-**Not zone-filtered**
+#### Not zone-filtered
+
 - Companion and revealed windows: all three flags.
 - Looked-at windows: **playable only**.
 - Old (still open) windows go through `prepareSelectableWindows` (`:2024-2046`).
 
 **Player avatars** (`PlayerPanelExt.update:426-436`):
+
 - yellow border if `playerId ∈ targets`
 - green border if in `chosenTargets` (overrides yellow)
 - otherwise green if active player, red if left
@@ -707,6 +738,7 @@ For each object:
 **Graveyard and exile counter labels** are highlighted if any card in that zone is in `canPlayObjects` (regardless of showPlayable) or in `targets` (`PlayerPanelExt.isCardsPlayable:212-235`). The command-zone count works the same way.
 
 **Card overlay colours** (`arcane/CardPanelRenderModeImage.java:198-216`), by priority:
+
 1. selected = green
 2. else choosable = yellow `(250,250,0,230)`
 3. else playable = purple `(153,102,204,200)`
@@ -730,11 +762,13 @@ For each object:
 ### 6.3 Auto-selection behavior (client side)
 
 The only client-side auto-choices:
+
 - `PickChoiceDialog`: OK with no selection and exactly one filtered row → picks it.
 - Ability picker hotkeys (numbers, Space/Enter = Done, Backspace = Cancel).
 - GAME_OVER auto-close after 8 s.
 
 All other auto behavior is server-side and driven by UserData (section 7):
+
 - auto-target, auto-choose a single attacker to block
 - auto-answers, trigger auto-order, replacement-effect memory
 - mana auto-payment, pass after cast or activate
@@ -742,6 +776,7 @@ All other auto behavior is server-side and driven by UserData (section 7):
 ### 6.4 Combat display
 
 `client/combat/CombatManager.java`, called with `GameView.combat` (`List<CombatGroupView>`):
+
 - For each group, for each attacker: an arrow from the attacker to the defender.
   - The target is the player panel if `defenderId` is a player, otherwise the permanent (planeswalker or battle).
   - Red; **gray if `CombatGroupView.isBlocked()`** (`client/combat/CombatManager.java:30-31, 86`). This is the server's blocked flag, not "blockers non-empty"; a creature stays blocked even after its blocker leaves.
@@ -759,6 +794,7 @@ All other auto behavior is server-side and driven by UserData (section 7):
 ### 6.6 Priority timers
 
 `PlayerPanelExt.java:131-176` (init) and `:379-407` (update):
+
 - The timer exists only if `GameView.priorityTime > 0` and `!= Integer.MAX_VALUE`.
 - Local countdown every 1 s: the buffer (`bufferTimeLeft`) counts down first, then the main count.
 - Display: `HH:MM:SS` of `count + buffer`. Green while buffer > 0, red when count < 300 s.

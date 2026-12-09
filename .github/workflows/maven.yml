@@ -37,7 +37,7 @@ jobs:
         run: >-
           mvn -B test
           -Dxmage.dataCollectors.printGameLogs=false
-          -Dlog4j.configuration=file:${GITHUB_WORKSPACE}/.github/ci/log4j.properties
+          "-Dlog4j.configuration=file:${GITHUB_WORKSPACE}/.github/ci/log4j.properties"
 
   ui:
     name: UI (typecheck, lint, build)

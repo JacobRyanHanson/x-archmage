@@ -215,7 +215,8 @@ public final class BridgeClient implements MageClient {
     }
 
     private void forward(ClientCallback callback) {
-        hub.emit("callback", callbackEnvelope(callback.getMethod().name(), callback.getMessageId(), callback.getObjectId(), callback.getData()));
+        hub.emit("callback",
+                callbackEnvelope(callback.getMethod().name(), callback.getMessageId(), callback.getObjectId(), callback.getData()));
     }
 
     private static Map<String, Object> callbackEnvelope(String method, int messageId, UUID objectId, Object data) {

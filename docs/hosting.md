@@ -39,7 +39,7 @@ You can choose other ports in the host panel before starting (for example when a
 
 ## What hosting changes
 
-**On this computer**
+### On this computer
 
 - The server's files live in the `server` folder of Archmage's data folder (`%LOCALAPPDATA%\Archmage\server` on
   Windows, `~/Library/Application Support/Archmage/server` on macOS, `~/.local/share/Archmage/server` on Linux): its
@@ -55,7 +55,7 @@ You can choose other ports in the host panel before starting (for example when a
     (`socketfilterfw --add` and `--unblockapp`), after an administrator password prompt. If you skip that, macOS asks
     whether Java may accept incoming connections when the server starts: click **Allow**.
 
-**On your router**
+### On your router
 
 Two port forwards, TCP, from the same ports on the router to this computer, named "Archmage". They are made through
 UPnP (Universal Plug and Play) and removed when you stop hosting or quit Archmage. Archmage asks for a permanent

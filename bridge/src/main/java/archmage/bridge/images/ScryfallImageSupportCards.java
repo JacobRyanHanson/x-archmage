@@ -12,12 +12,15 @@ import java.util.regex.Pattern;
 /**
  * @author JayDi85
  */
-public class ScryfallImageSupportCards {
+public final class ScryfallImageSupportCards {
+
+    private ScryfallImageSupportCards() {
+    }
 
     static final Pattern REGEXP_DIRECT_KEY_SET_CODE_PATTERN = Pattern.compile("(\\w+)\\/", Pattern.MULTILINE);
     static final Pattern REGEXP_DIRECT_KEY_CARD_NAME_PATTERN = Pattern.compile("\\/(.+?)\\/", Pattern.MULTILINE);
 
-    private static final Set<String> supportedSets = new LinkedHashSet<String>() {
+    private static final Set<String> SUPPORTED_SETS = new LinkedHashSet<String>() {
         {
             // Sorted by release date, as listed on Scryfall
             // Commented sets are not available on XMage, most likely because they are non-English sets.
@@ -649,12 +652,12 @@ public class ScryfallImageSupportCards {
             add("MDD"); // Marvel: Darkhold Destiny
             add("MDC"); // Darkhold Destiny Commander
 
-            // Custom sets using Scryfall images - must provide a direct link for each card in directDownloadLinks
+            // Custom sets using Scryfall images - must provide a direct link for each card in DIRECT_DOWNLOAD_LINKS
             add("CALC"); // Custom Alchemized versions of existing cards
         }
     };
 
-    private static final Map<String, String> directDownloadLinks = new HashMap<String, String>() {
+    private static final Map<String, String> DIRECT_DOWNLOAD_LINKS = new HashMap<String, String>() {
         {
             // xmage card -> api or image link
             // WARNING, try use api links as much as possible (it supports build-in translation)
@@ -814,19 +817,19 @@ public class ScryfallImageSupportCards {
     }
 
     public static Set<String> getSupportedSets() {
-        return supportedSets;
+        return SUPPORTED_SETS;
     }
 
     public static String findDirectDownloadKey(String setCode, String cardName, String cardNumber) {
         // set/card/number
         String linkCode1 = setCode + "/" + cardName + "/" + cardNumber;
-        if (directDownloadLinks.containsKey(linkCode1)) {
+        if (DIRECT_DOWNLOAD_LINKS.containsKey(linkCode1)) {
             return linkCode1;
         }
 
         // set/card
         String linkCode2 = setCode + "/" + cardName;
-        if (directDownloadLinks.containsKey(linkCode2)) {
+        if (DIRECT_DOWNLOAD_LINKS.containsKey(linkCode2)) {
             return linkCode2;
         }
 
@@ -836,7 +839,7 @@ public class ScryfallImageSupportCards {
 
     public static String findDirectDownloadLink(String setCode, String cardName, String cardNumber) {
         String key = findDirectDownloadKey(setCode, cardName, cardNumber);
-        return directDownloadLinks.get(key);
+        return DIRECT_DOWNLOAD_LINKS.get(key);
     }
 
     public static String extractSetCodeFromDirectKey(String key) {
@@ -864,6 +867,6 @@ public class ScryfallImageSupportCards {
     }
 
     public static Map<String, String> getDirectDownloadLinks() {
-        return directDownloadLinks;
+        return DIRECT_DOWNLOAD_LINKS;
     }
 }

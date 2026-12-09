@@ -207,7 +207,8 @@ public final class ArchmageBridge {
             }
             hub.add(ctx);
         });
-        ws.onMessage(ctx -> rpc.dispatch(ctx, JsonParser.parseString(ctx.message()).getAsJsonObject(), response -> hub.reply(ctx, response)));
+        ws.onMessage(ctx -> rpc.dispatch(ctx, JsonParser.parseString(ctx.message()).getAsJsonObject(),
+                response -> hub.reply(ctx, response)));
         ws.onClose(ctx -> {
             hub.remove(ctx);
             feeds.drop(ctx);
