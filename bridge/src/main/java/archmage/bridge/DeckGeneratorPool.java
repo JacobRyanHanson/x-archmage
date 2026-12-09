@@ -14,6 +14,7 @@ import mage.util.TournamentUtil;
 import org.apache.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,12 @@ public class DeckGeneratorPool {
     // List of reserve cards found to fix up undersized decks
     private final Map<String, Card> reserveSpells = new HashMap<>();
     private final Deck deck;
+    // Archmage: the format's rules, and the cards a validator rejected in an earlier try
+    private final DeckGeneratorRules rules;
+    private final Set<String> excluded;
+    private final Set<String> allowedColorNames;
+    // the commander, chosen before the other cards and kept out of the trimmed spells
+    private Card commander;
 
     /**
      * Creates a card pool with specified criterea used when generating a deck.
@@ -64,10 +71,16 @@ public class DeckGeneratorPool {
      * @param isAdvanced            if the user has provided advanced options to generate the deck.
      * @param isCommander           reserve commander card
      * @param deckGeneratorCMC      the CMC curve to use for this deck
+     * @param rules                 the format the deck must be legal in
+     * @param excluded              cards to leave out (a validator rejected them in an earlier try)
      */
     public DeckGeneratorPool(final int deckSize, final int creaturePercentage, final int nonCreaturePercentage,
                              final int landPercentage, final List<ColoredManaSymbol> allowedColors, boolean isSingleton,
-                             boolean colorlessAllowed, boolean isCommander, boolean isAdvanced, DeckGeneratorCMC deckGeneratorCMC) {
+                             boolean colorlessAllowed, boolean isCommander, boolean isAdvanced, DeckGeneratorCMC deckGeneratorCMC,
+                             DeckGeneratorRules rules, Set<String> excluded) {
+        this.rules = rules;
+        this.excluded = excluded == null ? Collections.emptySet() : excluded;
+        this.allowedColorNames = allowedColors.stream().map(ColoredManaSymbol::toString).collect(Collectors.toSet());
         this.deckSize = deckSize;
         this.allowedColors = allowedColors;
         this.colorlessAllowed = colorlessAllowed;
@@ -146,7 +159,7 @@ public class DeckGeneratorPool {
     public boolean isValidSpellCard(Card card) {
         int cardCount = getCardCount((card.getName()));
         // Check it hasn't already got the maximum number of copies in a deck
-        if (cardCount < (isSingleton ? 1 : 4)) {
+        if (cardCount < getMaxCopies(card.getName())) {
             if (cardFitsChosenColors(card)) {
                 return true;
             }
@@ -164,7 +177,23 @@ public class DeckGeneratorPool {
         int cardCount = getCardCount((card.getName()));
         // No need to check if the land is valid for the colors chosen
         // They are all filtered before searching for lands to include in the deck.
-        return (cardCount < (isSingleton ? 1 : 4));
+        return (cardCount < getMaxCopies(card.getName()));
+    }
+
+    /**
+     * Archmage: how many copies the deck may hold, the generator's 4 (1 for singleton) within the format's limits
+     * (e.g. Vintage's restricted cards).
+     */
+    private int getMaxCopies(String cardName) {
+        int copies = isSingleton ? 1 : 4;
+        return rules == null ? copies : Math.min(copies, rules.maxCopies(cardName));
+    }
+
+    /**
+     * Archmage: the card may be in a deck of this format at all (not banned, from a legal set, not rejected before).
+     */
+    public boolean isAllowedCard(Card card) {
+        return !excluded.contains(card.getName()) && (rules == null || rules.allows(card));
     }
 
 
@@ -263,6 +292,10 @@ public class DeckGeneratorPool {
             int count = singleCount.getValue();
             // Calculate the percentage this color has out of the total color counts
             double percentage = (count / (double) totalCount) * 100;
+            if (totalCount == 0) {
+                // Archmage: no coloured symbols at all (was NaN for every colour, then only Islands): share evenly
+                percentage = allowedColorNames.contains(color) ? 100.0 / allowedColorNames.size() : 0;
+            }
             percentages.put(color, percentage);
         }
         return percentages;
@@ -303,7 +336,9 @@ public class DeckGeneratorPool {
         List<Card> matchingLandList = new ArrayList<>();
         for (CardInfo landCardInfo : landCardsInfo) {
             Card landCard = landCardInfo.createMockCard();
-            if (landProducesChosenColors(landCard)) {
+            // Archmage: and legal, and inside a commander's colour identity
+            if (isAllowedCard(landCard) && (rules == null || rules.fitsColorIdentity(landCard, allowedColorNames))
+                    && landProducesChosenColors(landCard)) {
                 matchingLandList.add(landCard);
             }
         }
@@ -343,23 +378,12 @@ public class DeckGeneratorPool {
         deck.getCards().clear();
         deck.getSideboard().clear();
 
-        List<Card> useCards = new ArrayList<>(deckCards);
-        List<Card> useCommanders = new ArrayList<>();
-
-        // take random commanders
-        if (commandersCount > 0) {
-            List<Card> possibleCommanders = deckCards.stream()
-                    .filter(this::isValidCommander)
-                    .collect(Collectors.toList());
-            Card nextCommander = RandomUtil.randomFromCollection(possibleCommanders);
-            while (nextCommander != null && useCommanders.size() < commandersCount) {
-                useCards.remove(nextCommander);
-                useCommanders.add(nextCommander);
-            }
+        // Archmage: the commander was chosen first (generateCommander); it was taken out of the cards at random
+        // before, which left a commander deck without one when no valid commander had been drawn
+        deck.getCards().addAll(deckCards);
+        if (commander != null) {
+            deck.getSideboard().add(commander);
         }
-
-        deck.getCards().addAll(useCards);
-        deck.getSideboard().addAll(useCommanders);
         return deck;
     }
 
@@ -375,6 +399,25 @@ public class DeckGeneratorPool {
 
     public int getCommandersCount() {
         return commandersCount;
+    }
+
+    public List<ColoredManaSymbol> getAllowedColors() {
+        return allowedColors;
+    }
+
+    /**
+     * Archmage: the commander, set aside from the deck's other cards; it counts as one of the deck's cards.
+     */
+    public void setCommander(Card commander) {
+        this.commander = commander;
+        cardCounts.merge(commander.getName(), 1, Integer::sum);
+    }
+
+    /**
+     * How many more cards the deck needs (the commander counts).
+     */
+    public int getMissingCardsCount() {
+        return deckSize - deckCards.size() - (commander == null ? 0 : 1);
     }
 
     /**
@@ -422,7 +465,8 @@ public class DeckGeneratorPool {
      */
     private List<Card> getFixedSpells() {
         int spellsSize = deckCards.size();
-        int nonLandSize = (deckSize - landCount);
+        // Archmage: the commander is one of the non-land cards
+        int nonLandSize = Math.max(0, deckSize - landCount - (commander == null ? 0 : 1));
 
         // fewer spells than needed - add
         if (spellsSize < nonLandSize) {
@@ -435,7 +479,8 @@ public class DeckGeneratorPool {
                 }
                 if (isValidSpellCard(card)) {
                     needExtraSpells--;
-                    deckCards.add(card);
+                    // Archmage: counted, so the copy limits still hold
+                    addCard(card.copy());
                 }
                 possibleSpells.remove(card);
             }
@@ -445,7 +490,9 @@ public class DeckGeneratorPool {
         if (spellsSize > nonLandSize) {
             int removeCount = spellsSize - nonLandSize;
             for (int i = 0; i < removeCount; ++i) {
-                deckCards.remove(RandomUtil.randomFromCollection(deckCards));
+                Card removed = RandomUtil.randomFromCollection(deckCards);
+                deckCards.remove(removed);
+                cardCounts.merge(removed.getName(), -1, Integer::sum);
             }
         }
 
@@ -508,7 +555,8 @@ public class DeckGeneratorPool {
             }
         }
 
-        return true;
+        // Archmage: and not be banned as a commander
+        return rules == null || rules.allowsCommander(card);
     }
 
     /**
@@ -593,8 +641,9 @@ public class DeckGeneratorPool {
         }
         // Calculate the amount of colored mana already can be produced by the non-basic lands
         Map<String, Integer> count = genPool.countManaProduced(deckLands);
-        // Fill up the rest of the land quota with basic lands adjusted to fit the deck's mana costs
-        DeckGenerator.addBasicLands(landsCount - countNonBasic, percentage, count, basicLands);
+        // Fill up the rest of the land quota with basic lands adjusted to fit the deck's mana costs.
+        // Archmage: up to the full deck size, so a pool too small for the spells still makes a full (legal) deck
+        DeckGenerator.addBasicLands(genPool.getMissingCardsCount(), percentage, count, basicLands);
     }
 
     /**
@@ -609,98 +658,83 @@ public class DeckGeneratorPool {
      * @param criteria            the criteria to search for in the database.
      * @param needCardsCount      the number of spells that match the criteria needed in
      *                            the deck.
-     * @param needCommandersCount make sure it contains commander creature (must be uses on first generateSpells only)
      */
-    protected static void generateSpells(CardCriteria criteria, int needCardsCount, int needCommandersCount) {
+    protected static void generateSpells(CardCriteria criteria, int needCardsCount) {
         DeckGeneratorPool genPool = DeckGenerator.genPool;
-        if (needCommandersCount > 0 && !genPool.cardCounts.isEmpty()) {
-            throw new IllegalArgumentException("Wrong code usage: generateSpells with creatures and commanders must be called as first");
-        }
+        // Archmage: only cards the format allows
         List<Card> cardsPool = CardRepository.instance.findCards(criteria).stream()
                 .map(CardInfo::createMockCard)
+                .filter(genPool::isAllowedCard)
                 .filter(genPool::isValidSpellCard)
-                .collect(Collectors.toList());
-        List<Card> commandersPool = cardsPool.stream()
-                .filter(genPool::isValidCommander)
                 .collect(Collectors.toList());
 
         List<DeckGeneratorCMC.CMC> deckCMCs = genPool.getCMCsForSpellCount(needCardsCount);
         int usedCardsCount = 0;
-        int validCommanders = 0;
         int reservesAdded = 0;
-        if (cardsPool.size() > 0 && cardsPool.size() >= needCardsCount) {
-            int tries = 0;
-            List<Card> possibleCards = new ArrayList<>(cardsPool);
-            List<Card> possibleCommanders = new ArrayList<>(commandersPool);
-            while (true) {
-                tries++;
+        if (cardsPool.isEmpty() && needCardsCount > 0) {
+            // Archmage: a DeckGeneratorException (random colours are chosen again); a pool with fewer cards than
+            // needed is no longer an error: the reserve and basic lands fill the deck (getFixedSpells, generateLands)
+            throw new DeckGenerator.DeckGeneratorException("Not enough cards to generate deck (no legal cards of the"
+                    + " chosen colors in the selected sets)");
+        }
+        int tries = 0;
+        List<Card> possibleCards = new ArrayList<>(cardsPool);
+        while (usedCardsCount < needCardsCount) {
+            tries++;
 
-                // can't finish deck, stop and use reserved cards later
-                if (tries > DeckGenerator.MAX_TRIES) {
-                    LOGGER.info("Can't generate full deck for selected settings - try again or choose more sets and less colors"
-                            + " (max tries exceeded)");
-                    break;
-                }
+            // can't finish deck, stop and use reserved cards later
+            if (tries > DeckGenerator.MAX_TRIES || possibleCards.isEmpty()) {
+                LOGGER.info("Can't generate full deck for selected settings - try again or choose more sets and less colors"
+                        + (possibleCards.isEmpty() ? " (possible cards is empty)" : " (max tries exceeded)"));
+                break;
+            }
 
-                // can finish deck - but make sure it has commander
-                if (usedCardsCount >= needCardsCount) {
-                    if (validCommanders < needCommandersCount) {
-                        // reset deck search from scratch (except reserved cards)
-                        usedCardsCount = 0;
-                        validCommanders = 0;
-                        deckCMCs = genPool.getCMCsForSpellCount(needCardsCount);
-                        genPool.clearCards(true);
-                        possibleCards = new ArrayList<>(cardsPool);
-                        possibleCommanders = new ArrayList<>(commandersPool);
-                        continue;
+            Card card = RandomUtil.randomFromCollection(possibleCards);
+
+            if (!genPool.isValidSpellCard(card)) {
+                possibleCards.remove(card);
+                continue;
+            }
+
+            int cardCMC = card.getManaValue();
+            for (DeckGeneratorCMC.CMC deckCMC : deckCMCs) {
+                if (cardCMC >= deckCMC.min && cardCMC <= deckCMC.max) {
+                    int needAmount = deckCMC.getAmount();
+                    if (needAmount > 0) {
+                        deckCMC.setAmount(needAmount - 1);
+                        genPool.addCard(card.copy());
+                        usedCardsCount++;
                     }
-                    break;
-                }
-
-                if (possibleCards.isEmpty()) {
-                    throw new IllegalStateException("Not enough cards to generate deck (possible cards is empty)");
-                }
-
-                // choose commander first
-                Card card = null;
-                if (validCommanders < needCommandersCount && !possibleCommanders.isEmpty()) {
-                    card = RandomUtil.randomFromCollection(possibleCommanders);
-                }
-
-                // choose other cards after commander
-                if (card == null) {
-                    card = RandomUtil.randomFromCollection(possibleCards);
-                }
-
-                if (!genPool.isValidSpellCard(card)) {
-                    possibleCards.remove(card);
-                    possibleCommanders.remove(card);
-                    continue;
-                }
-
-                int cardCMC = card.getManaValue();
-                for (DeckGeneratorCMC.CMC deckCMC : deckCMCs) {
-                    if (cardCMC >= deckCMC.min && cardCMC <= deckCMC.max) {
-                        int needAmount = deckCMC.getAmount();
-                        if (needAmount > 0) {
-                            deckCMC.setAmount(needAmount - 1);
-                            genPool.addCard(card.copy());
-                            usedCardsCount++;
-                            // make sure it has compatible commanders
-                            if (genPool.isValidCommander(card)) {
-                                validCommanders++;
-                            }
-                        }
-                    } else if (reservesAdded < (genPool.getDeckSize() / 2)) {
-                        if (genPool.tryAddReserve(card, cardCMC)) {
-                            reservesAdded++;
-                        }
+                } else if (reservesAdded < (genPool.getDeckSize() / 2)) {
+                    if (genPool.tryAddReserve(card, cardCMC)) {
+                        reservesAdded++;
                     }
                 }
             }
-        } else {
-            throw new IllegalStateException("Not enough cards to generate deck (cards pool too small)");
         }
+    }
+
+    /**
+     * Archmage: chooses the commander before the other cards: a random legendary creature of exactly the chosen
+     * colours that the format allows (the client drew one among the creatures and dropped the commander when none
+     * came up). Throws when the pool has none.
+     *
+     * @param criteria the legendary creatures to choose from
+     */
+    protected static void generateCommander(CardCriteria criteria) {
+        DeckGeneratorPool genPool = DeckGenerator.genPool;
+        List<Card> commanders = CardRepository.instance.findCards(criteria).stream()
+                .map(CardInfo::createMockCard)
+                .filter(genPool::isAllowedCard)
+                .filter(genPool::isValidSpellCard)
+                .filter(genPool::isValidCommander)
+                .collect(Collectors.toList());
+        Card commander = RandomUtil.randomFromCollection(commanders);
+        if (commander == null) {
+            throw new DeckGenerator.DeckGeneratorException("No legal commander (a legendary creature of exactly the"
+                    + " chosen colors) in the selected sets - choose other colors or more sets");
+        }
+        genPool.setCommander(commander.copy());
     }
 
     /**

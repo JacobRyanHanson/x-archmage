@@ -157,7 +157,7 @@ function Explain({ label }: { label: LegalityLabel }) {
               </span>
             </p>
             <ul className="pl-3 text-[11.5px] [list-style:disc]">
-              {g.cards.length ? g.cards.map((c, i) => <li key={`${c}${i}`}>{c}</li>) : <li>no cards</li>}
+              {g.cards.length ? g.cards.map((c, i) => <li key={`${c}${i}`}>{c}</li>) : <li>No cards</li>}
             </ul>
           </div>
         ))}

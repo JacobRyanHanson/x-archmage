@@ -96,7 +96,8 @@ export function ChatPane({
         onSend={(text) => !!chatId && sendChatMessage(chatId, text)}
         placeholder={placeholder}
         disabled={!chatId}
-        className="p-2"
+        // the line above stops short of the pane's edges, as in the game's panel
+        className="mx-2.5 px-1.5 py-2.5"
       />
     </section>
   );
@@ -105,11 +106,11 @@ export function ChatPane({
 /** the chat commands, as a quiet card: \\list (server), the ignore list (local) and the profanity filter */
 function StartMessage({ host, me }: { host: string; me: string | null }) {
   const rows: [string, string][] = [
-    ['\\list', 'every chat command'],
-    ['\\ignore', `your ignore list on ${host}`],
-    ['\\ignore name', 'ignore a player'],
-    ['\\unignore name', 'stop ignoring them'],
-    [`\\w ${me ?? 'yourName'} profanity 0|1|2`, 'profanity filter off / on / strict'],
+    ['\\list', 'Every chat command'],
+    ['\\ignore', `Your ignore list on ${host}`],
+    ['\\ignore name', 'Ignore a player'],
+    ['\\unignore name', 'Stop ignoring them'],
+    [`\\w ${me ?? 'yourName'} profanity 0|1|2`, 'Profanity filter off / on / strict'],
   ];
   return (
     <div className="my-1.5 rounded-md bg-white/[0.03] px-2.5 py-2 text-xs text-fg-muted">

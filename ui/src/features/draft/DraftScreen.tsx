@@ -321,7 +321,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
         </h2>
         {draft.hidden.length ? (
           <Button variant="ghost" size="sm" onClick={() => showHidden(draft.draftId)}>
-            <EyeOff className="size-3.5" /> {draft.hidden.length} hidden · show all{' '}
+            <EyeOff className="size-3.5" /> {draft.hidden.length} hidden · Show all{' '}
             {shortcutOf('draftShowHidden') ? <Kbd>{shortcutOf('draftShowHidden')}</Kbd> : null}
           </Button>
         ) : null}
@@ -489,7 +489,7 @@ function Seats({ draft }: { draft: Draft }) {
       <SectionTitle as="div" className="mb-2 flex items-center justify-between">
         <span>Table · {players.length}</span>
         <span className="flex items-center gap-1 tracking-normal normal-case">
-          <Arrow className="size-3" aria-hidden /> passing {left ? 'left' : 'right'}
+          <Arrow className="size-3" aria-hidden /> Passing {left ? 'left' : 'right'}
         </span>
       </SectionTitle>
       <ol className="flex flex-col gap-0.5">

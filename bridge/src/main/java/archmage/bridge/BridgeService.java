@@ -284,6 +284,14 @@ public final class BridgeService {
         return Legality.check(deck);
     }
 
+    /**
+     * The generator dialog's deck sizes (40, 60, 100) that {@code format} allows as they are: a commander deck is
+     * always 100 cards, a constructed format at least 60; the generator makes a smaller choice the next one allowed.
+     */
+    public List<Integer> generatorDeckSizes(String format, boolean commander) {
+        return DeckGeneratorRules.allowedDeckSizes(format, commander);
+    }
+
     /** the deck editor's Generate button, with the generator dialog's choices */
     @NeedsCardDatabase
     public DeckCardLists generateDeck(DeckGenerator.Options options) {

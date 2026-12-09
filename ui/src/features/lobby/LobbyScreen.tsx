@@ -341,8 +341,8 @@ function Tables({
                 : 'No tables yet. Create one to start playing.'}
           </p>
         ) : null}
-        {selected.has('Finished') ? <Finished matches={finished} /> : null}
       </div>
+      {selected.has('Finished') ? <Finished matches={finished} /> : null}
     </div>
   );
 }
@@ -483,7 +483,10 @@ function Skill({ level }: { level: number }) {
   );
 }
 
-/** the finished matches (MatchesTableModel), newest first; tournaments Show, replays Replay */
+/**
+ * the finished matches (MatchesTableModel), newest first, pinned under the tables with a scroll of their own;
+ * tournaments Show, replays Replay
+ */
 function Finished({ matches }: { matches: MatchView[] }) {
   const sorted = useMemo(
     () => [...matches].sort((a, b) => new Date(b.endTime).getTime() - new Date(a.endTime).getTime()),
@@ -495,79 +498,81 @@ function Finished({ matches }: { matches: MatchView[] }) {
   };
   const replay = (gameId: string) => void session('replayGame', gameId).catch(() => undefined);
   return (
-    <section className="mt-8">
-      <SectionTitle className="mb-2">Finished matches · {matches.length}</SectionTitle>
+    <section className="flex max-h-[40%] min-h-0 shrink-0 flex-col border-t border-line px-5 pt-3">
+      <SectionTitle className="mb-2 shrink-0">Finished matches · {matches.length}</SectionTitle>
       {sorted.length ? (
-        <table className={tableClass}>
-          <colgroup>
-            <col className="w-[34%]" />
-            <col />
-            <col className="w-28" />
-            <col className="w-40" />
-            <col className="w-28" />
-          </colgroup>
-          <tbody>
-            {sorted.map((m) => (
-              <tr key={m.matchId} className="[&>td]:border-b [&>td]:border-line/60">
-                <td className="max-w-0 px-2.5 py-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-fg">{m.players}</span>
-                    {m.rated ? <RatedMark /> : null}
-                  </div>
-                  <div className="truncate text-xs text-fg-muted">
-                    {m.gameType} · {m.deckType}
-                  </div>
-                </td>
-                <td className="max-w-0 px-2.5 py-2">
-                  <Tooltip whenTruncated content={m.result}>
-                    <div className="truncate">{m.result}</div>
-                  </Tooltip>
-                </td>
-                <td className="px-2.5 py-2 whitespace-nowrap text-fg-muted">
-                  {m.endTime ? matchLength(m.startTime, m.endTime) : ''}
-                </td>
-                {/* start – end, HH:mm:ss as the old list had them */}
-                <td className="tabular px-2.5 py-2 whitespace-nowrap text-fg-muted">
-                  {clock(m.startTime)} – {clock(m.endTime)}
-                </td>
-                <td className="px-2.5 py-2 text-right">
-                  {m.isTournament ? (
-                    <Button size="sm" variant="secondary" className="min-w-16" onClick={() => show(m)}>
-                      <Eye className="size-3.5" />
-                      Show
-                    </Button>
-                  ) : m.replayAvailable && m.games.length > 1 ? (
-                    // several games: choose which one to replay
-                    <DropdownMenu
-                      trigger={
-                        <Button size="sm" variant="secondary" className="min-w-16">
-                          Replay <ChevronDown className="size-3.5" />
-                        </Button>
-                      }
-                    >
-                      {m.games.map((gameId, i) => (
-                        <DropdownItem key={gameId} onSelect={() => replay(gameId)}>
-                          Game {i + 1}
-                        </DropdownItem>
-                      ))}
-                    </DropdownMenu>
-                  ) : m.replayAvailable && m.games[0] ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="min-w-16"
-                      onClick={() => replay(m.games[0]!)}
-                    >
-                      Replay
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="min-h-0 overflow-y-auto pb-3">
+          <table className={tableClass}>
+            <colgroup>
+              <col className="w-[34%]" />
+              <col />
+              <col className="w-28" />
+              <col className="w-40" />
+              <col className="w-28" />
+            </colgroup>
+            <tbody>
+              {sorted.map((m) => (
+                <tr key={m.matchId} className="[&>td]:border-b [&>td]:border-line/60">
+                  <td className="max-w-0 px-2.5 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-fg">{m.players}</span>
+                      {m.rated ? <RatedMark /> : null}
+                    </div>
+                    <div className="truncate text-xs text-fg-muted">
+                      {m.gameType} · {m.deckType}
+                    </div>
+                  </td>
+                  <td className="max-w-0 px-2.5 py-2">
+                    <Tooltip whenTruncated content={m.result}>
+                      <div className="truncate">{m.result}</div>
+                    </Tooltip>
+                  </td>
+                  <td className="px-2.5 py-2 whitespace-nowrap text-fg-muted">
+                    {m.endTime ? matchLength(m.startTime, m.endTime) : ''}
+                  </td>
+                  {/* start – end, HH:mm:ss as the old list had them */}
+                  <td className="tabular px-2.5 py-2 whitespace-nowrap text-fg-muted">
+                    {clock(m.startTime)} – {clock(m.endTime)}
+                  </td>
+                  <td className="px-2.5 py-2 text-right">
+                    {m.isTournament ? (
+                      <Button size="sm" variant="secondary" className="min-w-16" onClick={() => show(m)}>
+                        <Eye className="size-3.5" />
+                        Show
+                      </Button>
+                    ) : m.replayAvailable && m.games.length > 1 ? (
+                      // several games: choose which one to replay
+                      <DropdownMenu
+                        trigger={
+                          <Button size="sm" variant="secondary" className="min-w-16">
+                            Replay <ChevronDown className="size-3.5" />
+                          </Button>
+                        }
+                      >
+                        {m.games.map((gameId, i) => (
+                          <DropdownItem key={gameId} onSelect={() => replay(gameId)}>
+                            Game {i + 1}
+                          </DropdownItem>
+                        ))}
+                      </DropdownMenu>
+                    ) : m.replayAvailable && m.games[0] ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="min-w-16"
+                        onClick={() => replay(m.games[0]!)}
+                      >
+                        Replay
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
-        <p className="py-4 text-sm text-fg-muted">No finished matches yet.</p>
+        <p className="pb-4 text-sm text-fg-muted">No finished matches yet.</p>
       )}
     </section>
   );

@@ -232,7 +232,7 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: ReactNode }[];
+  options: { value: T; label: ReactNode; disabled?: boolean }[];
   size?: 'sm' | 'md';
 }) {
   return (
@@ -246,9 +246,10 @@ export function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === option.value}
+          disabled={option.disabled}
           onClick={() => onChange(option.value)}
           className={clsx(
-            'cursor-pointer rounded-[5px] font-medium transition-colors duration-150',
+            'cursor-pointer rounded-[5px] font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-40',
             size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
             value === option.value ? 'bg-bg-3 text-fg shadow-card' : 'text-fg-muted hover:text-fg-2',
           )}

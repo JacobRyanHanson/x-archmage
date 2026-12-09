@@ -74,16 +74,21 @@ const centre = (box: Box): [number, number] => [box.left + box.width / 2, box.to
 /**
  * Combat arrows are gentle arcs from centre to centre, cut at both edges: each end lies on the line from its
  * box's centre to the arc's bend, so the arrow leaves and arrives aimed at the centres. Stack-target arrows leave
- * the stack card's left edge horizontally and turn down (or up) onto the target's centre, so they never cut back
- * across the side panel.
+ * the stack card's left edge horizontally, so they never cut back across the side panel, and bend onto the
+ * target's centre.
  */
 function path(kind: Kind, from: Box, to: Box): string {
   const [tx, ty] = centre(to);
   if (kind === 'target') {
     const x1 = from.left - GAP;
     const y1 = from.top + from.height / 2;
-    const [x2, y2] = edgeToward(to, tx, y1);
-    return `M${r(x1)} ${r(y1)} Q${r(tx)} ${r(y1)} ${r(x2)} ${r(y2)}`;
+    // arrives on the edge facing the stack card, along the line to the target's centre; the handles stay apart
+    // from the ends, so the head always has a direction (a target level with the stack gets a straight arrow)
+    const [x2, y2] = edgeToward(to, x1, y1);
+    const reach = Math.hypot(x2 - x1, y2 - y1) * 0.4;
+    const out = Math.hypot(x2 - tx, y2 - ty) || 1;
+    const [ux, uy] = [(x2 - tx) / out, (y2 - ty) / out];
+    return `M${r(x1)} ${r(y1)} C${r(x1 - reach)} ${r(y1)} ${r(x2 + ux * reach)} ${r(y2 + uy * reach)} ${r(x2)} ${r(y2)}`;
   }
   const [fx, fy] = centre(from);
   const mx = (fx + tx) / 2 + (ty - fy) * 0.12;

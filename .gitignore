@@ -9,6 +9,7 @@ node_modules
 
 # runtime data: card databases, saved games, bridge working dir (db/, images/, decks/)
 engine/*/db/
+bridge/db/
 engine/*/saved/
 /bridge-data/
 /db/

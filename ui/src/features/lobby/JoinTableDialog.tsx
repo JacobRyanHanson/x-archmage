@@ -46,7 +46,6 @@ export function JoinTableDialog({
       description={`${table.deckType} · ${table.gameType}`}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void join()}>
             Join
           </Button>

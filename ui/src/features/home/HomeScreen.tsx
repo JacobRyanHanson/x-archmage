@@ -12,13 +12,14 @@ import { HostEntry, HostPanel } from '@/features/host/HostPanel';
 import {
   closeHostPanel,
   ensureLocalServer,
+  hostsOn,
   isHosting,
   isThisComputer,
   openHostPanel,
   quitApp,
   useHost,
 } from '@/features/host/host-store';
-import { connectToServer, lastNoticeId, reportConnectFailure } from '@/state/session';
+import { connectToServer, lastNoticeId, replaceNoticesSince, reportConnectFailure } from '@/state/session';
 import { useApp } from '@/state/app';
 import { usePrefs, type ServerEntry } from '@/state/prefs';
 import { AccountDialog } from './AccountDialog';
@@ -72,6 +73,13 @@ export function HomeScreen() {
     const before = lastNoticeId();
     const result = await connectToServer(server, username.trim(), password);
     if (result.ok) closeHostPanel();
+    else if (isThisComputer(server.host) && !hostsOn(server.port))
+      // something else holds the port, so Archmage can't host there: say what to do instead (in place of the
+      // session's "likely offline")
+      replaceNoticesSince(before, {
+        tone: 'danger',
+        title: `Another program on this computer uses port ${server.port} and didn't let you in. Close it, or give Local server another port.`,
+      });
     else reportConnectFailure(result.error, before);
   };
 
@@ -363,7 +371,6 @@ function ServerDialog({
               <Trash2 className="size-4" /> Remove
             </Button>
           ) : null}
-          <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
             disabled={!valid}
@@ -405,7 +412,7 @@ function ServerDialog({
   );
 }
 
-/** Slowly drifting columns of art crops, heavily dimmed so the form stays the focus. */
+/** Slowly drifting columns of art crops, in full colour on the right and faded to dark behind the form. */
 function ArtBackdrop() {
   const dbReady = useApp((s) => s.cardDatabaseReady);
   const [art, setArt] = useState<ShowcaseCard[]>([]);
@@ -418,7 +425,7 @@ function ArtBackdrop() {
   const columns = [0, 1, 2].map((c) => art.filter((_, i) => i % 3 === c));
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden bg-bg-0">
-      <div className="absolute inset-y-0 right-0 flex w-[62%] [transform-origin:center] rotate-[-8deg] gap-4 opacity-55 max-lg:w-full max-lg:opacity-25">
+      <div className="absolute inset-y-0 right-0 flex w-[62%] [transform-origin:center] rotate-[-8deg] gap-4 max-lg:w-full max-lg:opacity-25">
         {columns.map((column, c) => (
           <div
             key={c}
@@ -441,8 +448,9 @@ function ArtBackdrop() {
           </div>
         ))}
       </div>
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_50%,var(--color-bg-0)_30%,rgb(12_13_16/0.85)_55%,rgb(12_13_16/0.35)_100%)]" />
-      <div className="absolute inset-0 bg-gradient-to-t from-bg-0 via-transparent to-bg-0/60" />
+      {/* dark behind the form (it ends 480px in), clear soon after it, however wide the window */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--color-bg-0)_500px,rgb(12_13_16/0.6)_560px,rgb(12_13_16/0)_660px)]" />
+      <div className="absolute inset-0 bg-gradient-to-t from-bg-0/70 via-transparent via-25% to-bg-0/30 [mask-image:linear-gradient(to_right,black_500px,transparent_660px)]" />
     </div>
   );
 }

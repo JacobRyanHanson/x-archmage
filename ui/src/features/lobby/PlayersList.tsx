@@ -3,7 +3,7 @@
  * ratings on hover. The header carries the server's game count, as the old column header did.
  */
 import { SectionTitle, Tooltip } from '@/components/ui/primitives';
-import { plural } from '@/lib/text';
+import { plural, sentenceCase } from '@/lib/text';
 import { useApp } from '@/state/app';
 import { usePrefs } from '@/state/prefs';
 import { useLobby } from './lobby-store';
@@ -20,7 +20,7 @@ export function PlayersList() {
   const games = room
     ? `${plural(room.numberActiveGames, 'game')}${
         room.numberGameThreads !== room.numberActiveGames ? ` · ${room.numberGameThreads} threads` : ''
-      } · limit ${room.numberMaxGames}`
+      } · Limit ${room.numberMaxGames}`
     : null;
   return (
     <section aria-label="Players" className="flex max-h-[45%] min-h-0 flex-col border-b border-line">
@@ -39,7 +39,7 @@ export function PlayersList() {
                 `Constructed rating ${user.constructedRating} · Limited rating ${user.limitedRating}. ` +
                 `Matches ${user.matchHistory || '–'} (quit ${user.matchQuitRatio}%). ` +
                 `Tourneys ${user.tourneyHistory || '–'} (quit ${user.tourneyQuitRatio}%).` +
-                (user.infoGames ? ` Playing: ${user.infoGames}.` : '') +
+                (user.infoGames ? ` Playing: ${sentenceCase(user.infoGames)}.` : '') +
                 (user.infoPing ? ` Ping ${user.infoPing}.` : '')
               }
             >
@@ -54,7 +54,9 @@ export function PlayersList() {
                   {user.userName}
                 </span>
                 {user.infoGames ? (
-                  <span className="ml-auto truncate pl-2 text-2xs text-fg-muted">{user.infoGames}</span>
+                  <span className="ml-auto truncate pl-2 text-2xs text-fg-muted">
+                    {sentenceCase(user.infoGames)}
+                  </span>
                 ) : null}
               </div>
             </Tooltip>

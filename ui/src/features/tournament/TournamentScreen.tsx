@@ -111,7 +111,7 @@ function Summary({ view, receivedAt }: { view: TournamentView; receivedAt: numbe
       </Stat>
       <Stat label="Started">{dateTime(view.startTime)}</Stat>
       <Stat label="Finished">
-        {view.endTime ? dateTime(view.endTime) : <span className="text-fg-muted">running…</span>}
+        {view.endTime ? dateTime(view.endTime) : <span className="text-fg-muted">Running…</span>}
       </Stat>
     </dl>
   );

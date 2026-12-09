@@ -103,6 +103,12 @@ export async function stopHosting(): Promise<void> {
   }
 }
 
+/** this computer's hosted server runs (or is starting) on `port` */
+export const hostsOn = (port: number): boolean => {
+  const status = useHost.getState().status;
+  return isHosting(status) && status?.port === port;
+};
+
 /** a server list entry's host that is this computer */
 export const isThisComputer = (host: string): boolean =>
   ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host.trim().toLowerCase());

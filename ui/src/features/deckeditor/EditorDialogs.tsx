@@ -108,7 +108,6 @@ export function AddLandDialog({
       width="sm"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
 
@@ -217,7 +216,6 @@ export function SaveDeckDialog({
         width="sm"
         footer={
           <>
-            <Button onClick={onClose}>Cancel</Button>
             <Button
               variant="primary"
               disabled={!name.trim()}
@@ -411,7 +409,6 @@ export function ClipboardImportDialog({
       width="lg"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!text.trim()} onClick={() => void go()}>
             Import
           </Button>
@@ -463,6 +460,19 @@ export function GenerateDeckDialog({
   const [error, setError] = useState<string | null>(null);
   // a remembered entry that is gone falls back to the first, as the combobox did
   const chosenFormat = formats && !formats.some((f) => f.name === format) ? ALL_SETS : format;
+  // the sizes the format allows as they are (a commander deck has 100 cards, a constructed one at least 60); a
+  // smaller choice shows, and makes, the next one allowed, as the generator does
+  const [sizes, setSizes] = useState<number[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void bridgeApi<number[]>('generatorDeckSizes', chosenFormat, p.commander)
+      .then((list) => live && setSizes(list))
+      .catch(() => live && setSizes(null));
+    return () => {
+      live = false;
+    };
+  }, [chosenFormat, p.commander]);
+  const size = sizes?.length ? (sizes.find((n) => n >= deckSize) ?? sizes[sizes.length - 1]!) : deckSize;
   const ratio: Ratio = [p.creaturePercentage, p.nonCreaturePercentage, p.landPercentage];
   const setRatio = ([creaturePercentage, nonCreaturePercentage, landPercentage]: Ratio) =>
     setP((x) => ({ ...x, creaturePercentage, nonCreaturePercentage, landPercentage }));
@@ -471,14 +481,11 @@ export function GenerateDeckDialog({
     setBusy(true);
     setError(null);
     try {
-      const deck = await bridgeApi<DeckCardLists>(
-        'generateDeck',
-        generatorOptions(p, chosenFormat, deckSize),
-      );
+      const deck = await bridgeApi<DeckCardLists>('generateDeck', generatorOptions(p, chosenFormat, size));
       usePrefs.getState().set('deckGenerator', {
         ...p,
         format: chosenFormat,
-        deckSize: deckSize as DeckGeneratorPrefs['deckSize'],
+        deckSize: size as DeckGeneratorPrefs['deckSize'],
       });
       onGenerated(deck);
       onClose();
@@ -497,7 +504,6 @@ export function GenerateDeckDialog({
       width="md"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={busy} onClick={() => void generate()}>
             {busy ? 'Generating…' : 'Generate'}
           </Button>
@@ -549,9 +555,13 @@ export function GenerateDeckDialog({
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium text-fg-2">Deck size</span>
             <Segmented
-              value={String(deckSize)}
+              value={String(size)}
               onChange={(v) => setDeckSize(Number(v))}
-              options={DECK_SIZES.map((n) => ({ value: String(n), label: n }))}
+              options={DECK_SIZES.map((n) => ({
+                value: String(n),
+                label: n,
+                disabled: sizes != null && !sizes.includes(n),
+              }))}
             />
           </div>
         </div>

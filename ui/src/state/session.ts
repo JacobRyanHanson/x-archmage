@@ -3,7 +3,7 @@
  * (docs/spec/client-behavior.md §1.6–1.7).
  */
 import { bridgeApi, session, errorMessage } from '@/bridge/client';
-import { useApp } from './app';
+import { useApp, type Notice } from './app';
 import { shareAvatar } from './customImages';
 import { currentServer, usePrefs, type ServerEntry } from './prefs';
 
@@ -97,6 +97,13 @@ export function reportConnectFailure(error: string, before: number): void {
   const app = useApp.getState();
   if (app.notices.some((n) => n.id > before && n.tone === 'danger')) return;
   app.notify({ tone: 'danger', title: error });
+}
+
+/** the toasts since `before` give way to `notice` (a clearer word on the same failure) */
+export function replaceNoticesSince(before: number, notice: Omit<Notice, 'id'>): void {
+  const app = useApp.getState();
+  app.notices.filter((n) => n.id > before).forEach((n) => app.dismissNotice(n.id));
+  app.notify(notice);
 }
 
 /** the last successful login, kept in memory only, for "Reconnect" after a lost connection */

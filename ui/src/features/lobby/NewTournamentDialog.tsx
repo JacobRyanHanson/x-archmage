@@ -183,7 +183,6 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
             onLoad={loadSaved}
             onSave={(profile) => saveProfile(profile)}
           />
-          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} disabled={!type} onClick={() => void create()}>
             Create tournament
           </Button>
@@ -501,7 +500,6 @@ function SetPoolDialog({
       footer={
         <>
           <span className="mr-auto text-sm text-fg-muted">{chosen.size} chosen</span>
-          <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
             // in the sets' own order, newest first

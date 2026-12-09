@@ -127,7 +127,6 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
             onLoad={loadSaved}
             onSave={(profile) => saveProfile(profile)}
           />
-          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} disabled={!server} onClick={() => void create()}>
             Create table
           </Button>

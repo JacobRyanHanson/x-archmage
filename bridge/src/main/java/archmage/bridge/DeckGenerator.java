@@ -10,13 +10,16 @@ import mage.constants.CardType;
 import mage.constants.ColoredManaSymbol;
 import mage.constants.SuperType;
 import mage.util.RandomUtil;
+import org.apache.log4j.Logger;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Generates random card pool and builds a deck.
@@ -24,6 +27,11 @@ import java.util.Map;
  * The client's {@code mage.client.deck.generator.DeckGenerator}, with the dialog's getters replaced by
  * {@link Options} (the UI's generator dialog sends them). The old client wrote the deck to a temp .dck file and loaded
  * it back; the UI gets the same cards-only deck directly.
+ * <p>
+ * Archmage: every deck is legal in the format it was asked for ({@link DeckGeneratorRules}). The card pools and the
+ * commander are filtered by the format's rules (banned, sets, copies, colour identity), the deck is checked with the
+ * format's validators when done, and the cards they name are left out of another try. A commander deck always has
+ * 100 cards and a format deck at least the format's minimum.
  *
  * @author nantuko, Simown, JayDi85
  */
@@ -55,10 +63,17 @@ public final class DeckGenerator {
         public DeckGeneratorCMC cmc = DeckGeneratorCMC.Default;
     }
 
+    private static final Logger LOGGER = Logger.getLogger(DeckGenerator.class);
+
     protected static final int MAX_TRIES = 8196;
+    /** whole decks to try before giving up (a try only fails on what the card data can't tell before validation) */
+    static final int MAX_ATTEMPTS = 10;
 
     private static Options genDialog;
     protected static DeckGeneratorPool genPool;
+    private static DeckGeneratorRules genRules;
+    /** cards a validator rejected in an earlier try */
+    private static Set<String> genExcluded;
 
     private DeckGenerator() {
     }
@@ -69,18 +84,45 @@ public final class DeckGenerator {
      * @return the generated deck, named like the old temp file
      */
     public static synchronized DeckCardLists generateDeck(Options options) {
-        genDialog = options;
-        try {
-            Deck deck = buildDeck();
-            deck.setName("Generated-Deck-" + new SimpleDateFormat("dd-MM-yyyy-hh-mm-ss-SSS").format(new Date()));
-            return deck.prepareCardsOnlyDeck();
-        } finally {
-            genDialog = null;
-            genPool = null;
+        DeckGeneratorRules rules = new DeckGeneratorRules(options.format, options.commander, options.singleton);
+        int deckSize = rules.deckSize(options.deckSize);
+        boolean randomColors = options.colors == null || options.colors.toUpperCase(Locale.ENGLISH).contains("X");
+        Set<String> excluded = new HashSet<>();
+        String lastProblem = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            genDialog = options;
+            genRules = rules;
+            genExcluded = excluded;
+            try {
+                Deck deck = buildDeck(deckSize);
+                deck.setName("Generated-Deck-" + new SimpleDateFormat("dd-MM-yyyy-hh-mm-ss-SSS").format(new Date()));
+                DeckCardLists lists = deck.prepareCardsOnlyDeck();
+                DeckGeneratorRules.Verdict verdict = rules.check(lists, deckSize);
+                if (verdict.isLegal()) {
+                    return lists;
+                }
+                lastProblem = verdict.toString();
+                LOGGER.info("Generated deck isn't legal (try " + attempt + "), trying again without "
+                        + verdict.cards + ": " + lastProblem);
+                excluded.addAll(verdict.cards);
+            } catch (DeckGeneratorException e) {
+                // random colours may have no commander in this pool: choose them again; chosen ones won't change
+                if (!randomColors) {
+                    throw e;
+                }
+                lastProblem = e.getMessage();
+            } finally {
+                genDialog = null;
+                genPool = null;
+                genRules = null;
+                genExcluded = null;
+            }
         }
+        throw new DeckGeneratorException("Can't generate a legal deck for these settings - try again or choose more sets"
+                + " and fewer colors (" + lastProblem + ")");
     }
 
-    protected static Deck buildDeck() {
+    protected static Deck buildDeck(int deckSize) {
         String selectedColors = genDialog.colors;
         List<ColoredManaSymbol> allowedColors = new ArrayList<>();
         selectedColors = selectedColors != null ? selectedColors.toUpperCase(Locale.ENGLISH) : getRandomColors("X");
@@ -98,8 +140,6 @@ public final class DeckGenerator {
             // Default to using all sets
             setsToUse = ExpansionRepository.instance.getSetCodes();
         }
-
-        int deckSize = genDialog.deckSize;
 
         if (selectedColors.contains("X")) {
             selectedColors = getRandomColors(selectedColors);
@@ -121,9 +161,11 @@ public final class DeckGenerator {
      */
     private static String getRandomColors(String selectedColors) {
 
+        // Archmage: the five colours only; ColoredManaSymbol also has O (gold), which made a random "colour" with
+        // no cards nor basic land (a deck of colourless cards, then a crash looking for its basic lands)
         List<Character> availableColors = new ArrayList<>();
-        for (ColoredManaSymbol cms : ColoredManaSymbol.values()) {
-            availableColors.add(cms.toString().charAt(0));
+        for (char c : "WUBRG".toCharArray()) {
+            availableColors.add(c);
         }
 
         StringBuilder generatedColors = new StringBuilder();
@@ -157,12 +199,12 @@ public final class DeckGenerator {
     private static Deck generateDeck(int deckSize, List<ColoredManaSymbol> allowedColors, List<String> setsToUse) {
         genPool = new DeckGeneratorPool(deckSize, genDialog.creaturePercentage, genDialog.nonCreaturePercentage,
                 genDialog.landPercentage, allowedColors, genDialog.singleton, genDialog.colorless,
-                genDialog.commander, genDialog.advanced, genDialog.cmc);
+                genDialog.commander, genDialog.advanced, genDialog.cmc, genRules, genExcluded);
 
         final String[] sets = setsToUse.toArray(new String[setsToUse.size()]);
 
         // Creatures
-        final CardCriteria creatureCriteria = new CardCriteria();
+        final CardCriteria creatureCriteria = colorsCriteria(allowedColors);
         creatureCriteria.setCodes(sets);
         creatureCriteria.notTypes(CardType.LAND);
         creatureCriteria.types(CardType.CREATURE);
@@ -171,7 +213,7 @@ public final class DeckGenerator {
         }
 
         // Non-creatures (sorcery, instant, enchantment, artifact etc.)
-        final CardCriteria nonCreatureCriteria = new CardCriteria();
+        final CardCriteria nonCreatureCriteria = colorsCriteria(allowedColors);
         nonCreatureCriteria.setCodes(sets);
         nonCreatureCriteria.notTypes(CardType.LAND);
         nonCreatureCriteria.notTypes(CardType.CREATURE);
@@ -188,12 +230,40 @@ public final class DeckGenerator {
         // Generate basic land cards
         Map<String, List<CardInfo>> basicLands = DeckGeneratorPool.generateBasicLands(setsToUse);
 
-        DeckGeneratorPool.generateSpells(creatureCriteria, genPool.getCreatureCount(), genPool.getCommandersCount());
-        DeckGeneratorPool.generateSpells(nonCreatureCriteria, genPool.getNonCreatureCount(), 0);
+        // Archmage: the commander is chosen first and kept aside, so trimming the spells can't take it out
+        if (genPool.getCommandersCount() > 0) {
+            final CardCriteria commanderCriteria = colorsCriteria(allowedColors);
+            commanderCriteria.setCodes(sets);
+            commanderCriteria.notTypes(CardType.LAND);
+            commanderCriteria.types(CardType.CREATURE);
+            commanderCriteria.supertypes(SuperType.LEGENDARY);
+            if (!(genDialog.artifacts)) {
+                commanderCriteria.notTypes(CardType.ARTIFACT);
+            }
+            DeckGeneratorPool.generateCommander(commanderCriteria);
+        }
+
+        DeckGeneratorPool.generateSpells(creatureCriteria, genPool.getCreatureCount());
+        DeckGeneratorPool.generateSpells(nonCreatureCriteria, genPool.getNonCreatureCount());
         DeckGeneratorPool.generateLands(genDialog.nonBasicLands, nonBasicLandCriteria, basicLands);
 
         // Reconstructs the final deck and adjusts for Math rounding and/or missing cards
         return genPool.getDeck();
+    }
+
+    /**
+     * Archmage: spells of one of the deck's colours, or colourless. The pool keeps only cards whose colour identity
+     * is inside the deck's colours (DeckGeneratorPool.isValidSpellCard), and a card's colours are part of its
+     * identity, so this only spares reading the cards that would be thrown away: an All Sets pool read took seconds.
+     */
+    private static CardCriteria colorsCriteria(List<ColoredManaSymbol> allowedColors) {
+        return new CardCriteria()
+                .white(allowedColors.contains(ColoredManaSymbol.W))
+                .blue(allowedColors.contains(ColoredManaSymbol.U))
+                .black(allowedColors.contains(ColoredManaSymbol.B))
+                .red(allowedColors.contains(ColoredManaSymbol.R))
+                .green(allowedColors.contains(ColoredManaSymbol.G))
+                .colorless(true);
     }
 
     /**
@@ -209,7 +279,8 @@ public final class DeckGenerator {
     static void addBasicLands(int landsNeeded, Map<String, Double> percentage, Map<String, Integer> count,
                               Map<String, List<CardInfo>> basicLands) {
         int colorTotal = 0;
-        ColoredManaSymbol colorToAdd = ColoredManaSymbol.U;
+        // Archmage: never a colour outside the deck's (was always U), which a commander's identity forbids
+        ColoredManaSymbol colorToAdd = genPool.getAllowedColors().get(0);
 
         // Add up the totals for all colors, to keep track of the percentage a color is.
         for (Map.Entry<String, Integer> c : count.entrySet()) {
