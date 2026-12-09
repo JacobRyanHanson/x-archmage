@@ -274,20 +274,14 @@ function PlayerMenu({
           .map((p) => {
             const allowed = p.playerId === me?.playerId || !p.isHuman;
             return (
-              <DropdownSub
+              // the deck view shows its sideboard too, so the old "View sideboard" isn't offered
+              <DropdownItem
                 key={p.playerId}
-                label={p.playerId === me?.playerId ? 'My deck' : `${p.name}'s deck`}
                 disabled={!allowed}
+                onSelect={() => playerAction(gameId, 'VIEW_LIMITED_DECK', { uuid: p.playerId })}
               >
-                <DropdownItem
-                  onSelect={() => playerAction(gameId, 'VIEW_LIMITED_DECK', { uuid: p.playerId })}
-                >
-                  View deck
-                </DropdownItem>
-                <DropdownItem onSelect={() => playerAction(gameId, 'VIEW_SIDEBOARD', { uuid: p.playerId })}>
-                  View sideboard
-                </DropdownItem>
-              </DropdownSub>
+                {p.playerId === me?.playerId ? 'View my deck' : `View ${p.name}'s deck`}
+              </DropdownItem>
             );
           })}
       </DropdownSub>

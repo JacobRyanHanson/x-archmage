@@ -26,9 +26,9 @@ import { CardPiles } from '@/components/mtg/CardPiles';
 import { MANA_BY_LETTER } from '@/components/mtg/manaColors';
 import { ManaCost } from '@/components/mtg/RichText';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
-import { colorIdentity, rarityName, SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
+import { SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
 import { toolbarSelect } from '@/components/ui/classes';
-import { Button, Select, SectionTitle, Switch, Tooltip } from '@/components/ui/primitives';
+import { Button, Select, Switch, Tooltip } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
 import { lookupPrinting, setNumberKey, useCatalog, type CatalogCard } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
@@ -46,10 +46,11 @@ import {
 import type { Zone } from './editor-store';
 import { ALL_SETS, setCodesOf, useFormats } from './formats';
 import { SetPicker } from './SetPicker';
+import { CardCells, CardTableHeader, CardTableRow, TABLE_ROW } from './CardTable';
 import { pressCard } from './deckDrag';
 import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
 
-const ROW = 30;
+const ROW = TABLE_ROW;
 
 let pennyCache: Set<string> | null = null;
 
@@ -483,20 +484,9 @@ function ResultList({
   }, [rowsOf]);
   const first = Math.max(0, Math.floor(top / ROW) - 5);
   const last = Math.min(count, Math.ceil((top + height) / ROW) + 5);
-  const cols = 'grid grid-cols-[minmax(0,2.4fr)_7rem_3.5rem_minmax(0,2fr)_4rem_5rem_4rem_4rem_4rem] gap-x-3';
   return (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-3">
-      <SectionTitle as="div" className={clsx(cols, 'shrink-0 border-b border-line px-2 py-1.5')}>
-        <span>Name</span>
-        <span>Cost</span>
-        <span>Color</span>
-        <span>Type</span>
-        <span>Stats</span>
-        <span>Rarity</span>
-        <span>Set</span>
-        <span>No.</span>
-        <span>Identity</span>
-      </SectionTitle>
+      <CardTableHeader className="shrink-0" />
       <div
         ref={box}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -509,13 +499,10 @@ function ResultList({
         <div className="relative" style={{ height: count * ROW }}>
           {rowsOf(first, last).map((c, i) => {
             const k = keyOf(c);
-            // the old table's stats column: power/toughness for creatures, "-" otherwise
-            const stats = c.types.includes('Creature') ? `${c.power ?? ''}/${c.toughness ?? ''}` : '-';
             return (
-              <div
+              <CardTableRow
                 key={k}
-                role="row"
-                aria-selected={selected === k}
+                selected={selected === k}
                 onMouseEnter={() => onHover(c)}
                 onMouseLeave={() => onHover(null)}
                 onClick={() => onSelect(c)}
@@ -530,28 +517,11 @@ function ResultList({
                     (to) => onAdd(c, to),
                   )
                 }
-                className={clsx(
-                  cols,
-                  'absolute inset-x-0 cursor-default items-center px-2 text-[13px] text-fg-2',
-                  selected === k ? 'bg-accent/12 text-fg' : 'hover:bg-white/[0.04]',
-                )}
-                style={{ top: (first + i) * ROW, height: ROW }}
+                className="absolute inset-x-0 cursor-default"
+                style={{ top: (first + i) * ROW }}
               >
-                <span className="truncate text-fg">{c.name}</span>
-                <span className="truncate">
-                  {c.manaCost ? <ManaCost cost={c.manaCost} size="sm" /> : null}
-                </span>
-                <span className="truncate">{c.colors}</span>
-                <span className="truncate">
-                  {[...c.supertypes, ...c.types].join(' ')}
-                  {c.subtypes.length ? ` — ${c.subtypes.join(' ')}` : ''}
-                </span>
-                <span className="tabular truncate">{stats}</span>
-                <span className="truncate">{rarityName(c.rarity)}</span>
-                <span className="truncate text-fg-muted">{c.set}</span>
-                <span className="tabular truncate text-fg-muted">{c.number}</span>
-                <span className="truncate">{colorIdentity(c)}</span>
-              </div>
+                <CardCells card={c} />
+              </CardTableRow>
             );
           })}
         </div>

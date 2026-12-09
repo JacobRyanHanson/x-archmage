@@ -156,103 +156,99 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
         onSelect={setPage}
       >
         {page === 'table' ? (
-          <>
-            <Group>
-              <Row
-                label="Name"
-                control={
-                  <Input
-                    aria-label="Name"
-                    value={s.name}
-                    onChange={(e) => set('name', e.target.value)}
-                    className={WIDE}
-                  />
-                }
-              />
-              <Row
-                label="Password"
-                hint="Leave empty for an open table."
-                control={
-                  <Input
-                    aria-label="Password"
-                    value={s.password}
-                    onChange={(e) => set('password', e.target.value)}
-                    autoComplete="off"
-                    className={WIDE}
-                  />
-                }
-              />
-            </Group>
-            <Group title="Game">
-              <Row
-                label="Game type"
-                control={
-                  <RowSelect
-                    value={gameType?.name}
-                    onChange={(v) => set('gameType', v)}
-                    options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
-                    placeholder="Loading…"
-                    ariaLabel="Game type"
-                  />
-                }
-              />
-              <Row
-                label="Deck type"
-                control={
-                  <RowSelect
-                    value={server ? deckType : undefined}
-                    onChange={(v) => set('deckType', v)}
-                    options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
-                    placeholder="Loading…"
-                    ariaLabel="Deck type"
-                  />
-                }
-              />
-              {multiplayer ? (
-                <>
-                  <Row
-                    label="Players"
-                    control={
-                      <Input
-                        type="number"
-                        aria-label="Players"
-                        min={gameType?.minPlayers}
-                        max={gameType?.maxPlayers}
-                        value={players}
-                        disabled={gameType?.minPlayers === gameType?.maxPlayers}
-                        onChange={(e) => set('players', Number(e.target.value) || 2)}
-                        className={`tabular ${WIDE}`}
-                      />
-                    }
-                  />
-                  <Row
-                    label="Range of influence"
-                    control={
-                      <RowSelect
-                        value={range}
-                        onChange={setRange}
-                        disabled={!gameType?.useRange}
-                        options={RANGES.map(([value, label]) => ({ value, label }))}
-                        ariaLabel="Range of influence"
-                      />
-                    }
-                  />
-                  <Row
-                    label="Attacks"
-                    control={
-                      <RowSelect
-                        value={attack}
-                        onChange={setAttack}
-                        disabled={!gameType?.useAttackOption}
-                        options={ATTACKS.map(([value, label]) => ({ value, label }))}
-                        ariaLabel="Attacks"
-                      />
-                    }
-                  />
-                </>
-              ) : null}
-            </Group>
-          </>
+          <Group>
+            <Row
+              label="Name"
+              control={
+                <Input
+                  aria-label="Name"
+                  value={s.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  className={WIDE}
+                />
+              }
+            />
+            <Row
+              label="Password"
+              hint="Leave empty for an open table."
+              control={
+                <Input
+                  aria-label="Password"
+                  value={s.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  autoComplete="off"
+                  className={WIDE}
+                />
+              }
+            />
+            <Row
+              label="Game type"
+              control={
+                <RowSelect
+                  value={gameType?.name}
+                  onChange={(v) => set('gameType', v)}
+                  options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
+                  placeholder="Loading…"
+                  ariaLabel="Game type"
+                />
+              }
+            />
+            <Row
+              label="Deck type"
+              control={
+                <RowSelect
+                  value={server ? deckType : undefined}
+                  onChange={(v) => set('deckType', v)}
+                  options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
+                  placeholder="Loading…"
+                  ariaLabel="Deck type"
+                />
+              }
+            />
+            {multiplayer ? (
+              <>
+                <Row
+                  label="Players"
+                  control={
+                    <Input
+                      type="number"
+                      aria-label="Players"
+                      min={gameType?.minPlayers}
+                      max={gameType?.maxPlayers}
+                      value={players}
+                      disabled={gameType?.minPlayers === gameType?.maxPlayers}
+                      onChange={(e) => set('players', Number(e.target.value) || 2)}
+                      className={`tabular ${WIDE}`}
+                    />
+                  }
+                />
+                <Row
+                  label="Range of influence"
+                  control={
+                    <RowSelect
+                      value={range}
+                      onChange={setRange}
+                      disabled={!gameType?.useRange}
+                      options={RANGES.map(([value, label]) => ({ value, label }))}
+                      ariaLabel="Range of influence"
+                    />
+                  }
+                />
+                <Row
+                  label="Attacks"
+                  control={
+                    <RowSelect
+                      value={attack}
+                      onChange={setAttack}
+                      disabled={!gameType?.useAttackOption}
+                      options={ATTACKS.map(([value, label]) => ({ value, label }))}
+                      ariaLabel="Attacks"
+                    />
+                  }
+                />
+              </>
+            ) : null}
+          </Group>
         ) : page === 'seats' ? (
           <Group>
             <Seat

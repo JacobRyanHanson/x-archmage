@@ -246,183 +246,175 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
         onSelect={setPage}
       >
         {page === 'tournament' ? (
-          <>
+          <Group>
+            <Row
+              label="Name"
+              control={
+                <Input
+                  aria-label="Name"
+                  value={s.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  className={WIDE}
+                />
+              }
+            />
+            <Row
+              label="Password"
+              hint="Leave empty for an open tournament."
+              control={
+                <Input
+                  aria-label="Password"
+                  value={s.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  autoComplete="off"
+                  className={WIDE}
+                />
+              }
+            />
+            <Row
+              label="Type"
+              hint={type ? describe(type) : undefined}
+              control={
+                <RowSelect
+                  value={type?.name}
+                  onChange={chooseType}
+                  options={(server?.tournamentTypes ?? []).map((t) => ({ value: t.name, label: t.name }))}
+                  placeholder="Loading…"
+                  ariaLabel="Type"
+                />
+              }
+            />
+            {type?.jumpstart && /.*Jumpstart.*Custom.*/.test(type.name) ? (
+              <Row
+                label="Jumpstart packs"
+                hint={jumpstart?.name ?? 'A .txt file of the packs to deal from.'}
+                control={
+                  <Button size="sm" onClick={() => jumpstartInput.current?.click()}>
+                    <FileUp className="size-4" /> Choose file
+                  </Button>
+                }
+              />
+            ) : null}
+            <Row
+              label="Players"
+              control={
+                <Input
+                  type="number"
+                  aria-label="Players"
+                  min={type?.minPlayers}
+                  max={type?.maxPlayers}
+                  value={players}
+                  disabled={!type || type.minPlayers === type.maxPlayers}
+                  onChange={(e) => set('players', Number(e.target.value) || 2)}
+                  className={`tabular ${WIDE}`}
+                />
+              }
+            />
+            {type && !type.elimination ? (
+              <Row
+                label="Swiss rounds"
+                control={
+                  <NumberInput
+                    aria-label="Swiss rounds"
+                    value={rounds}
+                    min={2}
+                    max={10}
+                    onValue={(v) => set('rounds', v)}
+                  />
+                }
+              />
+            ) : null}
+          </Group>
+        ) : page === 'pool' ? (
+          kind ? (
             <Group>
-              <Row
-                label="Name"
-                control={
-                  <Input
-                    aria-label="Name"
-                    value={s.name}
-                    onChange={(e) => set('name', e.target.value)}
-                    className={WIDE}
+              {kind === 'cube' ? (
+                <>
+                  <Row
+                    label="Draft cube"
+                    control={
+                      <RowSelect
+                        value={cube ?? undefined}
+                        onChange={(v) => set('draftCube', v)}
+                        options={(server?.draftCubes ?? []).map((c) => ({ value: c, label: c }))}
+                        ariaLabel="Draft cube"
+                      />
+                    }
                   />
-                }
-              />
-              <Row
-                label="Password"
-                hint="Leave empty for an open tournament."
-                control={
-                  <Input
-                    aria-label="Password"
-                    value={s.password}
-                    onChange={(e) => set('password', e.target.value)}
-                    autoComplete="off"
-                    className={WIDE}
-                  />
-                }
-              />
-            </Group>
-            <Group title="Format">
-              <Row
-                label="Type"
-                hint={type ? describe(type) : undefined}
-                control={
-                  <RowSelect
-                    value={type?.name}
-                    onChange={chooseType}
-                    options={(server?.tournamentTypes ?? []).map((t) => ({ value: t.name, label: t.name }))}
-                    placeholder="Loading…"
-                    ariaLabel="Type"
-                  />
-                }
-              />
-              {type?.jumpstart && /.*Jumpstart.*Custom.*/.test(type.name) ? (
+                  {isCubeFromDeck(cube) ? (
+                    <Row
+                      label="Cube deck"
+                      control={
+                        <div className={WIDE}>
+                          <DeckPicker
+                            value={s.cubeDeck}
+                            onChange={(v) => set('cubeDeck', v)}
+                            ariaLabel="Cube deck"
+                          />
+                        </div>
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : kind === 'random' ? (
                 <Row
-                  label="Jumpstart packs"
-                  hint={jumpstart?.name ?? 'A .txt file of the packs to deal from.'}
+                  label={`${randomPacks.length === setCodes.length ? 'Every set' : `${randomPacks.length} sets`} in the pool`}
+                  hint={<span className="line-clamp-2">{randomPacks.join(' · ')}</span>}
                   control={
-                    <Button size="sm" onClick={() => jumpstartInput.current?.click()}>
-                      <FileUp className="size-4" /> Choose file
+                    <Button size="sm" onClick={() => setChoosingSets(true)}>
+                      Choose sets…
                     </Button>
                   }
                 />
+              ) : (
+                packs.map((code, i) => (
+                  <Row
+                    key={i}
+                    label={`Booster ${i + 1}`}
+                    control={
+                      <RowSelect
+                        value={code}
+                        // a booster's set is copied to every booster after it (packActionPerformed)
+                        onChange={(v) =>
+                          set(type!.draft ? 'packsDraft' : 'packsSealed', cascade(packs, i, v))
+                        }
+                        options={(server?.sets ?? []).map((x) => ({
+                          value: x.code,
+                          label: `${x.name} (${x.code})`,
+                        }))}
+                        ariaLabel={`Booster ${i + 1}`}
+                      />
+                    }
+                  />
+                ))
+              )}
+              {type?.draft ? (
+                <Row
+                  label="Pick timing"
+                  control={
+                    <RowSelect
+                      value={s.draftTiming}
+                      onChange={(v) => set('draftTiming', v)}
+                      options={DRAFT_TIMINGS.map(([value, label]) => ({ value, label }))}
+                      ariaLabel="Pick timing"
+                    />
+                  }
+                />
               ) : null}
               <Row
-                label="Players"
+                label="Deck building (minutes)"
                 control={
-                  <Input
-                    type="number"
-                    aria-label="Players"
-                    min={type?.minPlayers}
-                    max={type?.maxPlayers}
-                    value={players}
-                    disabled={!type || type.minPlayers === type.maxPlayers}
-                    onChange={(e) => set('players', Number(e.target.value) || 2)}
-                    className={`tabular ${WIDE}`}
+                  <NumberInput
+                    aria-label="Deck building (minutes)"
+                    value={s.constructionMinutes}
+                    min={CONSTRUCTION_MIN}
+                    max={CONSTRUCTION_MAX}
+                    step={2}
+                    onValue={(v) => set('constructionMinutes', v)}
                   />
                 }
               />
-              {type && !type.elimination ? (
-                <Row
-                  label="Swiss rounds"
-                  control={
-                    <NumberInput
-                      aria-label="Swiss rounds"
-                      value={rounds}
-                      min={2}
-                      max={10}
-                      onValue={(v) => set('rounds', v)}
-                    />
-                  }
-                />
-              ) : null}
             </Group>
-          </>
-        ) : page === 'pool' ? (
-          kind ? (
-            <>
-              <Group>
-                {kind === 'cube' ? (
-                  <>
-                    <Row
-                      label="Draft cube"
-                      control={
-                        <RowSelect
-                          value={cube ?? undefined}
-                          onChange={(v) => set('draftCube', v)}
-                          options={(server?.draftCubes ?? []).map((c) => ({ value: c, label: c }))}
-                          ariaLabel="Draft cube"
-                        />
-                      }
-                    />
-                    {isCubeFromDeck(cube) ? (
-                      <Row
-                        label="Cube deck"
-                        control={
-                          <div className={WIDE}>
-                            <DeckPicker
-                              value={s.cubeDeck}
-                              onChange={(v) => set('cubeDeck', v)}
-                              ariaLabel="Cube deck"
-                            />
-                          </div>
-                        }
-                      />
-                    ) : null}
-                  </>
-                ) : kind === 'random' ? (
-                  <Row
-                    label={`${randomPacks.length === setCodes.length ? 'Every set' : `${randomPacks.length} sets`} in the pool`}
-                    hint={<span className="line-clamp-2">{randomPacks.join(' · ')}</span>}
-                    control={
-                      <Button size="sm" onClick={() => setChoosingSets(true)}>
-                        Choose sets…
-                      </Button>
-                    }
-                  />
-                ) : (
-                  packs.map((code, i) => (
-                    <Row
-                      key={i}
-                      label={`Booster ${i + 1}`}
-                      control={
-                        <RowSelect
-                          value={code}
-                          // a booster's set is copied to every booster after it (packActionPerformed)
-                          onChange={(v) =>
-                            set(type!.draft ? 'packsDraft' : 'packsSealed', cascade(packs, i, v))
-                          }
-                          options={(server?.sets ?? []).map((x) => ({
-                            value: x.code,
-                            label: `${x.name} (${x.code})`,
-                          }))}
-                          ariaLabel={`Booster ${i + 1}`}
-                        />
-                      }
-                    />
-                  ))
-                )}
-              </Group>
-              <Group title="Time">
-                {type?.draft ? (
-                  <Row
-                    label="Pick timing"
-                    control={
-                      <RowSelect
-                        value={s.draftTiming}
-                        onChange={(v) => set('draftTiming', v)}
-                        options={DRAFT_TIMINGS.map(([value, label]) => ({ value, label }))}
-                        ariaLabel="Pick timing"
-                      />
-                    }
-                  />
-                ) : null}
-                <Row
-                  label="Deck building (minutes)"
-                  control={
-                    <NumberInput
-                      aria-label="Deck building (minutes)"
-                      value={s.constructionMinutes}
-                      min={CONSTRUCTION_MIN}
-                      max={CONSTRUCTION_MAX}
-                      step={2}
-                      onValue={(v) => set('constructionMinutes', v)}
-                    />
-                  }
-                />
-              </Group>
-            </>
           ) : (
             <Group>
               <Row

@@ -15,6 +15,10 @@ export function actorColor(name: string, me: string | null, mine: string): strin
   return name === me ? mine : '#9EAAC0';
 }
 
+/** line breaks (and spaces) the server puts before or after a message, e.g. the match score's blank lines; they
+ * would only pad the line */
+const EDGE_BREAKS = /^(?:\s|<br\s*\/?>)+|(?:\s|<br\s*\/?>)+$/gi;
+
 /** a line's caption: a section label, a size smaller */
 const CAPTION = cx(sectionLabel, 'text-[10px]');
 
@@ -52,7 +56,7 @@ export function ChatLine({
         </div>
       ) : null}
       <p className={className}>
-        <RichText text={text} />
+        <RichText text={text.replace(EDGE_BREAKS, '')} />
       </p>
     </div>
   );

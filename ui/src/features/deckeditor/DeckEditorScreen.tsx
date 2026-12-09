@@ -298,13 +298,15 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
               </Button>
             </Tooltip>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={() => setDialog('save')}>
-            <Save className="size-3.5" /> Save
-          </Button>
           {!view ? (
-            <Button variant="ghost" size="sm" onClick={() => setDialog('export')}>
-              <Download className="size-3.5" /> Export
-            </Button>
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setDialog('save')}>
+                <Save className="size-3.5" /> Save
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setDialog('export')}>
+                <Download className="size-3.5" /> Export
+              </Button>
+            </>
           ) : null}
           {isTimed(mode) ? <SubmitButtons editor={editor} /> : null}
           {view || free ? (
@@ -314,15 +316,15 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
           ) : null}
         </div>
       </header>
-      <div className="flex shrink-0 items-center gap-4 border-b border-line px-4 py-2 text-xs text-fg-muted">
-        <span>
-          {view
-            ? 'The deck as it was submitted.'
-            : free
+      {view ? null : (
+        <div className="flex shrink-0 items-center gap-4 border-b border-line px-4 py-2 text-xs text-fg-muted">
+          <span>
+            {free
               ? 'Double-click a search result to add it (Alt: to the sideboard), or drag it to the deck or sideboard. In the deck, double-click removes a card; Alt+double-click or drag moves it.'
               : 'Double-click or drag a card to move it between the deck and the sideboard.'}
-        </span>
-      </div>
+          </span>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {free ? (

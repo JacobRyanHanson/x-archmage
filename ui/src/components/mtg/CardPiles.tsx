@@ -18,6 +18,8 @@ const STACK_SHOW = 0.15;
 const GRID_GAP = 8;
 /** px between a section's cards and the next section's heading */
 const SECTION_GAP = 20;
+/** room above a section's cards for a selected card's outline, which the pinned heading would cover */
+const OUTLINE_ROOM = 4;
 
 /** the nearest ancestor that scrolls vertically */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -106,7 +108,7 @@ export function CardPiles<T>({
   const sections: { pile: Pile<T>; cardsTop: number; cardsHeight: number; perColumn: number }[] = [];
   let height = 0;
   for (const pile of piles) {
-    const cardsTop = height + (headed ? SECTION_HEADER : 0);
+    const cardsTop = height + (headed ? SECTION_HEADER : 0) + OUTLINE_ROOM;
     const n = pile.cards.length;
     const perColumn = Math.ceil(n / columns);
     const cardsHeight = stacked
@@ -156,7 +158,11 @@ export function CardPiles<T>({
             {headed ? <SectionHeader category={pile.category} count={pile.cards.length} /> : null}
             <div
               className="relative"
-              style={{ height: cardsHeight, marginBottom: n < sections.length - 1 ? SECTION_GAP : 0 }}
+              style={{
+                height: cardsHeight,
+                marginTop: OUTLINE_ROOM,
+                marginBottom: n < sections.length - 1 ? SECTION_GAP : 0,
+              }}
             >
               {(inView ? near(pile, cardsTop, perColumn) : []).map(({ item, left, top }) => (
                 <div

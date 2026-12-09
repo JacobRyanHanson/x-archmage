@@ -14,7 +14,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 import { CARD_ROUNDED } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
 import { CardPiles } from '@/components/mtg/CardPiles';
-import { ManaCost, RichText } from '@/components/mtg/RichText';
 import {
   GRID_SORTS,
   pileSummary,
@@ -25,7 +24,7 @@ import {
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
 import { toolbarSelect } from '@/components/ui/classes';
-import { Select, Tooltip } from '@/components/ui/primitives';
+import { Select } from '@/components/ui/primitives';
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
 import { observeSize } from '../game/resize';
@@ -33,6 +32,7 @@ import { shortcutOf } from '@/state/hotkeys';
 import { otherSideOf, usePreviewSide } from './previewSide';
 import { land, launch, pressCard, registerDropTarget, useDeckDrag } from './deckDrag';
 import type { DeckCard, Zone } from './editor-store';
+import { CardCells, CardTableHeader, CardTableRow } from './CardTable';
 import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
 
 /** the cards a click or drag takes: one card (cards view), or a name's copies (list view) */
@@ -54,50 +54,6 @@ function groupBy(cards: DeckCard[], keyOf: (c: DeckCard) => string): Group[] {
 
 const printingKey = (c: DeckCard) => setNumberKey(c.setCode, c.cardNumber);
 const nameKey = (c: DeckCard) => sortable(c).name || printingKey(c);
-
-/** the list's sections by card type, a card in the first that fits */
-const SECTIONS: [string, string | null][] = [
-  ['Creatures', 'Creature'],
-  ['Planeswalkers', 'Planeswalker'],
-  ['Battles', 'Battle'],
-  ['Instants', 'Instant'],
-  ['Sorceries', 'Sorcery'],
-  ['Artifacts', 'Artifact'],
-  ['Enchantments', 'Enchantment'],
-  ['Lands', 'Land'],
-  ['Other', null],
-];
-
-interface Section {
-  title: string;
-  count: number;
-  groups: Group[];
-}
-
-/** by card type: the list's own sections; another sort: its categories, in its order */
-function listSections(cards: DeckCard[], sortBy: SortBy, descending: boolean): Section[] {
-  if (sortBy !== 'Card Type') {
-    return sortIntoPiles(cards, sortable, sortBy, sortBy !== 'Unsorted', descending).map((pile) => ({
-      title: pile.category || 'Cards',
-      count: pile.cards.length,
-      groups: groupBy(pile.cards, nameKey),
-    }));
-  }
-  const byMana = [...cards].sort((a, b) => {
-    const x = sortable(a);
-    const y = sortable(b);
-    return x.manaValue - y.manaValue || x.name.localeCompare(y.name);
-  });
-  const placed = new Set<string>();
-  const sections = SECTIONS.flatMap(([title, type]) => {
-    const mine = byMana.filter(
-      (c) => !placed.has(c.id) && (type === null || sortable(c).types.includes(type)),
-    );
-    for (const c of mine) placed.add(c.id);
-    return mine.length ? [{ title, count: mine.length, groups: groupBy(mine, nameKey) }] : [];
-  });
-  return descending ? sections.reverse() : sections;
-}
 
 /** a card the catalog does not know still shows (and sorts) under a blank name, so it is never lost */
 const sortable = (c: DeckCard): SortableCard =>
@@ -299,48 +255,27 @@ export function DeckGrid({
     />
   );
 
+  // the list view: the search results' table (CardTable), in the sort's order, a row per card name with its count
   const listView = () => {
-    const sections = listSections(ordered, sortBy, descending);
-    if (!sections.length) return empty;
+    const groups = groupBy(
+      sortIntoPiles(ordered, sortable, sortBy, true, descending).flatMap((pile) => pile.cards),
+      nameKey,
+    );
+    if (!groups.length) return empty;
     return (
-      // sections flow into as many columns as fit, each headed as the cards view's columns are
-      <div className="columns-[16rem] gap-8">
-        {sections.map((section) => (
-          <section key={section.title} className="mb-5 break-inside-avoid">
-            <header className="mb-1 flex h-6 items-center gap-1.5 border-b border-line/70 px-1.5 text-xs text-fg-2">
-              <span className="min-w-0 truncate font-medium">
-                <RichText text={section.title} />
-              </span>
-              <span className="tabular shrink-0 rounded-full bg-white/8 px-1.5 text-[11px] font-semibold text-fg">
-                {section.count}
-              </span>
-            </header>
-            <ul>
-              {section.groups.map((g) => {
-                const card = sortable(g.cards[0]!);
-                return (
-                  <li
-                    key={g.key}
-                    {...handlers(g)}
-                    className={clsx(
-                      'flex h-7 cursor-pointer items-center gap-2 rounded-sm px-1.5 text-[13px]',
-                      isSelected(g)
-                        ? 'bg-accent/15 text-fg'
-                        : 'text-fg-2 hover:bg-white/[0.04] hover:text-fg',
-                    )}
-                  >
-                    <span className="tabular w-6 shrink-0 text-right text-xs text-fg-muted">
-                      {g.cards.length}×
-                    </span>
-                    <Tooltip whenTruncated content={card.name || 'Unknown card'}>
-                      <span className="min-w-0 flex-1 truncate">{card.name || 'Unknown card'}</span>
-                    </Tooltip>
-                    {card.manaCost ? <ManaCost cost={card.manaCost} size="sm" className="shrink-0" /> : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+      // wide enough for the names; a narrow pane scrolls sideways
+      <div className="min-w-[64rem]">
+        <CardTableHeader counted className="sticky top-0 z-10 bg-[var(--pane-bg,var(--color-bg-0))]" />
+        {groups.map((g) => (
+          <CardTableRow
+            key={g.key}
+            counted
+            selected={isSelected(g)}
+            {...handlers(g)}
+            className="cursor-pointer"
+          >
+            <CardCells card={sortable(g.cards[0]!)} count={g.cards.length} />
+          </CardTableRow>
         ))}
       </div>
     );
