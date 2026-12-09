@@ -199,7 +199,14 @@ export function CardSelector({
           render={(c) => <ManaCost cost={`{${c}}`} size="sm" />}
           names={COLOR_NAMES}
         />
-        <ToggleGroup label="Types" all={TYPES} on={types} set={setTypes} render={(t) => t.slice(0, 4)} />
+        <ToggleGroup
+          label="Types"
+          all={TYPES}
+          on={types}
+          set={setTypes}
+          render={(t) => <i aria-hidden className={`ms ms-${t.toLowerCase()} text-[15px]`} />}
+          names={TYPE_NAMES}
+        />
         {/* the opened boosters ignore rarity and Penny Dreadful, as the old limited mode did */}
         <NotForBoosters pool={!!pool}>
           <div className={clsx(pool && 'opacity-40')}>
@@ -385,6 +392,17 @@ export function CardSelector({
 }
 
 /* ------------------------------------------------------------------ toggles */
+
+/** the type filters' names, beside their symbols (mana-font's type icons) */
+const TYPE_NAMES: Record<TypeKey, string> = {
+  Land: 'Lands',
+  Creature: 'Creatures',
+  Artifact: 'Artifacts',
+  Sorcery: 'Sorceries',
+  Instant: 'Instants',
+  Enchantment: 'Enchantments',
+  Planeswalker: 'Planeswalkers',
+};
 
 function ToggleGroup<T extends string>({
   label,
