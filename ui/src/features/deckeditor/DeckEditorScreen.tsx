@@ -357,7 +357,9 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
               defaultValue={stacked ? DECK_EDITOR_SPLITS.stacked : DECK_EDITOR_SPLITS.side}
               onChange={setSplit(stacked ? 'stacked' : 'side')}
             />
-            <div className="flex min-h-0 min-w-0 flex-1 bg-bg-1/40">{grid('side')}</div>
+            <div className="flex min-h-0 min-w-0 flex-1 bg-bg-1/40 [--pane-bg:color-mix(in_srgb,var(--color-bg-1)_40%,var(--color-bg-0))]">
+              {grid('side')}
+            </div>
           </div>
         </div>
         <DragGhost />

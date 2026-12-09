@@ -1,6 +1,8 @@
 /**
- * Cards laid out the old client's way (CardsList): with piles, one column per category, the cards stacked so each
- * one's title shows, under a "<count> <category>" label, the piles packed into as many columns as fit; without, a plain wrapping grid.
+ * Cards laid out in their sort's groups (the old client's CardsList, its piles reworked): a section per group under
+ * a heading that divides it from the next and stays pinned while the section scrolls by (SectionHeader). Stacked,
+ * the section's cards overlap in columns across its width, each one's title showing, in order down each column;
+ * not stacked, they sit side by side and wrap. A single unnamed group (no sort) has no heading.
  *
  * Only the cards in or near the scrolling area's view are drawn, so the whole catalogue (~95,000 cards) lays out as
  * quickly as a booster: every place is computed, not measured, and the view is re-read on scroll and resize.
@@ -8,18 +10,14 @@
 import { memo, type ReactNode, useLayoutEffect, useState } from 'react';
 import { cardHeight as heightOf } from './cardGeometry';
 import type { Pile } from './cardSort';
-import { Tooltip } from '@/components/ui/primitives';
-import { RichText } from './RichText';
+import { SECTION_HEADER, SectionHeader } from './SectionHeader';
 
 /** how much of each stacked card shows: about its title bar */
 const STACK_SHOW = 0.15;
-/** px between cards in the grid (gap-2) and between piles (gap-2.5) */
+/** px between cards side by side and between columns (gap-2) */
 const GRID_GAP = 8;
-const PILE_GAP = 10;
-/** px between a pile and the next one under it */
-const PILE_STACK_GAP = 16;
-/** the pile's "<count> <category>" label: h-5 and mb-1.5 */
-const LABEL = 26;
+/** px between a section's cards and the next section's heading */
+const SECTION_GAP = 20;
 
 /** the nearest ancestor that scrolls vertically */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -79,99 +77,98 @@ const Cell = memo(function Cell({ item, render }: { item: unknown; render: (item
 
 export function CardPiles<T>({
   piles,
+  stacked,
   keyOf,
   cardWidth,
   renderCard,
   empty,
 }: {
+  /** the sort's groups (sortIntoPiles with piles on) */
   piles: Pile<T>[];
+  /** each group a pile of overlapping cards, or a section of cards side by side */
+  stacked: boolean;
   keyOf: (item: T) => string;
   cardWidth: number;
   renderCard: (item: T) => ReactNode;
   empty?: ReactNode;
 }) {
-  // a state, not a ref: the plain grid and the piles are different elements, and the view follows whichever shows
+  // a state, not a ref: the sections and the piles are different elements, and the view follows whichever shows
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const view = useView(root);
   const cardHeight = heightOf(cardWidth);
   if (!piles.length) return <>{empty ?? null}</>;
+  const render = renderCard as (item: unknown) => ReactNode;
 
-  if (piles.length === 1 && !piles[0]!.category) {
-    const cards = piles[0]!.cards;
-    const perRow = Math.max(1, Math.floor((view.width + GRID_GAP) / (cardWidth + GRID_GAP)));
-    const step = cardHeight + GRID_GAP;
-    const firstRow = Math.max(0, Math.floor(view.top / step));
-    const lastRow = Math.ceil(view.bottom / step);
-    const shown = cards.slice(firstRow * perRow, lastRow * perRow);
-    return (
-      <div
-        ref={setRoot}
-        className="relative"
-        style={{ height: Math.ceil(cards.length / perRow) * step - GRID_GAP }}
-      >
-        {shown.map((item, i) => {
-          const at = firstRow * perRow + i;
-          return (
-            <div
-              key={keyOf(item)}
-              className="absolute"
-              style={{
-                left: (at % perRow) * (cardWidth + GRID_GAP),
-                top: Math.floor(at / perRow) * step,
-                width: cardWidth,
-                height: cardHeight,
-              }}
-            >
-              <Cell item={item} render={renderCard as (item: unknown) => ReactNode} />
-            </div>
-          );
-        })}
-      </div>
-    );
+  // as many columns as fit; stacked, a section's cards fill them top to bottom, one column after another
+  const columns = Math.max(1, Math.floor((view.width + GRID_GAP) / (cardWidth + GRID_GAP)));
+  const step = stacked ? cardHeight * STACK_SHOW : cardHeight + GRID_GAP;
+  const headed = piles.length > 1 || !!piles[0]!.category;
+  const sections: { pile: Pile<T>; cardsTop: number; cardsHeight: number; perColumn: number }[] = [];
+  let height = 0;
+  for (const pile of piles) {
+    const cardsTop = height + (headed ? SECTION_HEADER : 0);
+    const n = pile.cards.length;
+    const perColumn = Math.ceil(n / columns);
+    const cardsHeight = stacked
+      ? cardHeight + (perColumn - 1) * step
+      : Math.ceil(n / columns) * step - GRID_GAP;
+    sections.push({ pile, cardsTop, cardsHeight, perColumn });
+    height = cardsTop + cardsHeight + SECTION_GAP;
   }
 
-  // as many columns as fit; the first piles side by side, each one after under the column that ends highest, so a
-  // huge pile (41,000 creatures) doesn't push the rest out of reach. Only the piles and cards in view are drawn.
-  const step = cardHeight * STACK_SHOW;
-  const columns = Math.max(1, Math.floor((view.width + PILE_GAP) / (cardWidth + PILE_GAP)));
-  const bottoms = new Array<number>(Math.min(columns, piles.length)).fill(0);
-  const placed = piles.map((pile) => {
-    const column = bottoms.indexOf(Math.min(...bottoms));
-    const top = bottoms[column]!;
-    const bottom = top + LABEL + cardHeight + (pile.cards.length - 1) * step;
-    bottoms[column] = bottom + PILE_STACK_GAP;
-    return { pile, left: column * (cardWidth + PILE_GAP), top, bottom };
-  });
+  /** the cards of a section near the view, with their places in it */
+  const near = (pile: Pile<T>, cardsTop: number, perColumn: number) => {
+    const placed: { item: T; left: number; top: number }[] = [];
+    const n = pile.cards.length;
+    if (stacked) {
+      // a card shows from its own top to the next one's, the last whole: drawn when that reaches the view
+      const first = Math.max(0, Math.floor((view.top - cardsTop - cardHeight) / step));
+      const last = Math.min(perColumn - 1, Math.ceil((view.bottom - cardsTop) / step));
+      for (let column = 0; column < columns; column++) {
+        for (let row = first; row <= last; row++) {
+          const at = column * perColumn + row;
+          if (at >= n) break;
+          placed.push({ item: pile.cards[at]!, left: column * (cardWidth + GRID_GAP), top: row * step });
+        }
+      }
+    } else {
+      const first = Math.max(0, Math.floor((view.top - cardsTop) / step));
+      const last = Math.ceil((view.bottom - cardsTop) / step);
+      for (let at = first * columns; at < Math.min(n, last * columns); at++) {
+        placed.push({
+          item: pile.cards[at]!,
+          left: (at % columns) * (cardWidth + GRID_GAP),
+          top: Math.floor(at / columns) * step,
+        });
+      }
+    }
+    return placed;
+  };
+
   return (
-    <div ref={setRoot} className="relative" style={{ height: Math.max(...bottoms) - PILE_STACK_GAP }}>
-      {placed.map(({ pile, left, top, bottom }) => {
-        if (bottom < view.top || top > view.bottom) return null;
-        // a card shows from its own top to the next card's top, the last one whole: drawn when that reaches the view
-        const firstRow = Math.max(0, Math.floor((view.top - top - LABEL - cardHeight) / step));
-        const lastRow = Math.ceil((view.bottom - top - LABEL) / step);
+    <div ref={setRoot}>
+      {sections.map(({ pile, cardsTop, cardsHeight, perColumn }, n) => {
+        const inView = cardsTop + cardsHeight >= view.top && cardsTop - SECTION_HEADER <= view.bottom;
         return (
-          <div key={pile.category} className="absolute" style={{ left, top, width: cardWidth }}>
-            <div className="mb-1.5 flex h-5 items-center gap-1 text-xs text-fg-2">
-              <span className="tabular font-semibold text-fg">{pile.cards.length}</span>
-              {/* a long category ("Artifact, Creature") cut off, whole on hover */}
-              <Tooltip whenTruncated content={<RichText text={pile.category} />}>
-                <span className="min-w-0 truncate">
-                  <RichText text={pile.category} />
-                </span>
-              </Tooltip>
-            </div>
-            <div className="relative" style={{ height: cardHeight + (pile.cards.length - 1) * step }}>
-              {pile.cards.slice(firstRow, lastRow + 1).map((item, j) => (
+          // flow-root: the space below its cards stays inside the section rather than collapsing out of it, so
+          // the next heading pushes this one out as it arrives, not after a gap
+          <section key={pile.category} className="flow-root">
+            {headed ? <SectionHeader category={pile.category} count={pile.cards.length} /> : null}
+            <div
+              className="relative"
+              style={{ height: cardsHeight, marginBottom: n < sections.length - 1 ? SECTION_GAP : 0 }}
+            >
+              {(inView ? near(pile, cardsTop, perColumn) : []).map(({ item, left, top }) => (
                 <div
                   key={keyOf(item)}
-                  className="absolute left-0"
-                  style={{ top: (firstRow + j) * step, width: cardWidth, height: cardHeight }}
+                  className="absolute"
+                  style={{ left, top, width: cardWidth, height: cardHeight }}
                 >
-                  <Cell item={item} render={renderCard as (item: unknown) => ReactNode} />
+                  <Cell item={item} render={render} />
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         );
       })}
     </div>

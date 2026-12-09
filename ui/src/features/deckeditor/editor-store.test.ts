@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeckView, TableClientMessage } from '@/bridge/types';
-import { sortIntoGrid, type SortableCard } from '@/components/mtg/cardSort';
 import { useApp } from '@/state/app';
 import { usePrefs } from '@/state/prefs';
 import {
@@ -255,31 +254,6 @@ describe('moves', () => {
     const id = openServerEditor('VIEW_LIMITED_DECK', message(0));
     closeEditor(id);
     expect(useApp.getState().route).toEqual({ screen: 'game', gameId: 'G' });
-  });
-});
-
-describe('deck grid', () => {
-  const c = (name: string, types: string[], colors = ''): SortableCard => ({
-    name,
-    types,
-    colors,
-    manaCost: '',
-    manaValue: 0,
-    supertypes: [],
-    rules: [],
-    rarity: 'C',
-  });
-
-  it('puts each category of the sort in a column of one row', () => {
-    const list = [c('Bear', ['Creature'], 'G'), c('Bolt', ['Instant'], 'R'), c('Giant', ['Creature'], 'R')];
-    const grid = sortIntoGrid(list, (x) => x, 'Color');
-    expect(grid.columns).toEqual(['{G}', '{R}']);
-    expect(grid.rows.map((row) => row.map((stack) => stack.map((x) => x.name)))).toEqual([
-      [['Bear'], ['Bolt', 'Giant']],
-    ]);
-    expect(sortIntoGrid(list, (x) => x, 'Unsorted').rows).toEqual([
-      [['Bear', 'Bolt', 'Giant'].map((n) => list.find((x) => x.name === n))],
-    ]);
   });
 });
 

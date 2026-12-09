@@ -310,10 +310,10 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
   const [menuCard, setMenuCard] = useState<string | null>(null);
   const byId = useMemo(() => new Map(draft.picks.map((c) => [c.id, c] as const)), [draft.picks]);
   const shown = draft.shown.map((id) => byId.get(id)).filter((c): c is SimpleCardView => Boolean(c));
-  const sorted = sortIntoPiles(shown, printingOf, sortBy, piles && mode === 'cardView', !ascending);
+  const sorted = sortIntoPiles(shown, printingOf, sortBy, true, !ascending);
 
   return (
-    <section className="flex min-h-0 flex-[2] flex-col border-t border-line bg-bg-1/40">
+    <section className="flex min-h-0 flex-[2] flex-col border-t border-line bg-bg-1/40 [--pane-bg:color-mix(in_srgb,var(--color-bg-1)_40%,var(--color-bg-0))]">
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-3 pb-2">
         <h2 className="flex items-baseline gap-2">
           <span className="font-display text-base font-semibold tracking-wide text-fg">Picks</span>
@@ -376,6 +376,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
             {mode === 'cardView' ? (
               <CardPiles
                 piles={sorted}
+                stacked={piles}
                 keyOf={(c) => c.id}
                 cardWidth={PICK_WIDTH}
                 empty={<p className="py-6 text-sm text-fg-muted">Your picks show here.</p>}

@@ -183,13 +183,13 @@ export function CardSelector({
   // the toggle answers at once; the results follow as soon as they're drawn (a render React may interrupt)
   const shownView = useDeferredValue(view);
   // the cards view draws only what is in view (CardPiles), so it shows any number of results
-  // the list in the chosen sort's order, the cards in its piles (or that order, without)
+  // the sort's groups: the cards view's piles or sections, the list their cards in order
   const resultPiles = useMemo(
-    () => sortIntoPiles(results, (c) => c, sortBy, shownView === 'grid' && piles, descending),
-    [shownView, results, sortBy, piles, descending],
+    () => sortIntoPiles(results, (c) => c, sortBy, true, descending),
+    [results, sortBy, descending],
   );
   const listed = useMemo(
-    () => (shownView === 'list' ? (resultPiles[0]?.cards ?? []) : results),
+    () => (shownView === 'list' ? resultPiles.flatMap((p) => p.cards) : results),
     [shownView, resultPiles, results],
   );
   // the list gets the results through a function: React's development build logs every changed prop, and walks a
@@ -342,6 +342,7 @@ export function CardSelector({
         >
           <CardPiles
             piles={resultPiles}
+            stacked={piles}
             keyOf={keyOf}
             cardWidth={104}
             empty={<p className="py-6 text-sm text-fg-muted">No cards match.</p>}

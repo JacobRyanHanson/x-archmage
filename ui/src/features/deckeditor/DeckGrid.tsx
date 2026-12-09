@@ -1,7 +1,7 @@
 /**
  * One deck grid (DragCardGrid), as card images or as a deck list:
- * - cards: columns by the chosen sort (creatures optionally in a first row), every copy its own card, copies of a
- *   printing in a tighter pile;
+ * - cards: laid out as the search results are (CardPiles): the chosen sort's groups in sections under pinned
+ *   headings, stacked in columns (Piles) or side by side, every copy its own card;
  * - list: sections by the chosen sort (by card type: Creatures, Instants, …), one row per card name with its count
  *   and cost.
  * Each grid has its own sort and view (the old grid's sort box above each). A card: click selects it (in the list,
@@ -11,13 +11,13 @@
 import clsx from 'clsx';
 import { FlipHorizontal2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { CARD_ROUNDED, cardHeight } from '@/components/mtg/cardGeometry';
+import { CARD_ROUNDED } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
+import { CardPiles } from '@/components/mtg/CardPiles';
 import { ManaCost, RichText } from '@/components/mtg/RichText';
 import {
   GRID_SORTS,
   pileSummary,
-  sortIntoGrid,
   sortIntoPiles,
   type SortableCard,
   type SortBy,
@@ -34,11 +34,6 @@ import { otherSideOf, usePreviewSide } from './previewSide';
 import { land, launch, pressCard, registerDropTarget, useDeckDrag } from './deckDrag';
 import type { DeckCard, Zone } from './editor-store';
 import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
-
-/** how much of each card in a column shows above the next: the name bar */
-const STACK_SHOW = 0.15;
-/** another copy of the card above: a thinner edge, so a pile reads as one card's copies */
-const COPY_SHOW = 0.075;
 
 /** the cards a click or drag takes: one card (cards view), or a name's copies (list view) */
 interface Group {
@@ -210,7 +205,6 @@ export function DeckGrid({
       ),
     [cards],
   );
-  const height = cardHeight(cardWidth);
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c] as const)), [cards]);
   const live = [...selected].filter((id) => byId.has(id));
 
@@ -267,110 +261,43 @@ export function DeckGrid({
     </p>
   );
 
-  const cardsView = () => {
-    if (!piles) {
-      const flat = sortIntoPiles(ordered, sortable, sortBy, false, descending)[0]?.cards ?? [];
-      if (!flat.length) return empty;
-      // side by side in the sort's order, wrapping as the search results do
-      return (
-        <div className="flex flex-wrap gap-2">
-          {flat.map((c) => {
-            const g = { key: c.id, cards: [c] };
-            return (
-              <div
-                key={c.id}
-                ref={(el) => land(c.id, el)}
-                data-deck-card={c.id}
-                {...handlers(g)}
-                className={clsx(
-                  'relative cursor-pointer transition-opacity duration-200',
-                  CARD_ROUNDED,
-                  draggingIds?.includes(c.id) && 'opacity-35',
-                  isSelected(g)
-                    ? 'shadow-[0_0_0_2px_var(--color-accent),0_4px_12px_rgba(0,0,0,0.5)]'
-                    : 'shadow-card',
-                )}
-                style={{ width: cardWidth, height }}
-              >
-                <CardImage
-                  card={viewOf(c)}
-                  displayWidth={cardWidth}
-                  priority="high"
-                  shaped
-                  className="size-full"
-                />
-              </div>
-            );
-          })}
-        </div>
-      );
-    }
-    const grid = sortIntoGrid(ordered, sortable, sortBy, descending);
-    if (!grid.rows.length) return empty;
-    return (
-      <div className="flex flex-col gap-4">
-        {grid.rows.map((row, r) => (
-          <div key={r} className="flex items-start gap-3">
-            {row.map((stack, col) => {
-              // each card's top: a full name bar below a different card, a thin edge below another copy
-              const tops: number[] = [];
-              let y = 0;
-              stack.forEach((c, i) => {
-                if (i) y += height * (printingKey(c) === printingKey(stack[i - 1]!) ? COPY_SHOW : STACK_SHOW);
-                tops.push(y);
-              });
-              const total = grid.rows.reduce((n, rr) => n + (rr[col]?.length ?? 0), 0);
-              return (
-                <div key={grid.columns[col] ?? col} className="shrink-0" style={{ width: cardWidth }}>
-                  {r === 0 ? (
-                    <div className="mb-2 flex h-5 items-center gap-1.5 text-xs text-fg-2">
-                      <span className="min-w-0 truncate font-medium">
-                        {grid.columns[col] ? <RichText text={grid.columns[col]} /> : 'Cards'}
-                      </span>
-                      <span className="tabular shrink-0 rounded-full bg-white/8 px-1.5 text-[11px] font-semibold text-fg">
-                        {total}
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className="relative" style={{ height: stack.length ? tops.at(-1)! + height : 0 }}>
-                    {stack.map((c, i) => {
-                      const g = { key: c.id, cards: [c] };
-                      return (
-                        <div
-                          key={c.id}
-                          ref={(el) => land(c.id, el)}
-                          data-deck-card={c.id}
-                          {...handlers(g)}
-                          className={clsx(
-                            // a stack closing or opening around a moved card slides rather than jumps
-                            'absolute left-0 cursor-pointer transition-[top,opacity] duration-200 ease-[var(--ease-standard)]',
-                            CARD_ROUNDED,
-                            draggingIds?.includes(c.id) && 'opacity-35',
-                            isSelected(g)
-                              ? 'shadow-[0_0_0_2px_var(--color-accent),0_4px_12px_rgba(0,0,0,0.5)]'
-                              : 'shadow-[0_-1px_0_rgba(0,0,0,0.55),0_2px_6px_rgba(0,0,0,0.45)]',
-                          )}
-                          style={{ top: tops[i], width: cardWidth, height }}
-                        >
-                          <CardImage
-                            card={viewOf(c)}
-                            displayWidth={cardWidth}
-                            priority="high"
-                            shaped
-                            className="size-full"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+  // the cards view: laid out as the search results are (CardPiles), the sort's groups in sections under pinned
+  // headings, stacked in columns with Piles on, side by side with it off
+  const cardsView = () => (
+    <CardPiles
+      piles={sortIntoPiles(ordered, sortable, sortBy, true, descending)}
+      stacked={piles}
+      keyOf={(c) => c.id}
+      cardWidth={cardWidth}
+      empty={empty}
+      renderCard={(c) => {
+        const g = { key: c.id, cards: [c] };
+        return (
+          <div
+            ref={(el) => land(c.id, el)}
+            data-deck-card={c.id}
+            {...handlers(g)}
+            className={clsx(
+              'size-full cursor-pointer transition-opacity duration-200',
+              CARD_ROUNDED,
+              draggingIds?.includes(c.id) && 'opacity-35',
+              isSelected(g)
+                ? 'shadow-[0_0_0_2px_var(--color-accent),0_4px_12px_rgba(0,0,0,0.5)]'
+                : 'shadow-card',
+            )}
+          >
+            <CardImage
+              card={viewOf(c)}
+              displayWidth={cardWidth}
+              priority="high"
+              shaped
+              className="size-full"
+            />
           </div>
-        ))}
-      </div>
-    );
-  };
+        );
+      }}
+    />
+  );
 
   const listView = () => {
     const sections = listSections(ordered, sortBy, descending);
@@ -468,7 +395,7 @@ export function DeckGrid({
       <ContextMenu
         trigger={
           <div
-            className="min-h-0 flex-1 overflow-auto px-4 pt-1 pb-4"
+            className="min-h-0 flex-1 overflow-auto px-4 pb-4"
             // before a card's own handler names the card under the pointer
             onContextMenuCapture={() => setMenuCard(null)}
             onMouseLeave={() => onHover(null)}

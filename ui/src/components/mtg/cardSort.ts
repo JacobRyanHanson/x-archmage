@@ -31,7 +31,15 @@ interface Order {
   category: (card: SortableCard) => string;
   /** within a category, before the name: what keeps like cards together (a type's subtypes, the same cost) */
   within?: (card: SortableCard) => string;
+  /** what puts cards in one pile, when not the key: names by their first letter */
+  group?: (card: SortableCard) => string;
 }
+
+/** a name's first character, as the names sort (by code unit): "#" for the digits and symbols before A */
+const initial = (card: SortableCard) => {
+  const first = card.name.charAt(0);
+  return first < 'A' ? '#' : first;
+};
 
 /** ObjectColor.compareTo: colorless, black, blue, green, red, white, then multicolored */
 function colorRank(colors: string): number {
@@ -102,7 +110,7 @@ const ORDERS: Record<SortBy, Order> = {
     key: (card) => identityHash(colorIdentity(card)),
     category: (card) => symbols(colorIdentity(card)),
   },
-  Name: { key: (card) => card.name, category: (card) => card.name },
+  Name: { key: (card) => card.name, category: initial, group: initial },
   Rarity: { key: (card) => rarityOf(card)[0], category: (card) => rarityOf(card)[1] },
   Unsorted: { key: () => 0, category: () => '' },
 };
@@ -157,12 +165,14 @@ export function sortIntoPiles<T>(
   );
   if (!piles) return keyed.length ? [{ category: '', cards: keyed.map((k) => k.item) }] : [];
   const result: Pile<T>[] = [];
+  const groupOf = (k: (typeof keyed)[number]) => (order.group ? order.group(k.card) : k.key);
   let lastKey: number | string | undefined;
   for (const k of keyed) {
     const last = result.at(-1);
-    if (last && k.key === lastKey) last.cards.push(k.item);
+    const key = groupOf(k);
+    if (last && key === lastKey) last.cards.push(k.item);
     else result.push({ category: order.category(k.card), cards: [k.item] });
-    lastKey = k.key;
+    lastKey = key;
   }
   return result;
 }
@@ -176,21 +186,3 @@ export const GRID_SORTS: { value: SortBy; label: string }[] = [
   { value: 'Color Identity', label: 'Color Identity' },
   { value: 'Rarity', label: 'Rarity' },
 ];
-
-export interface CardGrid<T> {
-  /** one category label per column */
-  columns: string[];
-  /** rows × columns × the stack; two rows (creatures, then the rest) when creatures are separate */
-  rows: T[][][];
-}
-
-/** DragCardGrid.resort: by name, then one column per category of the sort (one row of columns). */
-export function sortIntoGrid<T>(
-  cards: T[],
-  cardOf: (item: T) => SortableCard | undefined,
-  sortBy: SortBy,
-  descending = false,
-): CardGrid<T> {
-  const piles = sortIntoPiles(cards, cardOf, sortBy, true, descending);
-  return { columns: piles.map((p) => p.category), rows: piles.length ? [piles.map((p) => p.cards)] : [] };
-}
