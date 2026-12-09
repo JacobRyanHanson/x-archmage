@@ -1,0 +1,20 @@
+ARCHMAGE FOR WINDOWS - READ ME FIRST
+====================================
+
+STARTING ARCHMAGE
+-----------------
+1. Extract the whole zip (right-click > Extract All...). Running it from
+    inside the zip does not work.
+2. Open the extracted Archmage folder and double-click Archmage.exe.
+3. Archmage opens in your web browser after a few seconds.
+
+"Windows protected your PC" (SmartScreen): Archmage is not signed with a paid
+certificate, so Windows warns the first time. Click "More info", then
+"Run anyway". Windows remembers the choice.
+
+If Windows Firewall asks about Java / Archmage when you host a game, click
+Allow access. (If your home network is set to "Public" in Windows, tick Public
+as well, or your friends cannot connect.)
+
+Tip: right-click Archmage.exe > Send to > Desktop (create shortcut) for a
+desktop icon.

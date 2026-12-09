@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.mage</groupId>
+        <artifactId>mage-root</artifactId>
+        <version>1.4.63</version>
+    </parent>
+
+    <artifactId>archmage-bridge</artifactId>
+    <packaging>jar</packaging>
+    <name>Archmage Bridge</name>
+    <description>
+        Local process that connects to XMage servers through the unmodified mage-common session API
+        and relays every server callback and client action as JSON over a localhost WebSocket for the Archmage UI.
+    </description>
+
+    <properties>
+        <!-- the bridge is new code: it may use a modern JDK while consuming Java 8 engine bytecode -->
+        <java.version>17</java.version>
+        <java.release>17</java.release>
+        <javalin.version>6.7.0</javalin.version>
+        <root.dir>${project.basedir}/..</root.dir>
+        <ui.dist>${root.dir}/ui/dist</ui.dist>
+        <!-- tests open the same packages as the jar's Add-Opens manifest entry, for Gson's reflective codec -->
+        <argLine>-Dfile.encoding=UTF-8 --add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED --add-opens java.desktop/java.awt=ALL-UNNAMED --add-opens java.desktop/java.awt.font=ALL-UNNAMED</argLine>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>mage-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- card implementations: required to build the local card database used by the deck builder -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>mage-sets</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- the constructed format validators: the deck editor's format sets and legality panel, as in the Swing client -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>mage-deck-constructed</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.javalin</groupId>
+            <artifactId>javalin</artifactId>
+            <version>${javalin.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <!-- bundle the production UI build when present (npm run build in ../ui) -->
+                <directory>${ui.dist}</directory>
+                <targetPath>ui</targetPath>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <!-- the runnable fat jar is a separate file, so the thin main artifact stays usable
+                                 as a regular dependency (engine/verify reuses the Scryfall image tables) -->
+                            <outputFile>${project.build.directory}/archmage-bridge.jar</outputFile>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>archmage.bridge.ArchmageBridge</mainClass>
+                                    <manifestEntries>
+                                        <!-- jboss-serialization (used by the XMage wire protocol) reflects into JDK internals -->
+                                        <Add-Opens>java.base/java.io java.base/java.lang java.base/java.lang.reflect java.base/java.util java.base/java.util.concurrent java.base/java.util.concurrent.atomic java.base/java.net java.base/java.text java.base/java.math java.base/sun.nio.ch java.desktop/java.awt java.desktop/java.awt.font</Add-Opens>
+                                    </manifestEntries>
+                                </transformer>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

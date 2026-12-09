@@ -1,0 +1,34 @@
+
+USING ARCHMAGE
+--------------
+- Archmage runs in your web browser. The window that opens is the whole app;
+    you can bookmark http://127.0.0.1:17380/ and reopen it while Archmage runs.
+- Archmage keeps running in the background while a tab is open. It quits by
+    itself a few minutes after the last Archmage tab closes (unless you are
+    hosting a game), or right away with Quit (in the app, or from the tray /
+    menu bar icon where your desktop has one).
+- Opening Archmage again while it runs just opens a new tab.
+- The very first start builds the card database: it takes a few minutes.
+
+PLAYING WITH FRIENDS
+--------------------
+Use the Host button in the app: it starts a game server on this computer,
+opens the needed ports on your router (UPnP) and firewall where it can, and
+shows the address your friends type in. HOSTING.md, next to this file, has the
+details and what to do when your network does not allow hosting.
+
+YOUR DATA
+---------
+Decks, card database, image cache and logs live in:
+@DATA_DIR@
+Logs: the logs folder in there (bridge.log, launcher.log). Attach them when
+reporting a problem.
+
+UPDATING / UNINSTALLING
+-----------------------
+To update, delete this folder and extract the new download; your data stays.
+To uninstall, delete this folder, and the data folder above if you no longer
+want your decks.
+
+Archmage is based on XMage (https://xmage.today), MIT licensed. It is not
+affiliated with Wizards of the Coast.

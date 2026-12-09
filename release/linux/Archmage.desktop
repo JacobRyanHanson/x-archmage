@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Archmage
+GenericName=Card Game
+Comment=Play Magic with friends in your browser
+Exec=sh -c "exec \\"\\$(dirname \\"\\$1\\")/bin/Archmage\\"" archmage %k
+Terminal=false
+Categories=Game;CardGame;
+StartupNotify=false

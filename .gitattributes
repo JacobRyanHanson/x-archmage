@@ -1,0 +1,31 @@
+# normalize line endings for Archmage's own code; check out with LF
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# binary assets
+*.jar  binary
+*.zip  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf  binary
+*.db   binary
+
+# generated files: collapse in diffs and exclude from language stats
+ui/src/bridge/generated.ts linguist-generated=true
+ui/package-lock.json       linguist-generated=true -diff
+engine/maven-repo/**       linguist-vendored=true
+tools/cards/*.txt          linguist-vendored=true
+
+# (last, so it wins) vendored engine, card tools data and sample decks: store bytes exactly as upstream had them (mixed CRLF/LF)
+engine/**      -text
+tools/cards/** -text
+assets/**      -text

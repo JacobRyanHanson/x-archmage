@@ -1,0 +1,368 @@
+/**
+ * Large card preview after a hover delay (Arena/MTGO): straight above the element it was asked to stand over (a card
+ * raised from your hand) when that fits, else beside the cursor on whichever side has room, kept inside the window,
+ * so it never covers what you are pointing at. Holding Q (or Alt+E as in XMage) zooms to full height. Rules text is
+ * shown from live server data, so modified cards (lost abilities, counters, changed types) read correctly.
+ *
+ * Clicking a card pins its preview: it stays open, ignores hover, and accepts the pointer so rules terms and
+ * symbols can be hovered for explanations. Clicking anywhere else (or Esc, see layers.ts) closes it.
+ */
+import clsx from 'clsx';
+import { Pin } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { CardView, GameView, PermanentView } from '@/bridge/types';
+import { CardImage } from '@/components/mtg/CardImage';
+import { KEYWORDS } from '@/components/mtg/glossary';
+import {
+  HintTarget,
+  ManaCost,
+  RichText,
+  Term,
+  TermHintContext,
+  type TermHint,
+} from '@/components/mtg/RichText';
+import { useTypeLine } from '@/components/mtg/typeLine';
+import { CounterPills } from './cards';
+import { findCard, showsPT } from './model';
+import { observeSize } from './resize';
+import { useTable } from './table-store';
+
+export function Inspector({ game }: { game: GameView }) {
+  const inspected = useTable((s) => s.inspected);
+  const zoomed = useTable((s) => s.zoomed);
+  const pinned = useTable((s) => s.pinned);
+  // the card as the game has it now, so a pinned preview follows the game (tapping, counters, damage)
+  const card = inspected ? (findCard(game, inspected.card.id) ?? inspected.card) : null;
+  const box = useRef<HTMLDivElement>(null);
+  /** the card image's column: a preview over a raised hand card centres its card, not the whole preview */
+  const image = useRef<HTMLDivElement>(null);
+  /** where the preview sits (its top-left corner, window px) */
+  const at = useRef({ left: 0, top: 0 });
+  const moveTo = (left: number, top: number) => {
+    const el = box.current;
+    if (!el) return;
+    at.current = { left, top };
+    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  };
+  // beside the cursor (it flips to the other side, which also turns the card toward the cursor)
+  const [flipped, setFlipped] = useState(false);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      // a right-click on a card is its pin toggle (pinHandler), which decides for itself
+      if (event.button === 2 && target?.closest?.('[data-object-id], [data-hand-hit]')) return;
+      if (!target?.closest?.('[data-inspector]')) useTable.getState().unpin();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [pinned]);
+
+  // follows the pointer (set directly on the element, no re-render per move); a pinned preview stays put
+  const place = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const { x, y } = pointer;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    // over its anchor (a card raised from your hand): the preview's card straight above it, clear of the hand, the
+    // rules beside it on whichever side has the room (when the window is tall enough)
+    const anchor = useTable.getState().inspected?.anchor;
+    if (anchor?.isConnected) {
+      const r = anchor.getBoundingClientRect();
+      const above = r.top - CURSOR_GAP / 2 - h;
+      if (above >= EDGE) {
+        const cardWidth = image.current?.offsetWidth ?? w;
+        const centre = r.left + r.width / 2;
+        const toRight = centre - cardWidth / 2 + w <= vw - EDGE;
+        const left = toRight ? centre - cardWidth / 2 : centre + cardWidth / 2 - w;
+        moveTo(Math.min(Math.max(EDGE, left), vw - EDGE - w), above);
+        setFlipped(!toRight);
+        return;
+      }
+    }
+    // the side with room, preferring the right; when neither has it, the roomier one
+    const right = x + CURSOR_GAP + w <= vw - EDGE || vw - x >= x;
+    const left = right ? Math.min(x + CURSOR_GAP, vw - EDGE - w) : Math.max(EDGE, x - CURSOR_GAP - w);
+    const top = Math.min(Math.max(EDGE, y - h * 0.4), vh - EDGE - h);
+    moveTo(left, Math.max(EDGE, top));
+    setFlipped(!right);
+  }, []);
+  const shown = card !== null;
+
+  // a pinned preview can be dragged anywhere by any of its panels (kept inside the window)
+  const drag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const el = box.current;
+    if (!pinned || !el || event.button !== 0) return;
+    event.preventDefault(); // no text selection while dragging
+    const from = { x: event.clientX, y: event.clientY, ...at.current };
+    const target = event.target as Element;
+    target.setPointerCapture(event.pointerId);
+    const move = (e: PointerEvent) => {
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const left = Math.min(
+        Math.max(EDGE - el.offsetWidth + DRAG_KEEP, from.left + e.clientX - from.x),
+        vw - DRAG_KEEP,
+      );
+      const top = Math.min(Math.max(EDGE, from.top + e.clientY - from.y), vh - DRAG_KEEP);
+      moveTo(left, top);
+    };
+    const end = () => {
+      target.removeEventListener('pointermove', move as EventListener);
+      target.removeEventListener('pointerup', end);
+      target.removeEventListener('pointercancel', end);
+    };
+    target.addEventListener('pointermove', move as EventListener);
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+  };
+  // put in place once as it appears. A click before the hover delay pins a preview that was never shown: it goes
+  // beside the pointer too, not wherever the last one stood (over a player card you may need to click next)
+  useLayoutEffect(() => {
+    if (shown) place();
+  }, [shown, place]);
+  // then it follows the pointer, until it is pinned
+  useLayoutEffect(() => {
+    if (!shown || pinned) return;
+    let frame = 0;
+    const move = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    const unobserve = box.current ? observeSize(box.current, place) : undefined;
+    return () => {
+      window.removeEventListener('pointermove', move);
+      cancelAnimationFrame(frame);
+      unobserve?.();
+    };
+  }, [shown, pinned, place]);
+
+  return createPortal(
+    <div
+      ref={box}
+      onPointerDown={drag}
+      className={clsx(
+        'pointer-events-none fixed top-0 left-0 z-40 will-change-transform',
+        pinned && '[&_[data-inspector]]:cursor-grab [&_[data-inspector]]:active:cursor-grabbing',
+      )}
+    >
+      <AnimatePresence mode="wait">
+        {card ? (
+          <motion.div
+            key={card.id}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.16, ease: [0.05, 0.7, 0.1, 1] }}
+            className={clsx('flex items-start gap-3', flipped && 'flex-row-reverse')}
+          >
+            <InspectorBody card={card} zoomed={zoomed} pinned={pinned} imageRef={image} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>,
+    document.body,
+  );
+}
+
+/** the last pointer position, kept for every preview (one listener for the page's lifetime) */
+const pointer = { x: 0, y: 0 };
+if (typeof window !== 'undefined')
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    },
+    { passive: true, capture: true },
+  );
+/** px between the cursor and the preview, and the least it keeps from the window's edges */
+const CURSOR_GAP = 24;
+const EDGE = 8;
+/** how much of a dragged preview must stay on screen */
+const DRAG_KEEP = 80;
+
+const panel =
+  'rounded-lg bg-bg-1 p-3.5 shadow-[inset_0_0_0_1px_var(--color-line),0_12px_32px_rgb(0_0_0/0.55)]';
+
+function InspectorBody({
+  card,
+  zoomed,
+  pinned,
+  imageRef,
+}: {
+  card: CardView;
+  zoomed: boolean;
+  pinned: boolean;
+  imageRef: React.Ref<HTMLDivElement>;
+}) {
+  // the glossary term under the pointer, explained in its own panel under the card text
+  const [hint, setHint] = useState<TermHint | null>(null);
+  const permanent = card as Partial<PermanentView>;
+  const typeLine = useTypeLine(card);
+  const back = card.secondCardFace && !card.transformed ? card.secondCardFace : null;
+  const width = zoomed ? 'min(46vh, 420px)' : 'min(34vh, 300px)';
+  // only the visible pieces take the pointer (and count as "inside"); the gaps between them are click-through
+  const hit = pinned ? { 'data-inspector': '', className: 'pointer-events-auto' } : {};
+  return (
+    <>
+      <div ref={imageRef} className="flex flex-col items-start gap-2">
+        <div {...hit} className={clsx('relative', pinned && 'pointer-events-auto')}>
+          <CardImage
+            card={card}
+            version="large"
+            displayWidth={zoomed ? 420 : 300}
+            shaped
+            className="shadow-[0_24px_60px_rgb(0_0_0/0.65),0_0_0_1px_var(--color-line-strong)]"
+            style={{ width }}
+          />
+          {/* on the card's corner, clear of the rules text, so pinning never moves or re-wraps anything */}
+          {/* its explanation shows in the hint panel under the rules, like a rules term's (a tooltip when zoomed) */}
+          <TermHintContext.Provider value={zoomed ? null : setHint}>
+            {pinned ? (
+              <HintTarget
+                term="Pinned"
+                help="This preview stays open. Right-click the card again, click anywhere else or press Esc to close it."
+              >
+                <span className="absolute -top-2 -right-2 z-10 flex size-5 cursor-help items-center justify-center rounded-full bg-accent text-on-accent shadow-pop">
+                  <Pin className="size-3" strokeWidth={2.5} />
+                </span>
+              </HintTarget>
+            ) : null}
+          </TermHintContext.Provider>
+        </div>
+        {back && !zoomed ? (
+          <div {...hit}>
+            <CardImage
+              card={back}
+              version="normal"
+              displayWidth={136}
+              shaped
+              className="opacity-90 shadow-pop"
+              style={{ width: `calc(${width} * 0.45)` }}
+            />
+          </div>
+        ) : null}
+      </div>
+      {!zoomed ? (
+        <TermHintContext.Provider value={setHint}>
+          <div className="relative w-64">
+            <div {...hit} className={clsx(panel, 'relative', pinned && 'pointer-events-auto')}>
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-display text-[15px] leading-tight font-semibold text-fg">
+                  {card.displayName || card.name}
+                </h3>
+                <ManaCost cost={card.manaCostLeftStr} size="sm" className="mt-0.5" />
+              </div>
+              {typeLine ? <p className="mt-1 text-xs text-fg-2">{typeLine}</p> : null}
+              {(card.rules ?? []).length ? (
+                <div className="mt-2.5 flex flex-col gap-1.5 border-t border-line pt-2.5 text-[12.5px] leading-snug text-fg">
+                  {card.rules.map((rule, i) => (
+                    <p key={i}>
+                      <RichText text={rule} self={card.displayName || card.name} glossary />
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              <CardFacts card={card} permanent={permanent} />
+            </div>
+            <AnimatePresence>
+              {hint ? (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                  transition={{ duration: 0.14, ease: [0.05, 0.7, 0.1, 1] }}
+                  className={clsx(panel, 'absolute inset-x-0 top-full mt-2')}
+                  data-inspector=""
+                >
+                  <h4 className="font-display text-[14px] leading-tight font-semibold text-fg capitalize">
+                    {hint.term}
+                  </h4>
+                  <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">
+                    <RichText text={hint.help} />
+                  </p>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        </TermHintContext.Provider>
+      ) : null}
+    </>
+  );
+}
+
+function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<PermanentView> }) {
+  // label in the list, value shown, and the term + explanation for the hint panel
+  // `extra` sits to the right of the value: the counters modifying it
+  const facts: { label: string; value: string; term: string; help: string; extra?: ReactNode }[] = [];
+  const add = (label: string, value: string, term: string, help: string, extra?: ReactNode) =>
+    facts.push({ label, value, term, help, extra });
+  const counters = card.counters ?? [];
+  const ptCounters = counters.filter((c) => c.name === '+1/+1' || c.name === '-1/-1');
+  const otherCounters = counters.filter((c) => !ptCounters.includes(c));
+  const pills = (list: typeof counters) =>
+    list.length ? <CounterPills counters={list} max={Infinity} className="!flex-row flex-wrap" /> : undefined;
+  if (showsPT(card))
+    add(
+      'P/T',
+      `${card.power}/${card.toughness}`,
+      'Power / Toughness',
+      `Power is the combat damage it deals; toughness is how much damage destroys it. Currently ${card.power}/${card.toughness}.`,
+      pills(ptCounters),
+    );
+  if (card.loyalty) add('Loyalty', card.loyalty, 'Loyalty', KEYWORDS.loyalty ?? '');
+  if (card.defense)
+    add('Defense', card.defense, 'Defense', 'A battle is defeated when its last defense counter is removed.');
+  if (permanent.damage)
+    add(
+      'Damage',
+      String(permanent.damage),
+      'Damage',
+      'Damage marked this turn. It wears off in the cleanup step.',
+    );
+  if (permanent.nameController && permanent.nameOwner && permanent.nameController !== permanent.nameOwner)
+    add(
+      'Controller',
+      `${permanent.nameController} (owner ${permanent.nameOwner})`,
+      'Controller',
+      'The controller uses it now; it returns to its owner if it leaves the battlefield.',
+    );
+  if (permanent.tapped) add('State', 'Tapped', 'Tapped', KEYWORDS.tapped ?? '');
+  if (permanent.summoningSickness && (card.cardTypes ?? []).includes('CREATURE'))
+    add('', 'Summoning sick', 'Summoning sick', KEYWORDS['summoning sick'] ?? '');
+  if (card.isToken) add('', 'Token', 'Token', KEYWORDS.token ?? '');
+  if (permanent.copy)
+    add('', 'Copy', 'Copy', 'A copy of another object: it has the copied values, not its own printed ones.');
+  const otherPills = pills(otherCounters);
+  if (otherPills) facts.push({ label: 'Counters', value: '', term: '', help: '', extra: otherPills });
+  if (!facts.length) return null;
+  return (
+    <div className="mt-2.5 border-t border-line pt-2.5">
+      {facts.length ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {facts.map((fact, i) => (
+            <div key={i} className="contents">
+              <dt className="text-fg-muted">{fact.label}</dt>
+              <dd className="tabular flex min-w-0 items-center gap-2 text-fg-2">
+                {fact.value ? (
+                  <Term title={fact.term} help={fact.help}>
+                    {fact.value}
+                  </Term>
+                ) : null}
+                {fact.extra}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,305 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource/cinzel/600.css';
+@import '@fontsource/cinzel/700.css';
+@import 'mana-font/css/mana.min.css';
+
+/*
+ * Archmage design tokens. Values and rationale: docs/design/README.md.
+ * Calm, flat chrome (Linear/Raycast) around a tactile table (Runeterra/Hearthstone); card art is the only saturated element.
+ */
+@theme {
+  /* surfaces: elevation = lighter tone, never pure black */
+  --color-bg-0: #0c0d10;
+  --color-bg-1: #14161a;
+  --color-bg-2: #1c1f24;
+  --color-bg-3: #262a31;
+  --color-bg-4: #30353d;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+
+  /* text (all ≥ 4.5:1 on every surface) */
+  --color-fg: #edeae3;
+  --color-fg-2: #b3aea4;
+  --color-fg-muted: #959086;
+
+  /* single accent: antique gold */
+  --color-accent: #e2b356;
+  --color-accent-hover: #ecc373;
+  --color-on-accent: #1a1408;
+
+  /* semantic */
+  --color-success: #4cc38a;
+  --color-danger: #f26d6d;
+  --color-warning: #f2994a;
+  --color-info: #5aa8f0;
+  /* valid targets: a hue nothing else on the table uses (attack red, block blue, playable gold, selected white) */
+  --color-target: #b48cff;
+
+  /* magic colors tuned for dark UI */
+  --color-mtg-w: #f0e4c0;
+  --color-mtg-u: #4fa6ee;
+  --color-mtg-b: #a897c2;
+  --color-mtg-r: #f2694f;
+  --color-mtg-g: #4db877;
+  --color-mtg-c: #b8b4ac;
+  --color-mtg-gold: #d8b45a;
+
+  --font-display: 'Cinzel', 'Times New Roman', serif;
+  --font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px var(--color-line);
+  --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.6), 0 0 0 1px var(--color-line-strong);
+  --shadow-card: 0 2px 6px rgb(0 0 0 / 0.5);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+
+  --animate-target-pulse: target-pulse 1.6s var(--ease-standard) infinite;
+  --animate-fade-in: fade-in 160ms var(--ease-standard);
+  --animate-rise-in: rise-in 320ms var(--ease-enter);
+}
+
+:root {
+  --ui-scale: 1;
+  --dur-base: 200ms;
+  --dur-move: 320ms;
+  /* a card's corners (63 × 88 mm, ~3 mm radius); components/mtg/cardGeometry.ts holds the same shape */
+  --card-radius: 4.75% / 3.4%;
+  --glow-playable: 0 0 0 2px var(--color-accent), 0 0 16px rgb(226 179 86 / 0.45);
+  --glow-target: 0 0 0 2px var(--color-target), 0 0 18px rgb(180 140 255 / 0.5);
+  --glow-selected: 0 0 0 2px var(--color-fg), 0 0 18px rgb(237 234 227 / 0.35);
+  --glow-attack: 0 0 0 2px var(--color-danger), 0 0 16px rgb(242 109 109 / 0.45);
+  --glow-block: 0 0 0 2px var(--color-mtg-u), 0 0 16px rgb(79 166 238 / 0.45);
+
+  font-size: calc(16px * var(--ui-scale));
+  color-scheme: dark;
+}
+
+/* reduced motion, from the OS or the in-app preference (App sets data-reduced-motion): moves shorten, and every CSS
+   animation (pulses, pings, the home screen's drifting art) runs once at once, see the end of this file */
+:root[data-reduced-motion='true'] {
+  --dur-move: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-move: 150ms;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-bg-0);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'] {
+    user-select: text;
+  }
+
+  ::selection {
+    background: rgb(226 179 86 / 0.35);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-bg-4) transparent;
+  }
+}
+
+@layer utilities {
+  /* a battlefield card's badges (P/T, counters, damage, marks): zoomed in, they stay at their 100% size
+     (Battlefield sets --overlay-zoom to undo the board's zoom); zoomed out, they shrink with the cards */
+  .board-overlay {
+    zoom: var(--overlay-zoom, 1);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hairline {
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .surface-1 {
+    background: var(--color-bg-1);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .surface-2 {
+    background: var(--color-bg-2);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@keyframes target-pulse {
+  0%,
+  100% {
+    box-shadow: var(--glow-target);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-target),
+      0 0 28px rgb(180 140 255 / 0.75);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* the home screen's backdrop: columns of art drifting up and down */
+@keyframes drift-up {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes drift-down {
+  from {
+    transform: translateY(-50%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Table surfaces: a coloured glow under the board, a vignette toward the edges and faint film grain so the
+   table reads as a surface rather than flat black. */
+@layer components {
+  .table-surface {
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background:
+      var(--grain),
+      radial-gradient(
+        ellipse 85% 70% at 50% 42%,
+        var(--table-glow) 0%,
+        var(--table-mid) 48%,
+        var(--table-edge) 100%
+      );
+  }
+  .table-slate {
+    --table-glow: #223047;
+    --table-mid: #141c28;
+    --table-edge: #0a0d13;
+  }
+  .table-arcane {
+    --table-glow: #2c2350;
+    --table-mid: #17142b;
+    --table-edge: #0b0a14;
+  }
+  .table-felt {
+    --table-glow: #183a33;
+    --table-mid: #0f211e;
+    --table-edge: #080f0e;
+  }
+  .table-ember {
+    --table-glow: #33261a;
+    --table-mid: #1a140f;
+    --table-edge: #0c0a08;
+  }
+  /* photo tables (Poly Haven CC0 textures, pre-darkened tiles in public/tables): a soft light pool over the
+     play area and a vignette toward the edges keep cards and plates legible on any surface */
+  .table-photo {
+    background:
+      radial-gradient(
+        ellipse 120% 105% at 50% 50%,
+        rgb(255 240 220 / 0.04) 0%,
+        rgb(0 0 0 / 0.12) 55%,
+        rgb(0 0 0 / 0.42) 100%
+      ),
+      var(--table-img) 0 0 / 720px repeat,
+      #0c0d10;
+  }
+  .table-walnut {
+    --table-img: url('/tables/walnut.webp');
+  }
+  .table-leather {
+    --table-img: url('/tables/leather.webp');
+  }
+  .table-slate-stone {
+    --table-img: url('/tables/slate.webp');
+  }
+  .table-marble {
+    --table-img: url('/tables/marble.webp');
+  }
+  .table-tavern {
+    --table-img: url('/tables/tavern.webp');
+  }
+  .table-felt-cloth {
+    --table-img: url('/tables/felt.webp');
+  }
+  .table-velvet {
+    --table-img: url('/tables/velvet.webp');
+  }
+}
+
+/* a deck editor card drag (deckDrag): the grabbing hand everywhere, and no text selection on the way */
+.deck-dragging,
+.deck-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}

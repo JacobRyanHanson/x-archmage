@@ -1,0 +1,34 @@
+# MegaLinter configuration: https://megalinter.io/latest/configuration/
+#
+# Scope: Archmage's own code (bridge/, ui/, tools/*.py, docs/, CI and repo config).
+# The vendored XMage engine (engine/, ~33k card classes), card tool scripts and sample decks keep upstream
+# formatting until the engine refactor, so they are excluded here.
+# UI TypeScript is linted by the ui CI job (oxlint + prettier with the project's plugins), not by MegaLinter.
+
+APPLY_FIXES: none
+DEFAULT_BRANCH: main
+SHOW_ELAPSED_TIME: true
+FILEIO_REPORTER: false
+PRINT_ALPACA: false
+LINTER_RULES_PATH: .github/linters
+
+FILTER_REGEX_EXCLUDE: >-
+  ((^|/)(engine|assets|tools/cards|ui/node_modules|ui/dist|megalinter-reports)/|(^|/)target/|ui/src/bridge/generated\.ts$|ui/package-lock\.json$)
+
+ENABLE_LINTERS:
+  - ACTION_ACTIONLINT
+  - BASH_SHELLCHECK
+  - EDITORCONFIG_EDITORCONFIG_CHECKER
+  - JAVA_CHECKSTYLE
+  - JSON_JSONLINT
+  - MARKDOWN_MARKDOWNLINT
+  - PYTHON_RUFF
+  - REPOSITORY_GITLEAKS
+  - REPOSITORY_SECRETLINT
+  - XML_XMLLINT
+  - YAML_YAMLLINT
+
+JAVA_CHECKSTYLE_CONFIG_FILE: checkstyle.xml
+MARKDOWN_MARKDOWNLINT_CONFIG_FILE: .markdownlint.json
+YAML_YAMLLINT_CONFIG_FILE: .yamllint.yml
+PYTHON_RUFF_CONFIG_FILE: ruff.toml

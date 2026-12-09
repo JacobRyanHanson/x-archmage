@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { previewGame } from '@/features/preview/fixtures';
+import type { GameSession } from '@/state/games';
+import {
+  battlefieldRows,
+  confirmSide,
+  findCard,
+  highlighting,
+  promptButtons,
+  seating,
+  showsPT,
+} from './model';
+
+const base = (): GameSession => previewGame();
+
+describe('highlighting (§6.1)', () => {
+  it('marks playable objects only while showPlayable', () => {
+    const s = base();
+    const id = Object.keys(s.game!.canPlayObjects.objects)[0]!;
+    expect(highlighting(s).marks(id, 'HAND').playable).toBe(true);
+    expect(highlighting({ ...s, showPlayable: false }).marks(id, 'HAND').playable).toBe(false);
+  });
+
+  it('zone-filters targets, except in revealed/companion windows; looked-at gets playable only', () => {
+    const s = { ...base(), targets: ['c'], options: { targetZone: 'GRAVEYARD', chosenTargets: ['c'] } };
+    const hl = highlighting(s);
+    expect(hl.marks('c', 'HAND')).toMatchObject({ choosable: false, selected: false });
+    expect(hl.marks('c', 'GRAVEYARD')).toMatchObject({ choosable: true, selected: true });
+    expect(hl.marks('c', 'ALL')).toMatchObject({ choosable: true, selected: true });
+    expect(hl.marks('c', 'ALL', true)).toMatchObject({ choosable: false, selected: false });
+  });
+
+  it('counts only "other" abilities as important', () => {
+    const s = base();
+    const goyf = Object.values(s.game!.players[0]!.battlefield).find((p) => p.name === 'Tarmogoyf')!;
+    expect(highlighting(s).marks(goyf.id, 'BATTLEFIELD').important).toBe(1);
+  });
+
+  it('marks targets and chosen ids, filtered by targetZone', () => {
+    const s = {
+      ...base(),
+      targets: ['a', 'b'],
+      options: { chosenTargets: ['b'], targetZone: 'BATTLEFIELD' },
+    };
+    const hl = highlighting(s);
+    expect(hl.marks('a', 'BATTLEFIELD')).toMatchObject({ choosable: true, selected: false });
+    expect(hl.marks('b', 'BATTLEFIELD')).toMatchObject({ choosable: true, selected: true });
+    expect(hl.marks('a', 'GRAVEYARD').choosable).toBe(false);
+    expect(hl.playerTarget('b')).toBe('selected');
+    expect(hl.playerTarget('a')).toBe('choosable');
+    expect(hl.playerTarget('z')).toBeNull();
+  });
+
+  it('marks possible attackers/blockers only on the battlefield', () => {
+    const s = { ...base(), options: { possibleAttackers: ['x'], possibleBlockers: ['y'] } };
+    const hl = highlighting(s);
+    expect(hl.marks('x', 'BATTLEFIELD').combat).toBe(true);
+    expect(hl.marks('y', 'BATTLEFIELD').combat).toBe(true);
+    expect(hl.marks('x', 'HAND').combat).toBe(false);
+  });
+});
+
+describe('promptButtons (§5.1, §9)', () => {
+  const fb = (
+    mode: NonNullable<GameSession['feedback']>['mode'],
+    options: Record<string, unknown> | null = null,
+    special = false,
+  ) => ({ mode, message: 'm', messageId: 1, options, special });
+
+  it('uses the mode defaults', () => {
+    const s = base();
+    expect(promptButtons(s, fb('QUESTION'), null)).toMatchObject({ left: 'Yes', right: 'No' });
+    expect(promptButtons(s, fb('CONFIRM'), null)).toMatchObject({ left: 'OK', right: 'Cancel' });
+    expect(promptButtons(s, fb('CANCEL'), null)).toMatchObject({ left: null, right: 'Cancel' });
+    expect(promptButtons(s, fb('SELECT'), null)).toMatchObject({ left: null, right: 'Done' });
+    expect(promptButtons(s, fb('INFORM'), null)).toMatchObject({ left: null, right: null });
+    expect(promptButtons(s, fb('END'), null)).toMatchObject({ right: 'Close game' });
+  });
+
+  it("applies the prompt's UI.left/right.btn.text overrides, including showing Done in INFORM", () => {
+    const s = { ...base(), options: null }; // a later GAME_UPDATE cleared the session options (G5)
+    const mulligan = fb('QUESTION', { 'UI.left.btn.text': 'Mulligan', 'UI.right.btn.text': 'Keep' });
+    expect(promptButtons(s, mulligan, null)).toMatchObject({ left: 'Mulligan', right: 'Keep' });
+    expect(promptButtons(s, fb('INFORM', { 'UI.right.btn.text': 'Done' }), null).right).toBe('Done');
+    expect(promptButtons(s, fb('SELECT', { 'UI.right.btn.text': '' }), null).right).toBeNull();
+  });
+
+  it('shows Special from specialButton or the special flag the prompt carried', () => {
+    const s = base();
+    expect(promptButtons(s, fb('SELECT', { specialButton: 'All attack' }), null).special).toBe('All attack');
+    expect(promptButtons(s, fb('SELECT', null, true), null).special).toBe('Special');
+    // the live GameView doesn't add or remove it after the prompt (G5)
+    const g = { ...s, game: { ...s.game!, special: true } };
+    expect(promptButtons(g, fb('QUESTION', null, false), null).special).toBeNull();
+  });
+
+  it('offers undo only in SELECT with saved states and an empty stack', () => {
+    const g = base();
+    const me = g.game!.players[0]!;
+    expect(promptButtons(g, fb('SELECT'), me).undo).toBe(false); // stack has Lightning Bolt
+    const empty = { ...g, game: { ...g.game!, stack: {} } };
+    expect(promptButtons(empty, fb('SELECT'), me).undo).toBe(true);
+    expect(promptButtons(empty, fb('CANCEL'), me).undo).toBe(false);
+    expect(promptButtons(empty, fb('SELECT'), { ...me, statesSavedSize: 0 }).undo).toBe(false);
+  });
+
+  it('confirm (F2) picks the affirmative visible button only (§5.2)', () => {
+    expect(confirmSide({ left: 'Yes', right: 'No', special: null, undo: false })).toBe('left');
+    expect(confirmSide({ left: null, right: 'Done', special: null, undo: false })).toBe('right');
+    expect(confirmSide({ left: 'Mulligan', right: 'Keep', special: null, undo: false })).toBeNull();
+  });
+});
+
+describe('battlefieldRows', () => {
+  it('nests attachments under their host and stacks identical untouched lands', () => {
+    const s = base();
+    const me = s.game!.players[0]!;
+    const rows = battlefieldRows(
+      me.battlefield,
+      highlighting({ ...s, showPlayable: false }).marks,
+      new Set(),
+    );
+    const goyf = rows.creatures.find((g) => g.top.name === 'Tarmogoyf')!;
+    expect(goyf.attachments.map((a) => a.name)).toEqual(['Rancor']);
+    expect(rows.other.some((g) => g.top.name === 'Rancor')).toBe(false);
+    const forests = rows.lands.filter((g) => g.top.name === 'Forest');
+    expect(forests.map((g) => g.members.length).sort()).toEqual([2, 2]); // tapped pair + untapped pair
+    expect(rows.other.map((g) => g.top.name)).toEqual(['Sol Ring']);
+  });
+
+  it('never stacks a land that is a target', () => {
+    const s = base();
+    const me = s.game!.players[0]!;
+    const forest = Object.values(me.battlefield).find((p) => p.name === 'Forest' && !p.tapped)!;
+    const hl = highlighting({ ...s, targets: [forest.id], showPlayable: false });
+    const rows = battlefieldRows(me.battlefield, hl.marks, new Set());
+    expect(rows.lands.find((g) => g.top.id === forest.id)?.members).toHaveLength(1);
+  });
+});
+
+describe('seating', () => {
+  it('puts the viewing player first and keeps server order for the rest', () => {
+    const g = base().game!;
+    const [a, b] = g.players;
+    expect(seating(g, b!.playerId).me?.playerId).toBe(b!.playerId);
+    expect(seating(g, b!.playerId).others.map((p) => p.playerId)).toEqual([a!.playerId]);
+    expect(seating(g, null).me?.playerId).toBe(a!.playerId);
+  });
+});
+
+describe('findCard (card links)', () => {
+  it('finds objects on the battlefield, in hand and on the stack; not unknown ids', () => {
+    const game = base().game!;
+    const goyf = Object.values(game.players[0]!.battlefield).find((p) => p.name === 'Tarmogoyf')!;
+    const inHand = Object.values(game.myHand)[0]!;
+    const onStack = Object.values(game.stack)[0]!;
+    expect(findCard(game, goyf.id)?.name).toBe('Tarmogoyf');
+    expect(findCard(game, inHand.id)?.id).toBe(inHand.id);
+    expect(findCard(game, onStack.id)?.id).toBe(onStack.id);
+    expect(findCard(game, '00000000-0000-0000-0000-00000000000a')).toBeNull();
+    expect(findCard(null, goyf.id)).toBeNull();
+  });
+});
+
+describe('showsPT (CardView.showPT)', () => {
+  it('shows P/T for creatures and Vehicles only', () => {
+    expect(showsPT({ cardTypes: ['CREATURE'], subTypes: [] } as never)).toBe(true);
+    expect(showsPT({ cardTypes: ['ARTIFACT'], subTypes: ['VEHICLE'] } as never)).toBe(true);
+    expect(showsPT({ cardTypes: ['LAND'], subTypes: ['ISLAND'] } as never)).toBe(false);
+    expect(showsPT({ cardTypes: ['ENCHANTMENT'], subTypes: [] } as never)).toBe(false);
+  });
+});

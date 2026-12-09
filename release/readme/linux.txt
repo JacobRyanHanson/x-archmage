@@ -1,0 +1,18 @@
+ARCHMAGE FOR LINUX - READ ME FIRST
+==================================
+
+STARTING ARCHMAGE
+-----------------
+1. Extract the archive (or: tar xzf Archmage-*-linux-*.tar.gz).
+2. Open the extracted Archmage folder and double-click "Archmage", or run
+    ./Archmage in a terminal. (It is the program bin/Archmage; on KDE and some
+    other desktops, Archmage.desktop works too.)
+3. Archmage opens in your web browser after a few seconds.
+
+Needs a desktop session (X11 or Wayland) with a default browser; no Java
+install is needed, it is bundled.
+
+After its first start, Archmage also appears in your application menu
+(~/.local/share/applications/archmage.desktop, pointing at this folder; it
+disappears from the menu if you delete the folder). Start Archmage once more
+after moving the folder to update it.

@@ -1,0 +1,82 @@
+package mage.cards.s;
+
+import mage.abilities.DelayedTriggeredAbility;
+import mage.abilities.common.SagaAbility;
+import mage.abilities.effects.common.CreateDelayedTriggeredAbilityEffect;
+import mage.abilities.effects.common.ExileTopXMayPlayUntilEffect;
+import mage.abilities.effects.common.counter.AddCountersTargetEffect;
+import mage.cards.CardImpl;
+import mage.cards.CardSetInfo;
+import mage.constants.*;
+import mage.counters.CounterType;
+import mage.game.Game;
+import mage.game.events.GameEvent;
+import mage.target.common.TargetControlledCreaturePermanent;
+
+import java.util.UUID;
+
+/**
+ * @author TheElk801
+ */
+public final class ShowdownOfTheSkalds extends CardImpl {
+
+    public ShowdownOfTheSkalds(UUID ownerId, CardSetInfo setInfo) {
+        super(ownerId, setInfo, new CardType[]{CardType.ENCHANTMENT}, "{2}{R}{W}");
+
+        this.subtype.add(SubType.SAGA);
+
+        // (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+        SagaAbility sagaAbility = new SagaAbility(this);
+
+        // I — Exile the top four cards of your library. Until the end of your next turn, you may play those cards.
+        sagaAbility.addChapterEffect(this, SagaChapter.CHAPTER_I, new ExileTopXMayPlayUntilEffect(4, Duration.UntilEndOfYourNextTurn));
+
+        // II, III — Whenever you cast a spell this turn, put a +1/+1 counter on target creature you control.
+        sagaAbility.addChapterEffect(
+                this, SagaChapter.CHAPTER_II, SagaChapter.CHAPTER_III,
+                new CreateDelayedTriggeredAbilityEffect(new ShowdownOfTheSkaldsDelayedTriggeredAbility())
+        );
+        this.addAbility(sagaAbility);
+    }
+
+    private ShowdownOfTheSkalds(final ShowdownOfTheSkalds card) {
+        super(card);
+    }
+
+    @Override
+    public ShowdownOfTheSkalds copy() {
+        return new ShowdownOfTheSkalds(this);
+    }
+}
+
+class ShowdownOfTheSkaldsDelayedTriggeredAbility extends DelayedTriggeredAbility {
+
+    ShowdownOfTheSkaldsDelayedTriggeredAbility() {
+        super(new AddCountersTargetEffect(CounterType.P1P1.createInstance()), Duration.EndOfTurn, false, false);
+        this.addTarget(new TargetControlledCreaturePermanent());
+    }
+
+    private ShowdownOfTheSkaldsDelayedTriggeredAbility(final ShowdownOfTheSkaldsDelayedTriggeredAbility ability) {
+        super(ability);
+    }
+
+    @Override
+    public ShowdownOfTheSkaldsDelayedTriggeredAbility copy() {
+        return new ShowdownOfTheSkaldsDelayedTriggeredAbility(this);
+    }
+
+    @Override
+    public boolean checkEventType(GameEvent event, Game game) {
+        return event.getType() == GameEvent.EventType.SPELL_CAST;
+    }
+
+    @Override
+    public boolean checkTrigger(GameEvent event, Game game) {
+        return event.getPlayerId().equals(this.getControllerId());
+    }
+
+    @Override
+    public String getRule() {
+        return "Whenever you cast a spell this turn, put a +1/+1 counter on target creature you control.";
+    }
+}

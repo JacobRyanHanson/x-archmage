@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.mage</groupId>
+        <artifactId>mage-root</artifactId>
+        <version>1.4.63</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>mage-server-plugins</artifactId>
+    <packaging>pom</packaging>
+    <name>Mage Server Plugins</name>
+    <description>Mage Server Plugins POM</description>
+
+    <modules>
+        <module>deck-constructed</module>
+        <module>deck-limited</module>
+        <module>game-commander-duel</module>
+        <module>game-commander-free-for-all</module>
+        <module>game-free-for-all</module>
+        <module>game-momir-duel</module>
+        <module>game-momir</module>
+        <module>game-tiny-leaders-duel</module>
+        <module>game-canadian-highlander-duel</module>
+        <module>game-penny-dreadful-commander-free-for-all</module>
+        <module>game-freeform-commander-duel</module>
+        <module>game-freeform-commander-free-for-all</module>
+        <module>game-freeform-unlimited-commander</module>
+        <module>game-custom-pillar-of-the-paruns-duel</module>
+        <module>game-brawl-duel</module>
+        <module>game-brawl-free-for-all</module>
+        <module>game-oathbreaker-duel</module>
+        <module>game-oathbreaker-free-for-all</module>
+        <module>game-two-player-duel</module>
+        <module>player-ai</module>
+        <module>player-ai-mad</module>
+        <module>player-ai-mcts</module>
+        <module>player-ai-draftbot</module>
+        <module>player-human</module>
+        <module>tournament-booster-draft</module>
+        <module>tournament-constructed</module>
+        <module>tournament-sealed</module>
+    </modules>
+
+    <properties>
+        <root.dir>${project.basedir}/../..</root.dir>
+    </properties>
+
+</project>

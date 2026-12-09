@@ -1,0 +1,394 @@
+/**
+ * Pure derivations from the last game message: highlighting (§6.1), seating (§8), battlefield rows and the
+ * prompt's buttons (§5). Nothing here decides game rules; everything comes from what the server sent.
+ */
+import type {
+  CardView,
+  CardsView,
+  GameView,
+  PermanentView,
+  PlayableObjectStats,
+  PlayerView,
+  SimpleCardView,
+  Zone,
+} from '@/bridge/types';
+import type { Feedback, GameSession } from '@/state/games';
+
+export type ZoneName = Zone;
+
+export interface Marks {
+  /** yellow: the server will accept this id for the current target */
+  choosable: boolean;
+  /** green: already chosen */
+  selected: boolean;
+  /** gold ring: the server says it can be played/activated now */
+  playable: boolean;
+  /** count badge: non-basic abilities available (getPlayableImportantAmount) */
+  important: number;
+  /** red: possible attacker / blocker in this declare step */
+  combat: boolean;
+}
+
+export const NO_MARKS: Marks = {
+  choosable: false,
+  selected: false,
+  playable: false,
+  important: 0,
+  combat: false,
+};
+
+export interface Highlighting {
+  /**
+   * `zone` 'ALL' is a window the old client didn't zone-filter (revealed, companion, looked-at; §6.1);
+   * `playableOnly` drops choosable/selected, as for looked-at windows
+   */
+  marks: (id: string, zone: ZoneName, playableOnly?: boolean) => Marks;
+  playerTarget: (playerId: string) => 'selected' | 'choosable' | null;
+  /** zone counters light up when they hold something playable or targetable (PlayerPanelExt.isCardsPlayable) */
+  zoneHasAction: (cards: CardsView | null | undefined) => boolean;
+}
+
+function stringSet(value: unknown): Set<string> {
+  return new Set(Array.isArray(value) ? value.map(String) : []);
+}
+
+function playableCount(stats: PlayableObjectStats | undefined, important: boolean): number {
+  if (!stats) return 0;
+  if (important) return stats.other?.length ?? 0;
+  return (
+    (stats.basicManaAbilities?.length ?? 0) +
+    (stats.basicPlayAbilities?.length ?? 0) +
+    (stats.basicCastAbilities?.length ?? 0) +
+    (stats.other?.length ?? 0)
+  );
+}
+
+/** Highlighting reads only these parts of the session (a new prompt or chat line alone changes none of it). */
+export function highlighting(
+  session: Pick<GameSession, 'game' | 'options' | 'targets' | 'showPlayable'>,
+): Highlighting {
+  const options = session.options ?? {};
+  const zone = (options.targetZone as ZoneName | null | undefined) ?? 'ALL';
+  const chosen = stringSet(options.chosenTargets);
+  const selectable = new Set(session.targets ?? []);
+  const playableAll = session.game?.canPlayObjects?.objects ?? {};
+  const playable = session.showPlayable ? playableAll : {};
+  const attackers = stringSet(options.possibleAttackers);
+  const blockers = stringSet(options.possibleBlockers);
+
+  return {
+    marks: (id, objectZone, playableOnly = false) => {
+      const inZone = zone === 'ALL' || objectZone === 'ALL' || zone === objectZone;
+      const stats = inZone ? playable[id] : undefined;
+      return {
+        choosable: !playableOnly && inZone && selectable.has(id),
+        selected: !playableOnly && inZone && chosen.has(id),
+        playable: playableCount(stats, false) > 0,
+        important: playableCount(stats, true),
+        combat: objectZone === 'BATTLEFIELD' && (attackers.has(id) || blockers.has(id)),
+      };
+    },
+    playerTarget: (playerId) =>
+      chosen.has(playerId) ? 'selected' : selectable.has(playerId) ? 'choosable' : null,
+    zoneHasAction: (cards) =>
+      Object.keys(cards ?? {}).some((id) => playableCount(playableAll[id], false) > 0 || selectable.has(id)),
+  };
+}
+
+/** Own player first (bottom), the others clockwise in server order (§8.1); watchers see the first player at the bottom. */
+export function seating(
+  game: GameView,
+  playerId: string | null,
+): { me: PlayerView | null; others: PlayerView[] } {
+  const players = game.players ?? [];
+  const index = playerId ? players.findIndex((p) => p.playerId === playerId) : 0;
+  if (index < 0) return { me: null, others: players };
+  const rotated = [...players.slice(index), ...players.slice(0, index)];
+  return { me: rotated[0] ?? null, others: rotated.slice(1) };
+}
+
+export interface BattlefieldRows {
+  creatures: PermanentGroup[];
+  lands: PermanentGroup[];
+  other: PermanentGroup[];
+}
+
+/** One or more identical permanents shown as a single stack (Arena-style land stacking); clicks hit `top`. */
+export interface PermanentGroup {
+  key: string;
+  top: PermanentView;
+  members: PermanentView[];
+  attachments: PermanentView[];
+}
+
+const has = (card: CardView, type: string) => (card.cardTypes ?? []).includes(type as never);
+
+/** Attachments render under their host, not as separate permanents. */
+function attachmentsOf(permanent: PermanentView, all: Record<string, PermanentView>): PermanentView[] {
+  return (permanent.attachments ?? []).map((id) => all[id]).filter((p): p is PermanentView => !!p);
+}
+
+export function battlefieldRows(
+  battlefield: Record<string, PermanentView>,
+  marks: Highlighting['marks'],
+  combatIds: Set<string>,
+): BattlefieldRows {
+  const all = battlefield ?? {};
+  const attachedHere = new Set<string>();
+  for (const permanent of Object.values(all)) {
+    for (const id of permanent.attachments ?? []) if (all[id]) attachedHere.add(id);
+  }
+  const rows: BattlefieldRows = { creatures: [], lands: [], other: [] };
+  const landStacks = new Map<string, PermanentGroup>();
+
+  for (const permanent of Object.values(all)) {
+    if (attachedHere.has(permanent.id)) continue;
+    const attachments = attachmentsOf(permanent, all);
+    const single: PermanentGroup = { key: permanent.id, top: permanent, members: [permanent], attachments };
+    if (has(permanent, 'CREATURE')) {
+      rows.creatures.push(single);
+    } else if (has(permanent, 'LAND')) {
+      const m = marks(permanent.id, 'BATTLEFIELD');
+      const stackable =
+        attachments.length === 0 &&
+        (permanent.counters ?? []).length === 0 &&
+        !combatIds.has(permanent.id) &&
+        !m.choosable &&
+        !m.selected &&
+        (permanent.damage ?? 0) === 0;
+      if (!stackable) {
+        rows.lands.push(single);
+        continue;
+      }
+      const key = `${permanent.name}|${permanent.tapped}|${permanent.expansionSetCode}|${m.playable}`;
+      const existing = landStacks.get(key);
+      if (existing) existing.members.push(permanent);
+      else {
+        const group = { ...single, key: `stack:${permanent.id}` };
+        landStacks.set(key, group);
+        rows.lands.push(group);
+      }
+    } else {
+      rows.other.push(single);
+    }
+  }
+  return rows;
+}
+
+export function combatIdsOf(game: GameView | null): Set<string> {
+  const ids = new Set<string>();
+  for (const group of game?.combat ?? []) {
+    for (const id of Object.keys(group.attackers ?? {})) ids.add(id);
+    for (const id of Object.keys(group.blockers ?? {})) ids.add(id);
+  }
+  return ids;
+}
+
+/** The prompt bar's buttons (§5.1) after option overrides (§9 UI.left/right.btn.text). */
+export interface PromptButtons {
+  left: string | null;
+  right: string | null;
+  special: string | null;
+  undo: boolean;
+}
+
+export function promptButtons(
+  session: GameSession,
+  feedback: Feedback,
+  me: PlayerView | null,
+): PromptButtons {
+  // labels come from the prompt that set this feedback, not from later updates (G5)
+  const options = feedback.options ?? {};
+  let left: string | null = null;
+  let right: string | null = null;
+  switch (feedback.mode) {
+    case 'QUESTION':
+      left = 'Yes';
+      right = 'No';
+      break;
+    case 'CONFIRM':
+      left = 'OK';
+      right = 'Cancel';
+      break;
+    case 'CANCEL':
+      right = 'Cancel';
+      break;
+    case 'SELECT':
+      right = 'Done';
+      break;
+    case 'END':
+      right = 'Close game';
+      break;
+    case 'INFORM':
+      break;
+  }
+  const leftOverride = options['UI.left.btn.text'];
+  const rightOverride = options['UI.right.btn.text'];
+  if (typeof leftOverride === 'string') left = leftOverride.length > 0 ? leftOverride : null;
+  if (typeof rightOverride === 'string') right = rightOverride.length > 0 ? rightOverride : null;
+
+  const specialText = options.specialButton;
+  const special =
+    typeof specialText === 'string' && specialText.length > 0
+      ? specialText
+      : feedback.special && feedback.mode !== 'END'
+        ? 'Special'
+        : null;
+  const undo =
+    feedback.mode === 'SELECT' &&
+    (me?.statesSavedSize ?? 0) > 0 &&
+    Object.keys(session.game?.stack ?? {}).length === 0;
+  return { left, right, special, undo };
+}
+
+/** F2 / Space "confirm" (§5.2): act on the visible affirmative button. */
+export function confirmSide(buttons: PromptButtons): 'left' | 'right' | null {
+  if (buttons.left === 'OK' || buttons.left === 'Yes') return 'left';
+  if (buttons.right === 'OK' || buttons.right === 'Yes' || buttons.right === 'Done') return 'right';
+  return null;
+}
+
+/** Secondary prompt line built by the client for priority prompts (§2.5 step 5) plus the server's secondMessage. */
+export function secondaryText(
+  session: GameSession,
+  feedback: Feedback,
+  myName: string | null,
+): string | null {
+  const parts: string[] = [];
+  const game = session.game;
+  if (feedback.mode === 'SELECT' && game) {
+    let text = turnText(game, game.activePlayerName === myName) ?? '';
+    if (game.step) text += `${text ? ' · ' : ''}${stepLabel(game.step)}`;
+    if (game.priorityPlayerName && game.priorityPlayerName !== myName)
+      text += ` · ${game.priorityPlayerName} has priority`;
+    parts.push(text);
+  }
+  const second = feedback.options?.secondMessage;
+  if (typeof second === 'string' && second.length > 0) parts.push(second);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+export const STEPS = [
+  { step: 'UNTAP', short: 'Untap', abbr: 'U' },
+  { step: 'UPKEEP', short: 'Upkeep', abbr: 'Up' },
+  { step: 'DRAW', short: 'Draw', abbr: 'D' },
+  { step: 'PRECOMBAT_MAIN', short: 'Main 1', abbr: 'M1' },
+  { step: 'BEGIN_COMBAT', short: 'Begin combat', abbr: 'BC' },
+  { step: 'DECLARE_ATTACKERS', short: 'Attackers', abbr: 'DA' },
+  { step: 'DECLARE_BLOCKERS', short: 'Blockers', abbr: 'DB' },
+  { step: 'FIRST_COMBAT_DAMAGE', short: 'First strike', abbr: 'FS' },
+  { step: 'COMBAT_DAMAGE', short: 'Damage', abbr: 'CD' },
+  { step: 'END_COMBAT', short: 'End combat', abbr: 'EC' },
+  { step: 'POSTCOMBAT_MAIN', short: 'Main 2', abbr: 'M2' },
+  { step: 'END_TURN', short: 'End step', abbr: 'E' },
+  { step: 'CLEANUP', short: 'Cleanup', abbr: 'CL' },
+] as const;
+
+export function stepLabel(step: string): string {
+  return STEPS.find((s) => s.step === step)?.short ?? step;
+}
+
+/** Prompt accent follows the old panel colour rule (§5.1): combat red, main phases blue, otherwise green. */
+export function promptTone(
+  game: GameView | null,
+  feedback: Feedback | null,
+): 'main' | 'combat' | 'other' | 'idle' {
+  if (!feedback || feedback.mode === 'INFORM' || feedback.mode === 'END') return 'idle';
+  const phase = game?.phase;
+  if (phase === 'COMBAT') return 'combat';
+  if (phase === 'PRECOMBAT_MAIN' || phase === 'POSTCOMBAT_MAIN') return 'main';
+  return 'other';
+}
+
+function cardsOf(view: CardsView | null | undefined): CardView[] {
+  return Object.values(view ?? {});
+}
+
+/** Stack shown top first (§2.2 step 6). */
+export function stackTopFirst(game: GameView | null): CardView[] {
+  return cardsOf(game?.stack).reverse();
+}
+
+export type HandCard = { kind: 'full'; card: CardView } | { kind: 'simple'; card: SimpleCardView };
+
+/** All hands the client may show (§2.2 step 1): own hand, controlled opponents' hands, watched hands. */
+export function handsOf(
+  game: GameView,
+  isPlayer: boolean,
+): { key: string; label: string; cards: HandCard[] }[] {
+  const hands: { key: string; label: string; cards: HandCard[] }[] = [];
+  if (isPlayer) {
+    hands.push({
+      key: 'Your hand',
+      label: 'Your hand',
+      cards: cardsOf(game.myHand).map((card) => ({ kind: 'full', card })),
+    });
+    for (const [name, cards] of Object.entries(game.opponentHands ?? {})) {
+      hands.push({
+        key: name,
+        label: `${name}'s hand`,
+        cards: Object.values(cards).map((card) => ({ kind: 'simple', card })),
+      });
+    }
+  }
+  for (const [name, cards] of Object.entries(game.watchedHands ?? {})) {
+    hands.push({
+      key: name,
+      label: `${name}'s hand`,
+      cards: Object.values(cards).map((card) => ({ kind: 'simple', card })),
+    });
+  }
+  return hands;
+}
+
+/** The priority timer as the old panel drew it: always HH:MM:SS (§6.6). */
+export function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return `${String(h).padStart(2, '0')}:${mm}:${ss}`;
+}
+
+/**
+ * A game object by id, from every zone the client sees (GamePanel.LastGameData.allCardsIndex): what card links
+ * in the log, chat and prompts and the choice dialog's object hints point at.
+ */
+export function findCard(game: GameView | null | undefined, id: string): CardView | null {
+  if (!game || !id) return null;
+  const zones: (Record<string, CardView> | null | undefined)[] = [
+    game.myHand,
+    game.myHelperEmblems,
+    game.stack,
+    ...(game.exiles ?? []).map((e) => e.cards),
+    ...(game.revealed ?? []).map((r) => r.cards),
+    ...(game.lookedAt ?? []).map((l) => l.cards as unknown as Record<string, CardView>),
+  ];
+  for (const player of game.players ?? []) {
+    zones.push(player.battlefield, player.graveyard, player.exile);
+    if (player.topCard?.id === id) return player.topCard;
+    const command = (player.commandList ?? []).find((o) => o.id === id);
+    if (command && (command as { name?: unknown }).name) return command as unknown as CardView;
+  }
+  for (const zone of zones) {
+    const card = zone?.[id];
+    // looked-at cards may be bare set/number views; only full cards can be shown
+    if (card?.name) return card;
+  }
+  return null;
+}
+
+/** "Your turn" / "Mizzix's turn"; none before the first turn, when the game has no active player yet. */
+export function turnText(game: GameView, mine: boolean): string | null {
+  if (mine) return 'Your turn';
+  return game.activePlayerName ? `${game.activePlayerName}'s turn` : null;
+}
+
+/** CardView.showPT: power/toughness is shown for creatures and Vehicles only (the server sends "0" for the rest). */
+export function showsPT(card: Pick<CardView, 'cardTypes' | 'subTypes'>): boolean {
+  return (
+    (card.cardTypes ?? []).includes('CREATURE') || ((card.subTypes ?? []) as string[]).includes('VEHICLE')
+  );
+}

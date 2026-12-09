@@ -1,0 +1,385 @@
+package archmage.bridge.host;
+
+import archmage.bridge.Threads;
+import org.apache.log4j.Logger;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * "Host a server" (RPC target {@code host}): starts an XMage server on this computer, forwards its two ports on the
+ * router (UPnP) and lets them through the firewall, and reports each step as {@code hostStatus} events. Stopping (and
+ * the bridge's exit) removes the router's forwards and ends the server. The firewall rules stay: they only let in
+ * what a running server listens for.
+ * <p>
+ * With {@code -Darchmage.host.dryRun=true} the router and the firewall are only read, never changed (for testing).
+ */
+public final class HostService implements HostRpc {
+
+    private static final Logger LOGGER = Logger.getLogger(HostService.class);
+
+    public static final int DEFAULT_PORT = 17171;
+    public static final int DEFAULT_SECONDARY_PORT = 17179;
+    public static final String DRY_RUN_PROPERTY = "archmage.host.dryRun";
+    private static final long RENEW_HOURS = 6;
+
+    private static final HostStatus.Step NOT_RUNNING = new HostStatus.Step("idle", "Not running.");
+    private static final HostStatus.Step NOT_CHECKED = new HostStatus.Step("idle", "Not checked yet.");
+
+    private final Consumer<HostStatus> publish;
+    private final Path work;
+    private final boolean apply;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(Threads.daemon("archmage-host"));
+    private final ExecutorService steps = Executors.newCachedThreadPool(Threads.daemon("archmage-host-step"));
+    private final ScheduledExecutorService renewals = Executors.newSingleThreadScheduledExecutor(Threads.daemon("archmage-host-renew"));
+
+    // the state; guarded by this
+    private String phase = "idle";
+    private String message = "Not hosting.";
+    private HostStatus.Step server = NOT_RUNNING;
+    private HostStatus.Step router = NOT_CHECKED;
+    private HostStatus.Step firewall = NOT_CHECKED;
+    private List<String> lanAddresses = List.of();
+    private String externalAddress;
+    private boolean internetReady;
+    private int port = DEFAULT_PORT;
+    private int secondaryPort = DEFAULT_SECONDARY_PORT;
+    private String serverAdvice;
+    private String routerAdvice;
+    private String firewallAdvice;
+    private String logFile;
+    /** bumped by each start and stop: work for an earlier one finds it changed and leaves the state alone */
+    private int generation;
+    private HostedServer process;
+    private RouterPorts routerPorts;
+
+    /** {@code publish} sends each new status to the UI; the hosted server lives in {@code <working dir>/server}. */
+    public HostService(Consumer<HostStatus> publish) {
+        this(publish, Path.of("server").toAbsolutePath(), !Boolean.getBoolean(DRY_RUN_PROPERTY));
+    }
+
+    HostService(Consumer<HostStatus> publish, Path work, boolean apply) {
+        this.publish = publish;
+        this.work = work;
+        this.apply = apply;
+        renewals.scheduleAtFixedRate(this::renew, RENEW_HOURS, RENEW_HOURS, TimeUnit.HOURS);
+    }
+
+    @Override
+    public synchronized HostStatus status() {
+        return snapshot();
+    }
+
+    /** The server process is there (starting or running): the bridge should stay up. */
+    public synchronized boolean isRunning() {
+        return process != null && process.isAlive();
+    }
+
+    /** Starts hosting (at once; the steps report as they go). Already starting or running: nothing changes. */
+    @Override
+    public synchronized HostStatus start(HostOptions options) {
+        if (!phase.equals("idle") && !phase.equals("failed")) {
+            return snapshot();
+        }
+        int wantedPort = options != null && options.port() != null ? options.port() : port;
+        int wantedSecondary = options != null && options.secondaryPort() != null ? options.secondaryPort() : secondaryPort;
+        String problem = portsProblem(wantedPort, wantedSecondary);
+        if (problem != null) {
+            throw new IllegalArgumentException(problem);
+        }
+        port = wantedPort;
+        secondaryPort = wantedSecondary;
+        int current = ++generation;
+        phase = "starting";
+        message = "Starting your server…";
+        server = new HostStatus.Step("working", "Starting the server…");
+        router = new HostStatus.Step("working", "Looking for your router…");
+        firewall = new HostStatus.Step("working", "Checking the firewall…");
+        lanAddresses = LanAddresses.ipv4().stream().map(InetAddress::getHostAddress).collect(Collectors.toList());
+        externalAddress = null;
+        internetReady = false;
+        serverAdvice = null;
+        routerAdvice = null;
+        firewallAdvice = null;
+        logFile = null;
+        publishLocked();
+        worker.execute(() -> launch(current));
+        return snapshot();
+    }
+
+    /** Stops hosting: removes the router's forwards and ends the server (at once; idle once done). */
+    @Override
+    public synchronized HostStatus stop() {
+        if (phase.equals("idle") || phase.equals("stopping")) {
+            return snapshot();
+        }
+        int current = ++generation;
+        phase = "stopping";
+        message = "Stopping your server…";
+        publishLocked();
+        worker.execute(() -> {
+            teardown();
+            synchronized (this) {
+                if (generation == current) {
+                    toIdle();
+                    publishLocked();
+                }
+            }
+        });
+        return snapshot();
+    }
+
+    /** For the bridge's shutdown hook: removes the forwards and ends the server now. */
+    public void shutdown() {
+        synchronized (this) {
+            generation++;
+        }
+        teardown();
+        worker.shutdownNow();
+        steps.shutdownNow();
+        renewals.shutdownNow();
+    }
+
+    static String portsProblem(int port, int secondaryPort) {
+        if (port < 1024 || port > 65535 || secondaryPort < 1024 || secondaryPort > 65535) {
+            return "Ports must be whole numbers from 1024 to 65535.";
+        }
+        if (port == secondaryPort) {
+            return "The two ports must be different.";
+        }
+        return null;
+    }
+
+    private void launch(int current) {
+        int mainPort;
+        int callbackPort;
+        synchronized (this) {
+            if (generation != current) {
+                return;
+            }
+            mainPort = port;
+            callbackPort = secondaryPort;
+        }
+        HostedServer hosted;
+        try {
+            ServerFiles.Distribution dist = ServerFiles.locate();
+            Path java = HostedServer.java();
+            hosted = new HostedServer(work, HostedServer.command(java, dist.serverJar(), HostedServer.maxHeapMb()));
+            hosted.stopLeftover();
+            for (int p : List.of(mainPort, callbackPort)) {
+                if (!isFree(p)) {
+                    fail(current, "Port " + p + " is already in use by another program (maybe another XMage server)."
+                            + " Choose other ports and try again.", null);
+                    return;
+                }
+            }
+            ServerFiles.prepare(dist, work, mainPort, callbackPort);
+            synchronized (this) {
+                if (generation != current) {
+                    return;
+                }
+                process = hosted;
+                logFile = hosted.logFile().toString();
+                hosted.start(listener(current, mainPort));
+            }
+            steps.execute(() -> openRouter(current, mainPort, callbackPort));
+            steps.execute(() -> openFirewall(current, mainPort, callbackPort, java));
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("Hosting failed to start", e);
+            fail(current, "The server couldn't start: " + e.getMessage(), null);
+        }
+    }
+
+    private HostedServer.Listener listener(int current, int mainPort) {
+        return new HostedServer.Listener() {
+            @Override
+            public void preparingCards() {
+                synchronized (HostService.this) {
+                    if (generation == current && phase.equals("starting")) {
+                        phase = "preparingCards";
+                        message = "Preparing cards (first start takes a minute or two)…";
+                        server = new HostStatus.Step("working", "Preparing cards (first start takes a minute or two)…");
+                        publishLocked();
+                    }
+                }
+            }
+
+            @Override
+            public void started() {
+                synchronized (HostService.this) {
+                    if (generation == current && (phase.equals("starting") || phase.equals("preparingCards"))) {
+                        phase = "running";
+                        message = "Hosting.";
+                        server = new HostStatus.Step("ok", "Running on port " + mainPort + ".");
+                        publishLocked();
+                    }
+                }
+            }
+
+            @Override
+            public void ended(boolean failedToStart, int exitCode, String tail) {
+                LOGGER.warn("The hosted server ended (exit " + exitCode + "):\n" + tail);
+                fail(current, failedToStart
+                        ? "The server couldn't start." + lastError(tail)
+                        : "The server stopped unexpectedly" + (exitCode >= 0 ? " (exit code " + exitCode + ")." : "."),
+                        "The server's log may say why. If it keeps happening, restart Archmage and host again.");
+            }
+        };
+    }
+
+    private static String lastError(String tail) {
+        return Stream.of(tail.split("\n"))
+                .filter(l -> l.startsWith("FATAL") || l.startsWith("ERROR"))
+                .reduce((a, b) -> b)
+                .map(l -> " " + l.replaceFirst("^\\w+\\s+\\S+\\s+\\S+\\s+", "").replaceFirst("\\s+=>\\[.*$", "").trim())
+                .orElse("");
+    }
+
+    /** The server failed: removes the forwards, ends the process, and says so. */
+    private void fail(int current, String why, String advice) {
+        synchronized (this) {
+            if (generation != current) {
+                return;
+            }
+            phase = "failed";
+            message = "The server couldn't start.";
+            server = new HostStatus.Step("error", why);
+            serverAdvice = advice;
+            if (router.state().equals("working")) {
+                router = new HostStatus.Step("idle", "Not checked.");
+            }
+            if (firewall.state().equals("working")) {
+                firewall = new HostStatus.Step("idle", "Not checked.");
+            }
+            publishLocked();
+        }
+        worker.execute(this::teardown);
+    }
+
+    private void openRouter(int current, int mainPort, int callbackPort) {
+        RouterPorts ports = new RouterPorts(RouterPorts.lanDiscovery(), UpnpGateway.newHttpClient(), apply);
+        synchronized (this) {
+            if (generation != current) {
+                return;
+            }
+            routerPorts = ports;
+        }
+        RouterPorts.Outcome outcome = ports.open(List.of(mainPort, callbackPort));
+        synchronized (this) {
+            if (generation != current) {
+                // stopped meanwhile: the teardown may have run before these forwards were made
+                steps.execute(ports::close);
+                return;
+            }
+            router = new HostStatus.Step(outcome.state(), outcome.message());
+            routerAdvice = outcome.advice();
+            externalAddress = outcome.externalAddress() == null || outcome.externalAddress().isEmpty()
+                    ? null : outcome.externalAddress();
+            internetReady = outcome.internetReady();
+            if (outcome.lanAddress() != null) {
+                List<String> reordered = new ArrayList<>(lanAddresses);
+                reordered.remove(outcome.lanAddress());
+                reordered.add(0, outcome.lanAddress());
+                lanAddresses = List.copyOf(reordered);
+            }
+            publishLocked();
+        }
+    }
+
+    private void openFirewall(int current, int mainPort, int callbackPort, Path java) {
+        Firewall.Outcome outcome = Firewall.system(work, apply).allow(mainPort, callbackPort, java, waiting -> {
+            synchronized (this) {
+                if (generation == current) {
+                    firewall = new HostStatus.Step("working", waiting);
+                    publishLocked();
+                }
+            }
+        });
+        synchronized (this) {
+            if (generation != current) {
+                return;
+            }
+            firewall = new HostStatus.Step(outcome.state(), outcome.message());
+            firewallAdvice = outcome.advice();
+            publishLocked();
+        }
+    }
+
+    private void teardown() {
+        RouterPorts ports;
+        HostedServer hosted;
+        synchronized (this) {
+            ports = routerPorts;
+            hosted = process;
+            routerPorts = null;
+            process = null;
+        }
+        if (ports != null) {
+            ports.close();
+        }
+        if (hosted != null) {
+            hosted.stop();
+        }
+    }
+
+    private void renew() {
+        RouterPorts ports;
+        synchronized (this) {
+            ports = routerPorts;
+        }
+        if (ports != null) {
+            ports.renew();
+        }
+    }
+
+    private void toIdle() {
+        phase = "idle";
+        message = "Not hosting.";
+        server = NOT_RUNNING;
+        router = NOT_CHECKED;
+        firewall = NOT_CHECKED;
+        externalAddress = null;
+        internetReady = false;
+        serverAdvice = null;
+        routerAdvice = null;
+        firewallAdvice = null;
+    }
+
+    /**
+     * A port the server can bind on every interface. The JDK's default address reuse is the server's own: connections
+     * of a server stopped a moment ago (TIME_WAIT) don't count, a listening program does.
+     */
+    private static boolean isFree(int port) {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.bind(new InetSocketAddress(port));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private HostStatus snapshot() {
+        String advice = Stream.of(serverAdvice, routerAdvice, firewallAdvice)
+                .filter(Objects::nonNull).collect(Collectors.joining("\n\n"));
+        return new HostStatus(phase, message, server, router, firewall, lanAddresses, externalAddress, internetReady,
+                port, secondaryPort, advice.isEmpty() ? null : advice, logFile);
+    }
+
+    /** under the lock, so events go out in the order the state changed */
+    private void publishLocked() {
+        publish.accept(snapshot());
+    }
+}

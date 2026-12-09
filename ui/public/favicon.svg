@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- the Archmage sigil (same as Sigil in src/features/home/HomeScreen.tsx), ring a touch heavier for tab size -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3dfae"/>
+      <stop offset="0.5" stop-color="#e2b356"/>
+      <stop offset="1" stop-color="#a87d2c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="24" cy="24" r="21.5" fill="none" stroke="url(#g)" stroke-width="2.5" opacity="0.8"/>
+  <path d="M24 6 L28 20 L42 24 L28 28 L24 42 L20 28 L6 24 L20 20 Z" fill="url(#g)"/>
+  <path d="M24 14 L26 22 L34 24 L26 26 L24 34 L22 26 L14 24 L22 22 Z" fill="#14161a" opacity="0.55"/>
+</svg>

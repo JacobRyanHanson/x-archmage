@@ -1,0 +1,22 @@
+ARCHMAGE FOR macOS - READ ME FIRST
+==================================
+
+STARTING ARCHMAGE
+-----------------
+1. Double-click the downloaded zip to extract it (Safari may have done this).
+2. Drag Archmage.app to your Applications folder (optional, recommended).
+3. The first time only: right-click (or Control-click) Archmage.app and choose
+    Open, then click Open in the dialog.
+    On macOS 15 (Sequoia) and later, if there is no Open button: double-click
+    Archmage.app once, then go to System Settings > Privacy & Security, scroll
+    down to "Archmage was blocked..." and click Open Anyway.
+4. After that, double-click Archmage.app as usual. It opens in your web
+    browser after a few seconds, and shows an icon in the menu bar
+    (Open Archmage / Quit Archmage).
+
+Archmage is not notarized by Apple (that needs a paid developer account),
+which is why macOS asks for step 3.
+
+If macOS says Archmage "is damaged and can't be opened", run this once in
+Terminal (adjust the path if the app is elsewhere), then open it again:
+    xattr -dr com.apple.quarantine /Applications/Archmage.app

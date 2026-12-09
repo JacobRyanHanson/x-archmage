@@ -1,0 +1,145 @@
+/**
+ * Connect / disconnect flow, mirroring SessionHandler + ConnectDialog of the former client
+ * (docs/spec/client-behavior.md §1.6–1.7).
+ */
+import { bridgeApi, session, errorMessage } from '@/bridge/client';
+import { useApp } from './app';
+import { currentServer, usePrefs, type ServerEntry } from './prefs';
+
+export type GamePrefs = Record<string, unknown>;
+
+let cachedDefaults: GamePrefs | null = null;
+
+/** Server-relevant preferences: the old client's effective defaults with the user's overrides on top. */
+export async function gamePrefs(): Promise<GamePrefs> {
+  cachedDefaults ??= await bridgeApi<GamePrefs>('getDefaultGamePrefs');
+  return { ...cachedDefaults, ...(usePrefs.getState().userData ?? {}) };
+}
+
+function restoreKey(host: string, username: string): string {
+  return `${host.toLowerCase()}|${username}`;
+}
+
+function restoreSessions(): Record<string, string> {
+  return JSON.parse(localStorage.getItem('archmage.restoreSessions') ?? '{}') as Record<string, string>;
+}
+
+function saveRestoreSession(host: string, username: string, sessionId: string | null): void {
+  const all = restoreSessions();
+  if (sessionId) all[restoreKey(host, username)] = sessionId;
+  else delete all[restoreKey(host, username)];
+  localStorage.setItem('archmage.restoreSessions', JSON.stringify(all));
+}
+
+function knownUsernames(): string {
+  const { username } = usePrefs.getState();
+  return username ? `,${username}` : '';
+}
+
+export async function connectToServer(
+  server: ServerEntry,
+  username: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const app = useApp.getState();
+  useApp.setState({ connection: 'connecting' });
+  try {
+    const prefs = await gamePrefs();
+    const connection = await bridgeApi(
+      'newConnection',
+      server.host,
+      server.port,
+      username,
+      password,
+      knownUsernames(),
+      prefs,
+    );
+    // a reloaded page finds the bridge still logged in, which the old client never was when it connected:
+    // SessionImpl.connectStart would then end that session for good (and with it the user's games), so step
+    // away from it the way "Wait for me" does and let the restore id below pick it up again (User.onReconnect
+    // resends the open tables and games)
+    if (await session<boolean>('isConnected').catch(() => false))
+      await session('connectStop', false, true).catch(() => undefined);
+    const restoreId = restoreSessions()[restoreKey(server.host, username)];
+    if (restoreId) await session('setRestoreSessionId', restoreId);
+    const ok = await session<boolean>('connectStart', connection);
+    if (!ok) {
+      const error = (await session<string | null>('getLastError')) ?? 'Unable to connect to server.';
+      // keep=true: the stored restore id survives a failed attempt (SessionHandler.connect)
+      await session('connectStop', false, true).catch(() => undefined);
+      useApp.setState({ connection: 'offline' });
+      return { ok: false, error: error || 'Unable to connect to server.' };
+    }
+    saveRestoreSession(server.host, username, await session<string>('getSessionId'));
+    lastConnection = { server, username, password };
+    const mainRoomId = await session<string>('getMainRoomId');
+    useApp.setState({
+      connection: 'online',
+      username,
+      serverLabel: `${server.name || server.host}`,
+      mainRoomId,
+    });
+    app.navigate({ screen: 'lobby' });
+    return { ok: true };
+  } catch (error) {
+    useApp.setState({ connection: 'offline' });
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+/** the last successful login, kept in memory only, for "Reconnect" after a lost connection */
+let lastConnection: { server: ServerEntry; username: string; password: string } | null = null;
+
+/**
+ * "Connection lost" → Reconnect (CLIENT_RECONNECT → MageFrame.performConnect(true)): the same server and login
+ * again; a failure is reported as the old client did ("Unable connect to server: …").
+ */
+export async function reconnect(): Promise<void> {
+  if (!lastConnection) return;
+  const { server, username, password } = lastConnection;
+  const result = await connectToServer(server, username, password);
+  if (!result.ok) useApp.getState().showMessage('Message', `Unable connect to server: ${result.error}`);
+}
+
+/**
+ * User-initiated disconnect. `keepGames` = "Wait for me": the server keeps tables alive for a reconnect
+ * (CLIENT_DISCONNECT_KEEP_GAMES); otherwise the stored restore session is dropped (CLIENT_DISCONNECT_FULL).
+ */
+export async function disconnect(keepGames: boolean): Promise<void> {
+  await session('connectStop', false, keepGames).catch(() => undefined);
+  const { username } = useApp.getState();
+  const server = currentServer(usePrefs.getState());
+  if (!keepGames && server && username) saveRestoreSession(server.host, username, null);
+  useApp.getState().notify({
+    tone: 'info',
+    title: keepGames ? 'You have disconnected and have a few minutes to reconnect' : 'You have disconnected',
+  });
+}
+
+/** Sends the full UserData after a preference change (updatePreferencesForServer always takes the whole object). */
+export async function pushPreferencesToServer(): Promise<void> {
+  if (useApp.getState().connection !== 'online') return;
+  const userData = await bridgeApi('newUserData', await gamePrefs());
+  await session('updatePreferencesForServer', userData);
+}
+
+export type StopTurn = 'yourTurn' | 'opponentTurn';
+export type StopStep = 'upkeep' | 'draw' | 'main1' | 'beforeCombat' | 'endOfCombat' | 'main2' | 'endOfTurn';
+
+/**
+ * Toggles one per-step stop (UserSkipPrioritySteps, §7.3), persists it like the old preferences dialog did,
+ * and sends the full UserData to the server (updatePreferencesForServer).
+ */
+export async function setStepStop(turn: StopTurn, step: StopStep, stop: boolean): Promise<void> {
+  const current = await gamePrefs();
+  const steps = { ...(current[turn] as Record<string, boolean>), [step]: stop };
+  const prefs = usePrefs.getState();
+  prefs.set('userData', { ...(prefs.userData ?? {}), [turn]: steps });
+  await pushPreferencesToServer();
+}
+
+/** Stores a server-relevant preference without sending UserData (popup toggles that have their own PlayerAction). */
+export function rememberGamePref(key: string, value: unknown): void {
+  const prefs = usePrefs.getState();
+  prefs.set('userData', { ...(prefs.userData ?? {}), [key]: value });
+}

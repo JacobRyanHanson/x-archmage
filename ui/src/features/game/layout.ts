@@ -1,0 +1,172 @@
+/**
+ * The table's geometry, in one place for the components that draw it and the fitter that sizes it.
+ *
+ * Battlefield auto-fit: every permanent stays visible as a full card — never overlapping, never hidden. Cards shrink
+ * as a board grows, down to READABLE_WIDTH. Each board also reports the height it needs at that size
+ * (neededHeight), and the table gives every board at least that much, scrolling as a whole when the boards don't
+ * all fit. Rows wrap when wide. Pure so it can be tested and reused for any number of players.
+ */
+import type { CSSProperties } from 'react';
+import { CARD_RATIO } from '@/components/mtg/cardGeometry';
+import type { BattlefieldRows, PermanentGroup } from './model';
+
+/** how much of each attachment shows above the permanent it is attached to */
+export const ATTACHMENT_PEEK = 22;
+/** px between permanents (and between the lines they wrap onto) */
+export const ITEM_GAP = 8;
+/** the extra space between a board's segments (lands | other permanents), on top of the gaps either side */
+export const SEGMENT_GAP = 12;
+const GROUP_GAP = ITEM_GAP + SEGMENT_GAP + ITEM_GAP;
+/** smallest card that stays legible (art, P/T badge, counters) */
+export const READABLE_WIDTH = 60;
+
+/** each card behind a stack's front card peeks out this far up and to the right */
+export const STACK_STEP = 4;
+/** at most this many cards show behind a stack's front card */
+const STACK_BEHIND_MAX = 3;
+/** an attacker steps this far toward its defender (Arena) */
+export const ATTACK_STEP = 10;
+/** a hovered or focused permanent rises this far */
+export const HOVER_LIFT = 4;
+/** the combat outline drawn around a highlighted permanent (markClass: outline-2 outline-offset-2) */
+export const COMBAT_OUTLINE = 4;
+
+/* The least room the table gives (GameScreen shares out the rest). */
+/** an opponent's board, however few cards it has */
+export const MIN_BOARD_HEIGHT = 110;
+/** beside your board, the opponents' area keeps their plates (at least this tall) and a line of readable cards */
+export const MIN_PLATE_HEIGHT = 57;
+export const MIN_CARD_LINE_HEIGHT = 130;
+/** your board: never shorter than this open, and this tall folded (one short line that scrolls) */
+export const MIN_MY_BOARD_HEIGHT = 150;
+export const FOLDED_BOARD_HEIGHT = 140;
+
+/** always even, like the widths fitLayout picks: a card centred on its footprint then sits on whole pixels */
+function tileHeight(width: number): number {
+  return 2 * Math.round((width * CARD_RATIO) / 2);
+}
+
+/** whether the browser supports CSS `zoom` (the battlefield zoom uses it, else scales the card sizes) */
+export const CSS_ZOOM = typeof CSS !== 'undefined' && CSS.supports('zoom', '2');
+
+/**
+ * The CSS variables a permanent's size is drawn from (card width and height in px). The battlefield sets them once
+ * for all its cards, so a resize restyles the cards without re-rendering them.
+ */
+export function tileSizeVars(width: number): CSSProperties {
+  return { ['--tw' as string]: `${width}px`, ['--th' as string]: `${tileHeight(width)}px` };
+}
+
+/** how many cards show behind a stack's front card */
+export function stackDepth(group: PermanentGroup): number {
+  return Math.min(group.members.length - 1, STACK_BEHIND_MAX);
+}
+
+/** Footprint of a tile at `width` (tapped cards are landscape): its stack and attachments included. */
+export function footprint(group: PermanentGroup, width: number): { w: number; h: number } {
+  const depth = stackDepth(group) * STACK_STEP;
+  const height = tileHeight(width);
+  const tapped = group.top.tapped;
+  return {
+    w: (tapped ? height : width) + depth,
+    h: (tapped ? width : height) + group.attachments.length * ATTACHMENT_PEEK + depth,
+  };
+}
+
+/** The same footprint as CSS lengths from the card size variables (tileSizeVars), as PermanentTile draws it. */
+export function footprintCss(group: PermanentGroup): { w: string; h: string } {
+  const depth = stackDepth(group) * STACK_STEP;
+  const tapped = group.top.tapped;
+  return {
+    w: `calc(${tapped ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
+    h: `calc(${tapped ? 'var(--tw)' : 'var(--th)'} + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
+  };
+}
+
+/** Height needed for one visual row (wrapping into lines when wider than `available`). */
+function rowHeight(segments: PermanentGroup[][], width: number, available: number): number {
+  let total = 0;
+  let lineWidth = 0;
+  let lineHeight = 0;
+  segments.forEach((segment, s) => {
+    segment.forEach((group, i) => {
+      const size = footprint(group, width);
+      const gap = lineWidth === 0 ? 0 : i === 0 && s > 0 ? GROUP_GAP : ITEM_GAP;
+      // a few px of slack: the browser wraps on sub-pixel sizes, a hair earlier than exact arithmetic
+      if (lineWidth > 0 && lineWidth + gap + size.w > available - 4) {
+        total += lineHeight + ITEM_GAP;
+        lineWidth = size.w;
+        lineHeight = size.h;
+      } else {
+        lineWidth += gap + size.w;
+        lineHeight = Math.max(lineHeight, size.h);
+      }
+    });
+  });
+  return total + lineHeight;
+}
+
+function layoutHeight(rows: BattlefieldRows, width: number, availableWidth: number, merged = false): number {
+  if (merged) return rowHeight([rows.creatures, rows.lands, rows.other], width, availableWidth);
+  const creatures = rowHeight([rows.creatures], width, availableWidth);
+  const base = rowHeight([rows.lands, rows.other], width, availableWidth);
+  // the line break between them sits in the list's own row gap: one gap above it and one below
+  return creatures + base + (creatures && base ? 2 * ITEM_GAP : 0);
+}
+
+export interface BoardFit {
+  width: number;
+  /** creatures and lands share one wrapping row */
+  merged: boolean;
+}
+
+const canMerge = (rows: BattlefieldRows) =>
+  rows.creatures.length > 0 && rows.lands.length + rows.other.length > 0;
+
+/**
+ * Height a board needs to show every card at `min` px wide (READABLE_WIDTH, scaled by the table zoom); the table
+ * gives it at least this.
+ */
+export function neededHeight(rows: BattlefieldRows, availableWidth: number, min = READABLE_WIDTH): number {
+  if (availableWidth <= 0) return 0;
+  const split = layoutHeight(rows, min, availableWidth);
+  return canMerge(rows) ? Math.min(split, layoutHeight(rows, min, availableWidth, true)) : split;
+}
+
+/**
+ * The biggest cards that fit: creatures and lands on separate rows (a duel's usual look) whenever that fits at a
+ * readable size, otherwise one shared wrapping row (short multiplayer panes). The table always grants at least
+ * neededHeight, so one of them fits at READABLE_WIDTH.
+ */
+export function fitLayout(
+  rows: BattlefieldRows,
+  max: number,
+  availableWidth: number,
+  availableHeight: number,
+  /** the smallest width the table makes room for (READABLE_WIDTH, scaled by the table zoom) */
+  min = READABLE_WIDTH,
+): BoardFit {
+  if (availableWidth <= 0 || availableHeight <= 0) return { width: max, merged: false };
+  const largest = (merged: boolean) => {
+    // even widths only (see tileHeight)
+    for (let width = 2 * Math.floor(max / 2); width >= Math.min(min, max); width -= 2) {
+      if (layoutHeight(rows, width, availableWidth, merged) <= availableHeight) return width;
+    }
+    return 0;
+  };
+  const split = largest(false);
+  if (split) return { width: split, merged: false };
+  const merged = canMerge(rows) ? largest(true) : 0;
+  if (merged) return { width: merged, merged: true };
+  // not granted its height (your own board on a very full table, or the table still catching up): smaller still
+  for (let width = 2 * Math.floor(min / 2) - 2; width >= Math.min(40, min - 2); width -= 2) {
+    if (layoutHeight(rows, width, availableWidth) <= availableHeight) return { width, merged: false };
+    if (canMerge(rows) && layoutHeight(rows, width, availableWidth, true) <= availableHeight)
+      return { width, merged: true };
+  }
+  const width = Math.min(max, 40);
+  const mergedSmaller =
+    canMerge(rows) &&
+    layoutHeight(rows, width, availableWidth, true) < layoutHeight(rows, width, availableWidth);
+  return { width, merged: mergedSmaller };
+}

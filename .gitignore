@@ -1,0 +1,60 @@
+# build output
+**/target
+!engine/core/src/main/java/mage/target
+/deploy
+/temp
+ui/dist
+ui/*.tsbuildinfo
+node_modules
+
+# runtime data: card databases, saved games, bridge working dir (db/, images/, decks/)
+engine/*/db/
+engine/*/saved/
+/bridge-data/
+/db/
+/images/
+/decks/
+
+# logs and logs rotation
+*.log
+*.log.*
+*/gamelogs
+*/gamelogsJson
+*/gamesHistory
+
+# engine/server
+engine/server/config/init.txt
+engine/server/extensions
+
+# engine/verify: downloadable mtgjson files
+engine/verify/*.zip
+engine/verify/*.json
+
+# tools
+__pycache__
+tools/cards/data
+
+# IDEs and OS
+.idea
+*.iml
+.vscode
+.history
+.metadata
+.project
+.settings
+.factorypath
+**/bin
+**/out
+**/nb-configuration.xml
+.DS_Store
+
+# local env
+.env
+.env.*
+!.env.example
+
+# lint reports
+megalinter-reports/
+
+# dev tools
+.devcontainer/**/*lock.json
