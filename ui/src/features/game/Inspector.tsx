@@ -1,14 +1,17 @@
 /**
  * Large card preview after a hover delay (Arena/MTGO): straight above the element it was asked to stand over (a card
  * raised from your hand) when that fits, else beside the cursor on whichever side has room, kept inside the window,
- * so it never covers what you are pointing at. Holding Q (or Alt+E as in XMage) zooms to full height. Rules text is
- * shown from live server data, so modified cards (lost abilities, counters, changed types) read correctly.
+ * so it never covers what you are pointing at. Holding the enlarge key (Q or Alt+E, set in Preferences → Hotkeys)
+ * zooms to full height. Rules text is shown from live server data, so modified cards (lost abilities, counters,
+ * changed types) read correctly.
  *
- * Clicking a card pins its preview: it stays open, ignores hover, and accepts the pointer so rules terms and
- * symbols can be hovered for explanations. Clicking anywhere else (or Esc, see layers.ts) closes it.
+ * A card's right-click menu (CardMenu) pins its preview: it stays open, ignores hover, and accepts the pointer so rules
+ * terms and symbols can be hovered for explanations. Clicking anywhere else (or Esc, see layers.ts) closes it. A card
+ * with another side shows it small under the card; the menu, or clicking that small card once pinned, flips the
+ * preview over to it (faces.ts).
  */
 import clsx from 'clsx';
-import { Pin } from 'lucide-react';
+import { FlipHorizontal2, Pin } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,7 +26,11 @@ import {
   TermHintContext,
   type TermHint,
 } from '@/components/mtg/RichText';
+import { FLIP_PILL, flipsUpsideDown, otherFaceName, otherFaceOf } from '@/components/mtg/faces';
+import { KeyHint } from '@/components/ui/KeyHint';
 import { useTypeLine } from '@/components/mtg/typeLine';
+import { shortcutOf } from '@/state/hotkeys';
+import { Tooltip } from '@/components/ui/primitives';
 import { CounterPills } from './cards';
 import { findCard, showsPT } from './model';
 import { observeSize } from './resize';
@@ -33,6 +40,7 @@ export function Inspector({ game }: { game: GameView }) {
   const inspected = useTable((s) => s.inspected);
   const zoomed = useTable((s) => s.zoomed);
   const pinned = useTable((s) => s.pinned);
+  const otherSide = useTable((s) => s.otherSide);
   // the card as the game has it now, so a pinned preview follows the game (tapping, counters, damage)
   const card = inspected ? (findCard(game, inspected.card.id) ?? inspected.card) : null;
   const box = useRef<HTMLDivElement>(null);
@@ -40,6 +48,8 @@ export function Inspector({ game }: { game: GameView }) {
   const image = useRef<HTMLDivElement>(null);
   /** where the preview sits (its top-left corner, window px) */
   const at = useRef({ left: 0, top: 0 });
+  /** a pinned preview the player has dragged stays where they put it */
+  const dragged = useRef(false);
   const moveTo = (left: number, top: number) => {
     const el = box.current;
     if (!el) return;
@@ -53,9 +63,9 @@ export function Inspector({ game }: { game: GameView }) {
     if (!pinned) return;
     const outside = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      // a right-click on a card is its pin toggle (pinHandler), which decides for itself
+      // a right-click on a card opens its menu (menuHandler), which pins, flips or leaves the preview as chosen
       if (event.button === 2 && target?.closest?.('[data-object-id], [data-hand-hit]')) return;
-      if (!target?.closest?.('[data-inspector]')) useTable.getState().unpin();
+      if (!target?.closest?.('[data-inspector], [data-keeps-preview]')) useTable.getState().unpin();
     };
     document.addEventListener('pointerdown', outside, true);
     return () => document.removeEventListener('pointerdown', outside, true);
@@ -98,7 +108,8 @@ export function Inspector({ game }: { game: GameView }) {
   // a pinned preview can be dragged anywhere by any of its panels (kept inside the window)
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     const el = box.current;
-    if (!pinned || !el || event.button !== 0) return;
+    // a button in it (the other side's flip) is pressed, not dragged
+    if (!pinned || !el || event.button !== 0 || (event.target as Element).closest('button')) return;
     event.preventDefault(); // no text selection while dragging
     const from = { x: event.clientX, y: event.clientY, ...at.current };
     const target = event.target as Element;
@@ -112,6 +123,7 @@ export function Inspector({ game }: { game: GameView }) {
       );
       const top = Math.min(Math.max(EDGE, from.top + e.clientY - from.y), vh - DRAG_KEEP);
       moveTo(left, top);
+      dragged.current = true;
     };
     const end = () => {
       target.removeEventListener('pointermove', move as EventListener);
@@ -127,6 +139,16 @@ export function Inspector({ game }: { game: GameView }) {
   useLayoutEffect(() => {
     if (shown) place();
   }, [shown, place]);
+  // a pinned preview that gets a new size (its content arriving after it was placed, or turned to its other side)
+  // is placed again, until it has been dragged somewhere of the player's choosing
+  useLayoutEffect(() => {
+    if (!shown || !pinned) {
+      dragged.current = false;
+      return;
+    }
+    const el = box.current;
+    return el ? observeSize(el, () => (dragged.current ? undefined : place())) : undefined;
+  }, [shown, pinned, place]);
   // then it follows the pointer, until it is pinned
   useLayoutEffect(() => {
     if (!shown || pinned) return;
@@ -156,14 +178,20 @@ export function Inspector({ game }: { game: GameView }) {
       <AnimatePresence mode="wait">
         {card ? (
           <motion.div
-            key={card.id}
+            key={`${card.id}:${otherSide}`}
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
             transition={{ duration: 0.16, ease: [0.05, 0.7, 0.1, 1] }}
             className={clsx('flex items-start gap-3', flipped && 'flex-row-reverse')}
           >
-            <InspectorBody card={card} zoomed={zoomed} pinned={pinned} imageRef={image} />
+            <InspectorBody
+              card={card}
+              otherSide={otherSide}
+              zoomed={zoomed}
+              pinned={pinned}
+              imageRef={image}
+            />
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -194,20 +222,29 @@ const panel =
 
 function InspectorBody({
   card,
+  otherSide,
   zoomed,
   pinned,
   imageRef,
 }: {
   card: CardView;
+  /** show the card's other side (faces.ts) */
+  otherSide: boolean;
   zoomed: boolean;
   pinned: boolean;
   imageRef: React.Ref<HTMLDivElement>;
 }) {
   // the glossary term under the pointer, explained in its own panel under the card text
   const [hint, setHint] = useState<TermHint | null>(null);
-  const permanent = card as Partial<PermanentView>;
-  const typeLine = useTypeLine(card);
-  const back = card.secondCardFace && !card.transformed ? card.secondCardFace : null;
+  // the side shown: the card, or its other side (a flip card's is itself upside down)
+  const other = otherFaceOf(card);
+  const upsideDown = flipsUpsideDown(card);
+  const turnable = !!other || upsideDown;
+  const face = otherSide && other ? other : card;
+  const faceName = otherSide && upsideDown ? card.alternateName : face.displayName || face.name;
+  // the board state (damage, counters) belongs to the card as it is in play, not to its other side
+  const permanent = (face === card ? card : {}) as Partial<PermanentView>;
+  const typeLine = useTypeLine(face);
   const width = zoomed ? 'min(46vh, 420px)' : 'min(34vh, 300px)';
   // only the visible pieces take the pointer (and count as "inside"); the gaps between them are click-through
   const hit = pinned ? { 'data-inspector': '', className: 'pointer-events-auto' } : {};
@@ -216,12 +253,12 @@ function InspectorBody({
       <div ref={imageRef} className="flex flex-col items-start gap-2">
         <div {...hit} className={clsx('relative', pinned && 'pointer-events-auto')}>
           <CardImage
-            card={card}
+            card={face}
             version="large"
             displayWidth={zoomed ? 420 : 300}
             shaped
             className="shadow-[0_24px_60px_rgb(0_0_0/0.65),0_0_0_1px_var(--color-line-strong)]"
-            style={{ width }}
+            style={{ width, rotate: otherSide && upsideDown ? '180deg' : undefined }}
           />
           {/* on the card's corner, clear of the rules text, so pinning never moves or re-wraps anything */}
           {/* its explanation shows in the hint panel under the rules, like a rules term's (a tooltip when zoomed) */}
@@ -229,7 +266,7 @@ function InspectorBody({
             {pinned ? (
               <HintTarget
                 term="Pinned"
-                help="This preview stays open. Right-click the card again, click anywhere else or press Esc to close it."
+                help="This preview stays open. Click anywhere else, press Esc or right-click the card and unpin it to close it."
               >
                 <span className="absolute -top-2 -right-2 z-10 flex size-5 cursor-help items-center justify-center rounded-full bg-accent text-on-accent shadow-pop">
                   <Pin className="size-3" strokeWidth={2.5} />
@@ -237,65 +274,117 @@ function InspectorBody({
               </HintTarget>
             ) : null}
           </TermHintContext.Provider>
-        </div>
-        {back && !zoomed ? (
-          <div {...hit}>
-            <CardImage
-              card={back}
-              version="normal"
-              displayWidth={136}
-              shaped
-              className="opacity-90 shadow-pop"
-              style={{ width: `calc(${width} * 0.45)` }}
+          {/* zoomed there is no text column: the Flip pill sits on the card's bottom right instead */}
+          {turnable && zoomed ? (
+            <FlipButton
+              card={card}
+              turned={otherSide}
+              pinned={pinned}
+              className="absolute right-2.5 bottom-2.5 z-10"
             />
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {!zoomed ? (
         <TermHintContext.Provider value={setHint}>
-          <div className="relative w-64">
-            <div {...hit} className={clsx(panel, 'relative', pinned && 'pointer-events-auto')}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-[15px] leading-tight font-semibold text-fg">
-                  {card.displayName || card.name}
-                </h3>
-                <ManaCost cost={card.manaCostLeftStr} size="sm" className="mt-0.5" />
-              </div>
-              {typeLine ? <p className="mt-1 text-xs text-fg-2">{typeLine}</p> : null}
-              {(card.rules ?? []).length ? (
-                <div className="mt-2.5 flex flex-col gap-1.5 border-t border-line pt-2.5 text-[12.5px] leading-snug text-fg">
-                  {card.rules.map((rule, i) => (
-                    <p key={i}>
-                      <RichText text={rule} self={card.displayName || card.name} glossary />
-                    </p>
-                  ))}
+          <div className="flex w-64 flex-col items-start gap-2">
+            <div className="relative w-full">
+              <div {...hit} className={clsx(panel, 'relative', pinned && 'pointer-events-auto')}>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-display text-[15px] leading-tight font-semibold text-fg">{faceName}</h3>
+                  <ManaCost cost={face.manaCostLeftStr} size="sm" className="mt-0.5" />
                 </div>
-              ) : null}
-              <CardFacts card={card} permanent={permanent} />
+                {typeLine ? <p className="mt-1 text-xs text-fg-2">{typeLine}</p> : null}
+                {(face.rules ?? []).length ? (
+                  <div className="mt-2.5 flex flex-col gap-1.5 border-t border-line pt-2.5 text-[12.5px] leading-snug text-fg">
+                    {face.rules.map((rule, i) => (
+                      <p key={i}>
+                        <RichText text={rule} self={face.displayName || face.name} glossary />
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+                <CardFacts card={face} permanent={permanent} />
+              </div>
+              {/* under the text, out of the flow so nothing above moves: the term's hint, then the Flip pill */}
+              <div className="absolute inset-x-0 top-full z-10 mt-2 flex flex-col items-start gap-2">
+                <AnimatePresence>
+                  {hint ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                      transition={{ duration: 0.14, ease: [0.05, 0.7, 0.1, 1] }}
+                      className={clsx(panel, 'w-full')}
+                      data-inspector=""
+                    >
+                      <h4 className="font-display text-[14px] leading-tight font-semibold text-fg capitalize">
+                        {hint.term}
+                      </h4>
+                      <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">
+                        <RichText text={hint.help} />
+                      </p>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+                {turnable ? <FlipButton card={card} turned={otherSide} pinned={pinned} /> : null}
+              </div>
             </div>
-            <AnimatePresence>
-              {hint ? (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                  transition={{ duration: 0.14, ease: [0.05, 0.7, 0.1, 1] }}
-                  className={clsx(panel, 'absolute inset-x-0 top-full mt-2')}
-                  data-inspector=""
-                >
-                  <h4 className="font-display text-[14px] leading-tight font-semibold text-fg capitalize">
-                    {hint.term}
-                  </h4>
-                  <p className="mt-1.5 text-[12.5px] leading-snug text-fg-2">
-                    <RichText text={hint.help} />
-                  </p>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
           </div>
         </TermHintContext.Provider>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Under the card text, by the card's side (on the card's bottom right while zoomed) of a card with another side:
+ * flips the preview over to it and back (its key works too, also while the preview only follows the pointer; the
+ * button itself takes clicks once the preview is pinned).
+ */
+function FlipButton({
+  card,
+  turned,
+  pinned,
+  className,
+}: {
+  card: CardView;
+  turned: boolean;
+  pinned: boolean;
+  className?: string;
+}) {
+  const label = turned ? `Flip back to ${card.displayName || card.name}` : `Flip to ${otherFaceName(card)}`;
+  const key = shortcutOf('flipPreview');
+  const body = (
+    <>
+      <FlipHorizontal2 className="size-4" />
+      Flip
+      {key ? <KeyHint keyName={key} onGold="hover" /> : null}
+    </>
+  );
+  const look = clsx(FLIP_PILL, className);
+  if (!pinned)
+    return (
+      <span aria-hidden className={look}>
+        {body}
+      </span>
+    );
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={turned}
+        data-inspector=""
+        onClick={() => useTable.getState().turnOver()}
+        className={clsx(
+          look,
+          'group pointer-events-auto cursor-pointer transition-colors hover:bg-accent hover:text-on-accent focus-visible:outline-2 focus-visible:outline-accent',
+        )}
+      >
+        {body}
+      </button>
+    </Tooltip>
   );
 }
 

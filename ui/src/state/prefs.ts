@@ -1,5 +1,5 @@
 import type { SortBy } from '@/components/mtg/cardSort';
-import { DEFAULT_HOTKEYS, type HotkeyId, type KeyBinding } from './hotkeyDefaults';
+import { DEFAULT_ALT_HOTKEYS, DEFAULT_HOTKEYS, type HotkeyId, type KeyBinding } from './hotkeyDefaults';
 import type { ProfanityLevel } from './profanity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -143,8 +143,10 @@ export interface Prefs {
   boardZoom: number;
   /** the old client's four sound groups (soundsOn, soundsDraftOn, soundsSkipButtonsOn, soundsOtherOn), all on */
   sounds: SoundGroups;
-  /** the game hotkeys (controlXxx); null = no key */
+  /** every action's first key (the game's controlXxx and the rest, see hotkeys.ts); null = no key */
   hotkeys: Record<HotkeyId, KeyBinding | null>;
+  /** every action's second key; null = none */
+  hotkeysAlt: Record<HotkeyId, KeyBinding | null>;
   soundVolume: number;
   /** usernames ignored per server host (same semantics as the old client's ignore list) */
   ignoreList: Record<string, string[]>;
@@ -217,6 +219,7 @@ export const usePrefs = create<Prefs & PrefsActions>()(
       boardZoom: 1,
       sounds: { game: true, draft: true, skip: true, other: true },
       hotkeys: DEFAULT_HOTKEYS,
+      hotkeysAlt: DEFAULT_ALT_HOTKEYS,
       soundVolume: 0.8,
       ignoreList: {},
       myColor: randomPlayerColor(),

@@ -1,6 +1,7 @@
 /**
- * XMage's default hotkeys (§4.2) so muscle memory carries over, plus Arena aliases (Space confirm, Enter pass).
- * Ignored while typing or while a modal choice is open, like isUserImputActive().
+ * The table's keys: XMage's default hotkeys (§4.2) so muscle memory carries over, Arena aliases (Space confirm, Enter
+ * pass) and the table's own (enlarge, pin, flip, fold), all set in Preferences → Hotkeys. Ignored while typing or
+ * while a modal choice is open, like isUserImputActive().
  */
 import { useEffect, type RefObject } from 'react';
 import type { PlayerView } from '@/bridge/types';
@@ -10,9 +11,12 @@ import { playerAction } from './actions';
 import { escapeLayers, isModal } from './layers';
 import { PASS_MODES } from './passModes';
 import { promptControls } from './PromptBar';
-import { boundTo, matches } from '@/state/hotkeys';
+import { boundTo, matches, released } from '@/state/hotkeys';
+import { canTurnOver } from '@/components/mtg/faces';
 import { usePrefs } from '@/state/prefs';
 import { useTable } from './table-store';
+
+const PICKER_KEYS = /^(?:\d| |Enter|Backspace)$/;
 
 export function useGameHotkeys(
   session: GameSession,
@@ -38,89 +42,88 @@ export function useGameHotkeys(
         return;
       }
       if (isTypingTarget(e.target) || modalOpen()) return;
-      // a configured key (Preferences → Hotkeys) wins over the built-in extras below
+      // every key here is set in Preferences → Hotkeys; see state/hotkeys.ts
       const bound = boundTo(e);
+      const table = useTable.getState();
+      const prefs = usePrefs.getState();
 
-      // H folds the hand to a strip of card tops, B your board to its top line (each again to open), for anyone
-      if (!bound && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-        const fold = { h: 'handCollapsed', b: 'boardCollapsed' } as const;
-        const pref = fold[e.key.toLowerCase() as keyof typeof fold];
-        if (pref) {
-          e.preventDefault();
-          usePrefs.getState().set(pref, !usePrefs.getState()[pref]);
-          return;
-        }
+      // for anyone at the table, watchers too
+      if (bound === 'foldHand' || bound === 'foldBoard') {
+        e.preventDefault();
+        if (e.repeat) return;
+        const pref = bound === 'foldHand' ? 'handCollapsed' : 'boardCollapsed';
+        prefs.set(pref, !prefs[pref]);
+        return;
       }
-      if (
-        !bound &&
-        (e.key === 'q' || e.key === 'Q' || (e.altKey && (e.key === 'e' || e.key === 's'))) &&
-        !e.repeat
-      ) {
-        useTable.getState().setZoomed(true);
+      if (bound === 'zoomPreview') {
+        e.preventDefault();
+        if (!e.repeat) table.setZoomed(true);
+        return;
+      }
+      if (bound === 'pinPreview') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (table.pinned) table.unpin();
+        else if (table.inspected) table.pin(table.inspected.card, { anchor: table.inspected.anchor });
+        return;
+      }
+      if (bound === 'flipPreview') {
+        e.preventDefault();
+        if (!e.repeat && table.inspected && canTurnOver(table.inspected.card)) table.turnOver();
         return;
       }
       if (!isPlayer) return;
-      if (e.altKey && e.key === '1') {
-        if (!e.repeat) playerAction(session.gameId, 'USE_FIRST_MANA_ABILITY_ON');
+      if (bound === 'firstManaAbility') {
         e.preventDefault();
+        if (!e.repeat) playerAction(session.gameId, 'USE_FIRST_MANA_ABILITY_ON');
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key === ' ')) {
-        if (!useTable.getState().holdingPriority) {
-          useTable.getState().setHolding(true);
+      if (bound === 'holdPriority') {
+        e.preventDefault();
+        if (!table.holdingPriority) {
+          table.setHolding(true);
           playerAction(session.gameId, 'HOLD_PRIORITY');
         }
-      }
-      // the picker owns digits/Space/Enter/Backspace; the configured keys still act, as beside the old popup
-      if (session.dialog?.kind === 'ability' && !bound) return;
-
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
-        e.preventDefault();
-        promptControls.undo();
         return;
       }
+      // the picker owns digits, Space, Enter and Backspace; other set keys still act, as beside the old popup
+      if (session.dialog?.kind === 'ability' && (!bound || PICKER_KEYS.test(e.key))) return;
 
       const mode = PASS_MODES.find((m) => m.hotkey === bound);
       if (mode && me) {
         e.preventDefault();
-        useTable.getState().setPendingSkip(mode.mode);
+        table.setPendingSkip(mode.mode);
         playerAction(session.gameId, mode.action);
         return;
       }
-      if (bound === 'confirm') {
-        e.preventDefault();
-        promptControls.confirm();
-        return;
-      }
-      if (bound === 'cancelSkip') {
-        e.preventDefault();
-        useTable.getState().setPendingSkip('cancel');
-        playerAction(session.gameId, 'PASS_PRIORITY_CANCEL_ALL_ACTIONS');
-        return;
-      }
-      // per-button keys (Esc, letters)
-      if (!bound && !e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && promptControls.key(e)) {
-        e.preventDefault();
-        return;
-      }
-      switch (e.key) {
-        case ' ':
-          if (e.ctrlKey || e.metaKey) return;
+      switch (bound) {
+        case 'confirm':
           e.preventDefault();
           promptControls.confirm();
           return;
-        case 'Enter':
-          if (e.ctrlKey || e.metaKey) return;
+        case 'pass':
           e.preventDefault();
           promptControls.pass();
           return;
+        case 'undo':
+          e.preventDefault();
+          promptControls.undo();
+          return;
+        case 'cancelSkip':
+          e.preventDefault();
+          table.setPendingSkip('cancel');
+          playerAction(session.gameId, 'PASS_PRIORITY_CANCEL_ALL_ACTIONS');
+          return;
         default:
       }
+      // the prompt's own button letters, on keys no action has
+      if (!bound && !e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && promptControls.key(e))
+        e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'q' || e.key === 'Q' || e.key === 'Alt' || e.key === 'e' || e.key === 's')
-        useTable.getState().setZoomed(false);
-      if (isPlayer && e.key === '1' && e.altKey) playerAction(session.gameId, 'USE_FIRST_MANA_ABILITY_OFF');
+      if (released('zoomPreview', e)) useTable.getState().setZoomed(false);
+      if (isPlayer && released('firstManaAbility', e))
+        playerAction(session.gameId, 'USE_FIRST_MANA_ABILITY_OFF');
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);

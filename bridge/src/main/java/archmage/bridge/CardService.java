@@ -1,5 +1,6 @@
 package archmage.bridge;
 
+import mage.cards.Card;
 import mage.cards.decks.DeckCardLists;
 import mage.cards.decks.DeckFormats;
 import mage.cards.decks.importer.DeckImporter;
@@ -11,6 +12,7 @@ import mage.cards.repository.ExpansionInfo;
 import mage.cards.repository.ExpansionRepository;
 import mage.cards.repository.RepositoryUtil;
 import mage.constants.SubType;
+import mage.view.CardView;
 import org.apache.log4j.Logger;
 
 import java.io.ByteArrayOutputStream;
@@ -205,6 +207,26 @@ public final class CardService {
             }
         }
         return picks;
+    }
+
+    /**
+     * The other face of a printing, as a game's CardView carries it in {@code secondCardFace}: a transforming or modal
+     * double-faced card's back, a meld card's melded result. Null when it has none (or the card can't be made). The
+     * deck editor's preview flips to it; the engine builds the face, so its text matches what a game shows.
+     */
+    @NeedsCardDatabase
+    public CardView getOtherFace(String setCode, String cardNumber) {
+        CardInfo info = CardRepository.instance.findCard(setCode, cardNumber);
+        if (info == null) {
+            return null;
+        }
+        try {
+            Card card = info.createCard();
+            return card == null ? null : new CardView(card).getSecondCardFace();
+        } catch (RuntimeException e) {
+            LOGGER.warn("No other face for " + setCode + " #" + cardNumber + ": " + e);
+            return null;
+        }
     }
 
     public List<Map<String, String>> getDeckFormats() {

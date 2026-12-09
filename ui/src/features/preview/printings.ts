@@ -359,5 +359,35 @@ export const PRINTINGS = {
     toughness: '0',
     loyalty: null,
   },
+  // a transforming double-faced card, both sides (the right-click menu and the preview flip between them)
+  'Twists and Turns': {
+    set: 'LCI',
+    number: '217',
+    cost: '{G}',
+    types: ['ENCHANTMENT'],
+    subtypes: [],
+    rules: [
+      'If a creature you control would explore, instead you scry 1, then that creature explores.',
+      'When Twists and Turns enters, target creature you control explores.',
+      'When a land you control enters, if you control seven or more lands, transform Twists and Turns.',
+    ],
+    power: '0',
+    toughness: '0',
+    loyalty: null,
+  },
+  'Mycoid Maze': {
+    set: 'LCI',
+    number: '217',
+    cost: '',
+    types: ['LAND'],
+    subtypes: ['Cave'],
+    rules: [
+      '{T}: Add {G}.',
+      '{3}{G}, {T}: Look at the top four cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.',
+    ],
+    power: '0',
+    toughness: '0',
+    loyalty: null,
+  },
 } as const;
 export type PrintingName = keyof typeof PRINTINGS;

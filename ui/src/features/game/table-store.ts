@@ -29,6 +29,10 @@ interface TableState {
   inspected: { card: CardView; anchor: Element | null } | null;
   /** a clicked card's preview stays open (hover is ignored) until the player clicks elsewhere or presses Esc */
   pinned: boolean;
+  /** the preview shows the card's other face (its back, or a flip card upside down): see faces.ts */
+  otherSide: boolean;
+  /** a card's right-click menu (pin, flip), open at the pointer */
+  cardMenu: { card: CardView; anchor: Element | null; x: number; y: number } | null;
   zoomed: boolean;
   windows: StaleWindow[];
   /** optimistic pressed skip button until the next PlayerView confirms (activateSkipButton, §5.4) */
@@ -48,6 +52,12 @@ interface TableState {
   release: (card: CardView) => void;
   pin: (card: CardView, options?: { anchor?: Element | null }) => void;
   unpin: () => void;
+  /** pins the card's preview turned to its other face, or (already pinned) turns it back over */
+  flip: (card: CardView, options?: { anchor?: Element | null }) => void;
+  /** the preview shown (pinned or following the pointer) turns to its other side, or back */
+  turnOver: () => void;
+  openCardMenu: (card: CardView, at: { x: number; y: number; anchor?: Element | null }) => void;
+  closeCardMenu: () => void;
   setZoomed: (zoomed: boolean) => void;
   closeWindow: (id: string) => void;
   syncWindows: (update: (windows: StaleWindow[]) => StaleWindow[]) => void;
@@ -61,6 +71,8 @@ interface TableState {
 const initial = {
   inspected: null,
   pinned: false,
+  otherSide: false,
+  cardMenu: null,
   zoomed: false,
   windows: [],
   pendingSkip: null,
@@ -75,12 +87,32 @@ export const useTable = create<TableState>()((set) => ({
   ...initial,
   inspect: (card, options) =>
     set((state) =>
-      state.pinned ? state : { inspected: card ? { card, anchor: options?.anchor ?? null } : null },
+      state.pinned
+        ? state
+        : { inspected: card ? { card, anchor: options?.anchor ?? null } : null, otherSide: false },
     ),
   release: (card) =>
     set((state) => (state.pinned || state.inspected?.card !== card ? state : { inspected: null })),
-  pin: (card, options) => set({ inspected: { card, anchor: options?.anchor ?? null }, pinned: true }),
-  unpin: () => set({ inspected: null, pinned: false }),
+  pin: (card, options) =>
+    set((state) => ({
+      inspected: { card, anchor: options?.anchor ?? null },
+      pinned: true,
+      // pinning the card already shown (hovered or pinned) keeps the side it shows
+      otherSide: state.inspected?.card.id === card.id && state.otherSide,
+    })),
+  unpin: () => set({ inspected: null, pinned: false, otherSide: false }),
+  flip: (card, options) =>
+    set((state) => {
+      const same = state.pinned && state.inspected?.card.id === card.id;
+      return {
+        inspected: same && state.inspected ? state.inspected : { card, anchor: options?.anchor ?? null },
+        pinned: true,
+        otherSide: same ? !state.otherSide : true,
+      };
+    }),
+  turnOver: () => set((state) => (state.inspected ? { otherSide: !state.otherSide } : state)),
+  openCardMenu: (card, { x, y, anchor }) => set({ cardMenu: { card, anchor: anchor ?? null, x, y } }),
+  closeCardMenu: () => set({ cardMenu: null }),
   setZoomed: (zoomed) => set({ zoomed }),
   setSideTab: (sideTab) => set({ sideTab }),
   showZone: (zoneView) => {

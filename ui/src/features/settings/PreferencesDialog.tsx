@@ -10,9 +10,13 @@
 import {
   bindingFrom,
   bindingText,
+  DEFAULT_ALT_HOTKEYS,
   DEFAULT_HOTKEYS,
   HOTKEY_LABELS,
   rebind,
+  SCOPE_LABELS,
+  type HotkeyScope,
+  type HotkeySet,
   type KeyBinding,
 } from '@/state/hotkeys';
 import clsx from 'clsx';
@@ -91,6 +95,7 @@ const CLIENT_KEYS = [
   'sounds',
   'soundVolume',
   'hotkeys',
+  'hotkeysAlt',
 ] as const;
 type ClientPrefs = Pick<Prefs, (typeof CLIENT_KEYS)[number]>;
 
@@ -610,29 +615,56 @@ function DisplaySection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) 
   );
 }
 
-/** the old Hotkeys tab: one key (plus Ctrl, Alt or Shift) per action; a key taken by another action leaves it */
+/**
+ * Every keyboard shortcut, by where it works: two keys per action (each a key plus Ctrl, Alt or Shift); a key taken
+ * by another action in the same place leaves it there.
+ */
 function HotkeysSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  const all = { ...DEFAULT_HOTKEYS, ...prefs.hotkeys };
+  const all: HotkeySet = {
+    first: { ...DEFAULT_HOTKEYS, ...prefs.hotkeys },
+    second: { ...DEFAULT_ALT_HOTKEYS, ...prefs.hotkeysAlt },
+  };
+  const save = (next: HotkeySet) => {
+    set('hotkeys', next.first);
+    set('hotkeysAlt', next.second);
+  };
   return (
     <>
-      <Group>
-        {HOTKEY_LABELS.map(({ id, label }) => (
-          <Row
-            key={id}
-            label={label}
-            control={
-              <KeyCapture
-                value={all[id]}
-                onChange={(b) => set('hotkeys', rebind(all, id, b))}
-                label={label}
-              />
-            }
-          />
-        ))}
-      </Group>
+      <p className="mb-4 text-xs text-fg-muted">
+        Click a key, then press the new one (with Ctrl, Alt or Shift if you like). Esc keeps the old key;
+        Backspace removes it.
+      </p>
+      {(Object.keys(SCOPE_LABELS) as HotkeyScope[]).map((scope) => (
+        <Group key={scope} title={SCOPE_LABELS[scope]}>
+          {HOTKEY_LABELS.filter((h) => h.scope === scope).map(({ id, label }) => (
+            <Row
+              key={id}
+              label={label}
+              control={
+                <div className="flex gap-1.5">
+                  <KeyCapture
+                    value={all.first[id]}
+                    onChange={(b) => save(rebind(all, id, 'first', b))}
+                    label={label}
+                  />
+                  <KeyCapture
+                    value={all.second[id]}
+                    onChange={(b) => save(rebind(all, id, 'second', b))}
+                    label={`${label} (second key)`}
+                  />
+                </div>
+              }
+            />
+          ))}
+        </Group>
+      ))}
       <div className="flex justify-end">
-        <Button size="sm" variant="ghost" onClick={() => set('hotkeys', DEFAULT_HOTKEYS)}>
-          Reset to F2–F12
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => save({ first: DEFAULT_HOTKEYS, second: DEFAULT_ALT_HOTKEYS })}
+        >
+          Reset all keys
         </Button>
       </div>
     </>
@@ -662,7 +694,7 @@ function KeyCapture({
         return setListening(false);
       }
       const next = bindingFrom(e);
-      if (!next) return; // a modifier on its own, or Space: keep listening
+      if (!next) return; // a modifier on its own: keep listening
       onChange(next);
       setListening(false);
     };

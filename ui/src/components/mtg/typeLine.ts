@@ -16,12 +16,18 @@ export function loadSubTypeNames(): void {
     .catch(() => useSubTypeNames.setState({ loaded: false }));
 }
 
-const titleCase = (value: string) =>
+export const titleCase = (value: string) =>
   value
     .toLowerCase()
     .split('_')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+
+/** a SubType enum name's printed name, once the names have loaded (until then, the enum name title-cased) */
+export function useSubTypeName(): (sub: string) => string {
+  const names = useSubTypeNames((s) => s.names);
+  return (sub) => names[sub] ?? titleCase(sub);
+}
 
 /** "Legendary Creature — Elf Druid", built from the server's live (possibly modified) types. */
 export function useTypeLine(card: Pick<CardView, 'superTypes' | 'cardTypes' | 'subTypes'> | null): string {

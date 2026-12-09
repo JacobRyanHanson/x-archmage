@@ -182,6 +182,11 @@ export function previewGame(): PreviewSession {
   const plains = [permanent('Plains', { tapped: true }), permanent('Plains')];
   const wastes = permanent('Llanowar Wastes');
   const solRing = permanent('Sol Ring');
+  // transformed: its other side (secondCardFace) is the front it came from
+  const maze = permanent('Mycoid Maze', {
+    secondCardFace: fixtureCard('Twists and Turns'),
+    transformable: true,
+  });
   const meBattlefield = [
     goyf,
     rancor,
@@ -193,6 +198,7 @@ export function previewGame(): PreviewSession {
     ...plains,
     wastes,
     solRing,
+    maze,
   ];
 
   // --- opponent (Izzet) ---
@@ -217,7 +223,7 @@ export function previewGame(): PreviewSession {
     isActive: true,
     hasPriority: true,
     life: 17,
-    handCount: 5,
+    handCount: 6,
     libraryCount: 41,
     wins: 1,
     statesSavedSize: 1,
@@ -245,6 +251,7 @@ export function previewGame(): PreviewSession {
     fixtureCard('Wrath of God'),
     fixtureCard('Thragtusk'),
     fixtureCard('Craterhoof Behemoth'),
+    fixtureCard('Twists and Turns', { secondCardFace: fixtureCard('Mycoid Maze'), transformable: true }),
   ];
   const bolt = fixtureCard('Lightning Bolt', { targets: [angel.id] });
 

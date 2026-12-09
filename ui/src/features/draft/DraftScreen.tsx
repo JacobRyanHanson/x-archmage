@@ -34,6 +34,7 @@ import { useNow } from '@/lib/useNow';
 import { useApp } from '@/state/app';
 import { lookupPrinting, useCatalog, useCatalogReady, type CatalogCard } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
+import { matches, shortcutOf, useHotkeysShown } from '@/state/hotkeys';
 import { useCountdownSound } from '@/state/sounds';
 import { hideCard, markCard, pickCard, quitDraft, showHidden, useDrafts, type Draft } from './draft-store';
 import { CardPreview } from '../deckeditor/CardDetails';
@@ -47,10 +48,11 @@ export function DraftScreen({ draftId }: { draftId: string }) {
   useCatalogReady();
   const [hovered, setHovered] = useState<SimpleCardView | null>(null);
   const [confirm, setConfirm] = useState(false);
-  // F9: show all hidden cards (WHEN_IN_FOCUSED_WINDOW)
+  // F9 (Preferences → Hotkeys): show all hidden cards (WHEN_IN_FOCUSED_WINDOW)
+  useHotkeysShown(); // the keys shown follow Preferences
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== 'F9') return;
+      if (!matches('draftShowHidden', e)) return;
       e.preventDefault();
       showHidden(draftId);
     };
@@ -319,7 +321,8 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
         </h2>
         {draft.hidden.length ? (
           <Button variant="ghost" size="sm" onClick={() => showHidden(draft.draftId)}>
-            <EyeOff className="size-3.5" /> {draft.hidden.length} hidden · show all <Kbd>F9</Kbd>
+            <EyeOff className="size-3.5" /> {draft.hidden.length} hidden · show all{' '}
+            {shortcutOf('draftShowHidden') ? <Kbd>{shortcutOf('draftShowHidden')}</Kbd> : null}
           </Button>
         ) : null}
         <div className="ml-auto flex items-center gap-3">
@@ -401,7 +404,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
           </ContextItem>
         ) : (
           <ContextItem
-            shortcut="F9"
+            shortcut={shortcutOf('draftShowHidden')}
             disabled={!draft.hidden.length}
             onSelect={() => showHidden(draft.draftId)}
           >

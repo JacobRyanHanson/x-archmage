@@ -11,7 +11,7 @@ import { CARD_ASPECT, CARD_ROUNDED, cardHeight as heightOf } from '@/components/
 import { cardFromSimple } from '@/components/mtg/simpleCard';
 import { useCatalogReady } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
-import { clickHandler, pinHandler, HandCard, useInspectHover } from './cards';
+import { clickHandler, menuHandler, HandCard, useInspectHover } from './cards';
 import { handsOf, type Highlighting } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';
@@ -360,7 +360,7 @@ function HandHit({
       onHover(false);
     },
     onClick: clickHandler(gameId, card),
-    onContextMenu: pinHandler(card, raised),
+    onContextMenu: (e: React.MouseEvent) => menuHandler(card, raised)(e),
   };
   const raisedTop = top + cardHeight - lift - cardHeight * LIFT_SCALE;
   // one `display: contents` parent, so moving between the strip and the raised zone is not a leave + enter

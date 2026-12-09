@@ -4,15 +4,14 @@
  * mode is always visible and never ends silently (design brief §5). Answers lock (dimmed, inert) as soon as one is
  * used so an answer can never be sent twice (HelperPanel#clickButton).
  */
-import { usePrefs } from '@/state/prefs';
-import { binding, hotkeyText } from '@/state/hotkeys';
+import { currentHotkeys, shortcutOf, useHotkeysShown } from '@/state/hotkeys';
+import { KeyHint } from '@/components/ui/KeyHint';
 import { playSound } from '@/state/sounds';
 import clsx from 'clsx';
 import {
   Check,
   ChevronDown,
   ChevronsRight,
-  CornerDownLeft,
   CircleSlash,
   FastForward,
   LogOut,
@@ -87,13 +86,11 @@ const UTILITY =
   'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors hover:bg-white/6 hover:text-fg';
 
 const NEGATIVE = new Set(['No', 'Cancel']);
-/** letters that already mean something on the table (Q holds the zoom, H folds the hand, B your board) */
-const RESERVED = new Set(['q', 'h', 'b']);
-
+const passHint = () => shortcutOf('pass') ?? null;
 /** The first letter of the label not already taken, so custom answers (Mulligan, Keep, Suspend…) get a key too. */
 function mnemonic(label: string, used: Set<string>): string | null {
   for (const ch of label.toLowerCase()) {
-    if (ch >= 'a' && ch <= 'z' && !used.has(ch) && !RESERVED.has(ch)) {
+    if (ch >= 'a' && ch <= 'z' && !used.has(ch)) {
       used.add(ch);
       return ch;
     }
@@ -179,17 +176,19 @@ export function PromptBar({
   const priorityPass = feedback?.mode === 'SELECT' && buttons?.right === 'Done';
   const stackSize = Object.keys(session.game?.stack ?? {}).length;
 
-  // every button names its key: the confirm key (F2) for the affirmative, Enter to pass or close, Esc for
-  // No/Cancel, else a letter that no configured hotkey uses
-  const hotkeys = usePrefs((s) => s.hotkeys);
+  // every button names its key: the confirm key (F2) for the affirmative, the pass key (Enter) to pass or close, Esc
+  // for No/Cancel, else a letter that no table key (Preferences → Hotkeys) uses
+  useHotkeysShown(); // the keys shown follow Preferences
+  const keys = currentHotkeys();
   const used = new Set<string>(
-    Object.values(hotkeys ?? {}).flatMap((b) =>
+    [...Object.values(keys.first), ...Object.values(keys.second)].flatMap((b) =>
       b && !b.mod && b.key.length === 1 ? [b.key.toLowerCase()] : [],
     ),
   );
   const keyFor = (label: string, side: 'left' | 'right'): { hint: string | null; key: string | null } => {
-    if (side === 'right' && (priorityPass || feedback?.mode === 'END')) return { hint: 'Enter', key: null };
-    if (confirm === side) return { hint: binding('confirm') ? hotkeyText('confirm') : null, key: null };
+    if (side === 'right' && (priorityPass || feedback?.mode === 'END'))
+      return { hint: passHint(), key: null };
+    if (confirm === side) return { hint: shortcutOf('confirm') ?? null, key: null };
     if (NEGATIVE.has(label)) return { hint: 'Esc', key: 'Escape' };
     const letter = mnemonic(label, used);
     return { hint: letter?.toUpperCase() ?? null, key: letter };
@@ -264,7 +263,7 @@ export function PromptBar({
     <button type="button" className={UTILITY} onClick={undo}>
       <Undo2 className="size-4" />
       Undo
-      <KeyHint keyName="Ctrl + Z" onGold={false} />
+      {shortcutOf('undo') ? <KeyHint keyName={shortcutOf('undo')!} onGold={false} /> : null}
     </button>
   ) : null;
   // the default (gold) answer always comes last; which value each button sends is unchanged. Yes/No carry the
@@ -343,7 +342,7 @@ export function PromptBar({
         ) : canPass ? (
           // nothing to answer (another player has priority, or the game is busy): the Pass button stays where it
           // always is, greyed out, so the answers never jump in and out of the banner
-          <AnswerButton answer={IDLE_PASS} disabled />
+          <AnswerButton answer={{ ...IDLE_PASS, hint: passHint() }} disabled />
         ) : null}
       </div>
     </section>
@@ -356,7 +355,7 @@ const IDLE_PASS: Answer = {
   label: 'Pass',
   icon: ChevronsRight,
   primary: false,
-  hint: 'Enter',
+  hint: null,
   key: null,
   onClick: () => {},
 };
@@ -414,23 +413,6 @@ function promptInfo(
   if (feedback.mode === 'INFORM' && game.priorityPlayerName && game.priorityPlayerName !== me?.name)
     return `${where} · ${game.priorityPlayerName} has priority`;
   return [where, responding].filter(Boolean).join(' · ');
-}
-
-/** A tiny keycap naming the shortcut for a button; Enter is drawn as ↵. */
-export function KeyHint({ keyName, onGold }: { keyName: string; onGold: boolean }) {
-  return (
-    <kbd
-      aria-label={`Shortcut ${keyName}`}
-      className={clsx(
-        'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border border-b-2 px-1 font-sans text-[10px] leading-none font-semibold tracking-wide',
-        onGold
-          ? 'border-[#9c7226]/60 bg-[#f4d48d]/60 text-[#5a3f0c]'
-          : 'border-white/15 border-b-white/25 bg-white/[0.06] text-fg-2',
-      )}
-    >
-      {keyName === 'Enter' ? <CornerDownLeft className="size-3" strokeWidth={2.5} /> : keyName}
-    </kbd>
-  );
 }
 
 function LiveDot() {
@@ -498,7 +480,7 @@ function AutoAnswerMenu({
 function PassModeControl({ gameId, me }: { gameId: string; me: PlayerView }) {
   const pending = useTable((s) => s.pendingSkip);
   const setPending = useTable((s) => s.setPendingSkip);
-  usePrefs((s) => s.hotkeys); // the shortcuts shown follow Preferences
+  useHotkeysShown(); // the keys shown follow Preferences
   const serverMode = activePassMode(me);
   const shown =
     (pending === 'cancel' ? null : pending ? PASS_MODES.find((m) => m.mode === pending) : serverMode) ?? null;
@@ -528,7 +510,7 @@ function PassModeControl({ gameId, me }: { gameId: string; me: PlayerView }) {
     >
       {shown ? (
         <>
-          <DropdownItem shortcut={hotkeyText('cancelSkip')} icon={<CircleSlash />} onSelect={cancel}>
+          <DropdownItem shortcut={shortcutOf('cancelSkip')} icon={<CircleSlash />} onSelect={cancel}>
             Stop passing ({shown.short})
           </DropdownItem>
           <DropdownSeparator />
@@ -537,7 +519,7 @@ function PassModeControl({ gameId, me }: { gameId: string; me: PlayerView }) {
       {PASS_MODES.map((mode) => (
         <DropdownItem
           key={mode.mode}
-          shortcut={hotkeyText(mode.hotkey)}
+          shortcut={shortcutOf(mode.hotkey)}
           onSelect={() => {
             setPending(mode.mode);
             playerAction(gameId, mode.action);

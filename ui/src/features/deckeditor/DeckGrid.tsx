@@ -9,7 +9,7 @@
  * or the selection when it's dragged. Right-click: hide, show the hidden, select the same cards, invert, duplicate.
  */
 import clsx from 'clsx';
-import { Rows2 } from 'lucide-react';
+import { FlipHorizontal2, Rows2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { CARD_ROUNDED, cardHeight } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
@@ -28,6 +28,8 @@ import { SectionTitle, Segmented, Select, Tooltip } from '@/components/ui/primit
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
 import { observeSize } from '../game/resize';
+import { shortcutOf } from '@/state/hotkeys';
+import { otherSideOf, usePreviewSide } from './previewSide';
 import { land, launch, pressCard, registerDropTarget, useDeckDrag } from './deckDrag';
 import type { DeckCard, Zone } from './editor-store';
 
@@ -179,6 +181,8 @@ export function DeckGrid({
   }, [onHeaderHeight]);
   const { sortBy, separateCreatures, view } = settings;
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** the card right-clicked for the menu (null: the grid's empty space) */
+  const [menuCard, setMenuCard] = useState<DeckCard | null>(null);
   // a drag from the other grid is over this one; this grid's own dragged cards dim where they are
   const over = useDeckDrag((s) => !readOnly && !!s.drag && s.drag.from !== zone && s.drag.over === zone);
   const draggingIds = useDeckDrag((s) => (s.drag?.from === zone ? s.drag.ids : null));
@@ -246,6 +250,7 @@ export function DeckGrid({
       onActivate(one(g).id, e.altKey);
     },
     onContextMenu: () => {
+      setMenuCard(one(g));
       if (!isSelected(g)) click(g, false);
     },
   });
@@ -419,6 +424,8 @@ export function DeckGrid({
         trigger={
           <div
             className="min-h-0 flex-1 overflow-auto px-4 pt-1 pb-4"
+            // before a card's own handler names the card under the pointer
+            onContextMenuCapture={() => setMenuCard(null)}
             onMouseLeave={() => onHover(null)}
             onClick={(e) => {
               if ((e.target as Element).closest('[data-card]')) return;
@@ -453,7 +460,29 @@ export function DeckGrid({
             </ContextItem>
           </>
         ) : null}
+        <FlipItem card={menuCard} />
       </ContextMenu>
     </section>
+  );
+}
+
+/** the right-clicked card's preview flipped to its other side (and back), when it has one */
+function FlipItem({ card }: { card: DeckCard | null }) {
+  const key = card ? setNumberKey(card.setCode, card.cardNumber) : null;
+  const turned = usePreviewSide((s) => !!key && s.turned === key);
+  const printing = card ? lookupPrinting(card.setCode, card.cardNumber) : undefined;
+  const other = otherSideOf(printing);
+  if (!key || !other) return null;
+  return (
+    <>
+      <ContextSeparator />
+      <ContextItem
+        icon={<FlipHorizontal2 />}
+        shortcut={shortcutOf('editorFlipPreview')}
+        onSelect={() => usePreviewSide.getState().toggle(key)}
+      >
+        {turned ? `Flip preview back to ${printing?.name}` : `Flip preview to ${other}`}
+      </ContextItem>
+    </>
   );
 }

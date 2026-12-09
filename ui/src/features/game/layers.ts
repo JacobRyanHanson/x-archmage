@@ -1,6 +1,6 @@
 /**
  * What lies over the table, and where Esc goes. Esc closes or answers one layer only, the topmost that is open:
- * a pinned card preview, then a menu, then a game dialog, then the prompt's No/Cancel. Menus, tooltips and app
+ * a menu, then a pinned card preview, then a game dialog, then the prompt's No/Cancel. Menus, tooltips and app
  * dialogs (Radix layers) close themselves on Esc before it reaches the table and mark it handled, which is how a menu
  * keeps the dialog and the prompt below it from seeing the same key.
  */
@@ -36,14 +36,15 @@ export function useDialogEscape(onEscape: () => void) {
  * the table's hotkeys, only when this returns false.
  */
 export function escapeLayers(e: KeyboardEvent): boolean {
+  // a menu (a card's right-click menu over its pinned preview, a tooltip, an app dialog) has already closed itself
+  // on this key: the next Esc goes on down
+  if (e.defaultPrevented) return true;
   const table = useTable.getState();
   if (table.pinned) {
     e.preventDefault();
     table.unpin();
     return true;
   }
-  // a menu (or a tooltip, or an app dialog) has already closed itself on this key
-  if (e.defaultPrevented) return true;
   if (dialogEscape) {
     dialogEscape();
     return true;

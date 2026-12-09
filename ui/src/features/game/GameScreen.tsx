@@ -11,9 +11,11 @@ import { CardLinkContext, type CardLinkHost } from '@/components/mtg/cardLinks';
 import { useGames, type GameSession } from '@/state/games';
 import { Tooltip } from '@/components/ui/primitives';
 import { usePrefs } from '@/state/prefs';
+import { shortcutOf, useHotkeysShown, type HotkeyId } from '@/state/hotkeys';
 import { playerAction } from './actions';
 import { Battlefield } from './Battlefield';
 import type { TileContext } from './cards';
+import { CardMenu } from './CardMenu';
 import { CombatArrows } from './CombatArrows';
 import { GameDialogs } from './GameDialogs';
 import { GameTopBar } from './GameTopBar';
@@ -29,7 +31,8 @@ import {
 } from './layout';
 import { combatIdsOf, findCard, highlighting, seating } from './model';
 import { PlayerPlate } from './PlayerPlate';
-import { KeyHint, PromptBar } from './PromptBar';
+import { KeyHint } from '@/components/ui/KeyHint';
+import { PromptBar } from './PromptBar';
 import { SidePanel } from './SidePanel';
 import { tableSurface } from './table-backgrounds';
 import { useTable } from './table-store';
@@ -199,12 +202,12 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
       label={boardCollapsed ? 'Show your board' : 'Collapse your board'}
       hint="Your board shrinks to one short row (scroll it to see the rest), giving the opponents more room."
       text="Board"
-      keyName="B"
+      hotkey="foldBoard"
       onToggle={() => usePrefs.getState().set('boardCollapsed', !boardCollapsed)}
     />
   );
 
-  // the view controls, in the top bar beside the game menu: fold your hand (H), fold your board (B), and the
+  // the view controls, in the top bar beside the game menu: fold your hand, fold your board, and the
   // battlefield zoom while it isn't 100% (click to reset)
   const viewControls = (
     <>
@@ -213,7 +216,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
         label={handCollapsed ? 'Show hand' : 'Collapse hand'}
         hint="Only the top of each card shows; hover a card to see all of it."
         text="Hand"
-        keyName="H"
+        hotkey="foldHand"
         onToggle={() => usePrefs.getState().set('handCollapsed', !handCollapsed)}
       />
       {me ? boardFold : null}
@@ -315,6 +318,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
                 <GameDialogs session={session} />
                 <CombatArrows game={game} root={arrowsRoot} />
                 <Inspector game={game} />
+                <CardMenu />
               </main>
               {/* what the game asks, a banner across the table just above your hand: it takes its own room (the boards
               make way, nothing is covered) */}
@@ -566,7 +570,7 @@ function FoldButton({
   label,
   text,
   hint,
-  keyName,
+  hotkey,
   onToggle,
 }: {
   folded: boolean;
@@ -574,11 +578,13 @@ function FoldButton({
   /** the short name on the button */
   text: string;
   hint: string;
-  keyName: string;
+  hotkey: HotkeyId;
   onToggle: () => void;
 }) {
+  useHotkeysShown(); // the keys shown follow Preferences
+  const keyName = shortcutOf(hotkey);
   return (
-    <Tooltip title={label} content={folded ? `Press ${keyName} to open it again.` : hint}>
+    <Tooltip title={label} content={folded && keyName ? `Press ${keyName} to open it again.` : hint}>
       <button
         type="button"
         aria-label={label}
@@ -588,7 +594,7 @@ function FoldButton({
       >
         {folded ? <ChevronsUp /> : <ChevronsDown />}
         <span className="text-[13px] font-medium">{text}</span>
-        <KeyHint keyName={keyName} onGold={false} />
+        {keyName ? <KeyHint keyName={keyName} onGold={false} /> : null}
       </button>
     </Tooltip>
   );

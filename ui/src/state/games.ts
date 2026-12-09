@@ -148,7 +148,9 @@ function chatStartMessage(): string {
   const k = (id: HotkeyId) => `<b>${hotkeyText(id)}</b>`;
   return [
     'HOTKEYS:',
-    '<b>Hold Q</b> (or Alt + E) - enlarge the card under the pointer',
+    `<b>Hold ${hotkeyText('zoomPreview')}</b> - enlarge the card under the pointer`,
+    `${k('pinPreview')} - pin the card preview (it stays open), or unpin it`,
+    `${k('flipPreview')} - turn the card preview to the card's other side`,
     `${k('confirm')} - Confirm "Ok", "Yes" or "Done" button`,
     `${k('nextTurn')} - Skip current turn but stop on declare attackers/blockers and something on the stack`,
     `${k('endStep')} - Skip to next end step but stop on declare attackers/blockers and something on the stack`,
@@ -158,7 +160,8 @@ function chatStartMessage(): string {
     `${k('skipStack')} - Skip until the stack is resolved`,
     `${k('cancelSkip')} - Undo the skips above`,
     `${k('switchChat')} - Switch in/out to chat text field`,
-    '<b>H</b> / <b>B</b> - fold your hand / your battlefield',
+    `${k('foldHand')} / ${k('foldBoard')} - fold your hand / your battlefield`,
+    `${k('pass')} - pass priority, ${k('undo')} - undo, ${k('holdPriority')} - hold priority`,
     '',
     'CHAT COMMANDS:',
     "<b>/h username </b> - show player's stats (history)",

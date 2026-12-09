@@ -109,6 +109,50 @@ export function DropdownMenu({
   );
 }
 
+/**
+ * A menu opened at a point (a right-click that the page handles itself, e.g. one menu shared by every card on the
+ * table) rather than from a trigger element. Its content carries data-keeps-preview, so choosing from it never counts
+ * as a click outside a pinned card preview.
+ */
+export function PointMenu({
+  at,
+  onClose,
+  label: text,
+  children,
+}: {
+  at: { x: number; y: number } | null;
+  onClose: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <Drop.Root open={!!at} onOpenChange={(open) => (open ? undefined : onClose())} modal={false}>
+      <Drop.Trigger asChild>
+        <span
+          aria-hidden
+          className="pointer-events-none fixed size-0"
+          style={{ left: at?.x ?? 0, top: at?.y ?? 0 }}
+        />
+      </Drop.Trigger>
+      <Drop.Portal>
+        <Drop.Content
+          aria-label={text}
+          align="start"
+          side="bottom"
+          sideOffset={2}
+          collisionPadding={8}
+          data-keeps-preview=""
+          // focus goes back to the table, not to the invisible point it opened at
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          className={content}
+        >
+          {children}
+        </Drop.Content>
+      </Drop.Portal>
+    </Drop.Root>
+  );
+}
+
 export function DropdownItem({ danger, disabled, onSelect, ...body }: ItemProps) {
   return (
     <Drop.Item disabled={disabled} onSelect={onSelect} className={clsx(item, danger && dangerItem)}>

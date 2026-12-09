@@ -109,11 +109,6 @@ export const PlayerPlate = memo(function PlayerPlate({
       }
     >
       <LifeTotal life={player.life} compact={compact} />
-      {player.hasPriority ? (
-        <Tooltip title="Priority" content="It's this player's move: they may act or pass.">
-          <span className="absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full bg-accent ring-2 ring-bg-1" />
-        </Tooltip>
-      ) : null}
     </button>
   );
 
