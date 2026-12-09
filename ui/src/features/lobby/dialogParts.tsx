@@ -1,19 +1,19 @@
 /**
- * The pieces the New table and New tournament dialogs share: titled sections, seat rows, switches, the match and
- * "who may join" sections, the custom options section (CustomOptionsDialog, docs/spec/client-behavior.md §3.3) and
- * the saved-profiles menu (§3.4).
+ * The pieces the New table and New tournament dialogs share, laid out as Preferences is (SettingsLayout): the seat
+ * rows, the match, "who may join" and custom options pages (CustomOptionsDialog, docs/spec/client-behavior.md §3.3),
+ * the number boxes and the saved-profiles menu (§3.4).
  */
 import clsx from 'clsx';
-import { ChevronDown, ChevronRight, Save } from 'lucide-react';
-import { useState } from 'react';
-import { sectionLabel } from '@/components/ui/classes';
+import { Bot, Save, User, UserPlus } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
+import { PlayerAvatar } from '@/components/mtg/PlayerAvatar';
 import { DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator } from '@/components/ui/menu';
-import { Button, Field, Input, SectionTitle, Select, Switch, Tooltip } from '@/components/ui/primitives';
+import { Button, Input, Select, Switch, Tooltip } from '@/components/ui/primitives';
+import { Group, Row, SwitchRow } from '@/components/ui/settings';
 import { DeckPicker } from '@/features/decks/DeckPicker';
 import {
   BUFFER_TIMES,
   clampInput,
-  customCount,
   MULLIGANS,
   SKILL_LEVELS,
   TIME_LIMITS,
@@ -22,34 +22,80 @@ import {
   type TableSettings,
 } from './tableSettings';
 
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** a row's control width: a choice, a name, a number alike, so a page's controls line up */
+export const WIDE = 'w-64';
+const NUMBER = `tabular ${WIDE}`;
+
+/** a number box clamped to [min, max] as it's typed (the old spinners) */
+export function NumberInput({
+  value,
+  min,
+  max,
+  onValue,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'min' | 'max'> & {
+  value: number;
+  min: number;
+  max: number;
+  onValue: (v: number) => void;
+}) {
   return (
-    <section>
-      <SectionTitle className="mb-3">{title}</SectionTitle>
-      <div className="grid grid-cols-2 gap-4">{children}</div>
-    </section>
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onValue(clampInput(e.target.value, min, max))}
+      className={clsx(NUMBER, className)}
+      {...props}
+    />
   );
 }
 
+const SEAT_ICONS = { you: User, ai: Bot, open: UserPlus };
+
+/**
+ * A seat at the table, a row of the Seats page: who (you, the AI, or open for a person to join) on the left, its
+ * player type or your deck on the right, and an AI's skill and deck on a full-width line of their own below.
+ */
 export function Seat({
+  kind,
   label,
   name,
-  type,
-  children,
+  control,
+  below,
 }: {
+  kind: keyof typeof SEAT_ICONS;
   label: string;
   name: string;
-  type?: React.ReactNode;
-  children?: React.ReactNode;
+  control?: ReactNode;
+  below?: ReactNode;
 }) {
+  const Icon = SEAT_ICONS[kind];
+  const icon = (
+    <span
+      className={clsx(
+        'flex size-8 shrink-0 items-center justify-center rounded-full',
+        kind === 'you' && 'bg-accent/15 text-accent',
+        kind === 'ai' && 'bg-info/15 text-info',
+        kind === 'open' && 'text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
+      )}
+    >
+      <Icon className="size-4" />
+    </span>
+  );
   return (
-    <div className="flex items-center gap-3 rounded-md bg-bg-1/60 px-3 py-2 shadow-[inset_0_0_0_1px_var(--color-line)]">
-      <div className="w-28 shrink-0">
-        <SectionTitle as="div">{label}</SectionTitle>
-        <div className="truncate text-sm text-fg">{name}</div>
+    <div className="flex flex-col gap-2.5 px-4 py-3">
+      <div className="flex items-center gap-3">
+        {kind === 'you' ? <PlayerAvatar name={name} isMe fallback={icon} className="size-8" /> : icon}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm text-fg">{name}</div>
+          <div className="truncate text-xs text-fg-muted">{label}</div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">{control}</div>
       </div>
-      {type}
-      <div className="flex min-w-0 flex-1 items-center">{children}</div>
+      {below ? <div className="flex items-center gap-2">{below}</div> : null}
     </div>
   );
 }
@@ -58,65 +104,61 @@ export function Seat({
 export function SkillInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <Tooltip content="AI skill (1–10)">
-      <label className="flex shrink-0 items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex shrink-0 items-center gap-2 text-xs text-fg-muted">
         Skill
-        <span className="w-14">
-          <Input
-            type="number"
-            min={1}
-            max={10}
-            value={value}
-            onChange={(e) => onChange(clampInput(e.target.value, 1, 10))}
-          />
-        </span>
+        <NumberInput value={value} min={1} max={10} onValue={onChange} className="w-16" />
       </label>
     </Tooltip>
   );
 }
 
-export function Toggle({
-  label,
-  checked,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className="flex h-9 items-center justify-between gap-3 rounded-md px-3 text-sm text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line)]">
-      {label}
-      <Switch checked={checked} onChange={onChange} ariaLabel={label} disabled={disabled} />
-    </label>
-  );
+/** a choice that fills a row's control */
+export function RowSelect<T extends string>(props: ComponentProps<typeof Select<T>>) {
+  return <Select {...props} className={clsx(WIDE, props.className)} />;
 }
 
-function Optional({
+/** a custom number: its box (greyed at the game's default while off) and the switch that turns it on */
+function OptionalNumber({
   label,
   on,
   onToggle,
-  children,
+  value,
+  min,
+  max,
+  onValue,
 }: {
   label: string;
   on: boolean;
   onToggle: (v: boolean) => void;
-  children: React.ReactNode;
+  value: number;
+  min: number;
+  max: number;
+  onValue: (v: number) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 text-sm">
-      <span className="flex items-center justify-between font-medium text-fg-2">
-        {label}
-        <Switch checked={on} onChange={onToggle} ariaLabel={`Custom ${label.toLowerCase()}`} />
-      </span>
-      {children}
-    </div>
+    <Row
+      label={label}
+      control={
+        // the box and its switch take the width of one control
+        <div className={clsx(WIDE, 'flex items-center gap-3')}>
+          <NumberInput
+            aria-label={`${label}, amount`}
+            value={value}
+            min={min}
+            max={max}
+            disabled={!on}
+            onValue={onValue}
+            className="min-w-0 flex-1"
+          />
+          <Switch checked={on} onChange={onToggle} ariaLabel={`Custom ${label.toLowerCase()}`} />
+        </div>
+      }
+    />
   );
 }
 
-/** "Custom options (N)": folded until asked for, with the count of options that differ from the defaults */
-export function CustomOptionsSection({
+/** "Custom options": mulligans, starting life and hand size, Planechase and the emblem cards */
+export function CustomOptionsPage({
   value: s,
   onChange,
 }: {
@@ -125,141 +167,176 @@ export function CustomOptionsSection({
 }) {
   const set = <K extends keyof CustomOptions>(key: K, value: CustomOptions[K]) =>
     onChange({ [key]: value } as Partial<CustomOptions>);
-  const [open, setOpen] = useState(false);
-  const count = customCount(s);
   return (
-    <section>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={clsx('flex items-center gap-1.5 hover:text-fg', sectionLabel)}
-        aria-expanded={open}
-      >
-        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        Custom options{count ? ` (${count})` : ''}
-      </button>
-      {open ? (
-        <div className="mt-3 grid grid-cols-2 gap-4">
-          <Field label="Free mulligans">
-            <Input
-              type="number"
+    <>
+      <Group title="Opening hand">
+        <Row
+          label="Free mulligans"
+          control={
+            <NumberInput
+              aria-label="Free mulligans"
+              value={s.freeMulligans}
               min={0}
               max={5}
-              value={s.freeMulligans}
-              onChange={(e) => set('freeMulligans', clampInput(e.target.value, 0, 5))}
+              onValue={(v) => set('freeMulligans', v)}
             />
-          </Field>
-          <Field label="Mulligan">
-            <Select
+          }
+        />
+        <Row
+          label="Mulligan"
+          control={
+            <RowSelect
               value={s.mulliganType}
               onChange={(v) => set('mulliganType', v)}
               options={MULLIGANS.map(([value, label]) => ({ value, label }))}
+              ariaLabel="Mulligan"
             />
-          </Field>
-          <Optional label="Starting life" on={s.customLife} onToggle={(v) => set('customLife', v)}>
-            <Input
-              type="number"
-              min={1}
-              max={100}
-              disabled={!s.customLife}
-              value={s.life}
-              onChange={(e) => set('life', clampInput(e.target.value, 1, 100))}
+          }
+        />
+        <OptionalNumber
+          label="Starting life"
+          on={s.customLife}
+          onToggle={(v) => set('customLife', v)}
+          value={s.life}
+          min={1}
+          max={100}
+          onValue={(v) => set('life', v)}
+        />
+        <OptionalNumber
+          label="Starting hand size"
+          on={s.customHandSize}
+          onToggle={(v) => set('customHandSize', v)}
+          value={s.handSize}
+          min={0}
+          max={20}
+          onValue={(v) => set('handSize', v)}
+        />
+      </Group>
+      <Group title="Variants">
+        <SwitchRow label="Planechase" checked={s.planechase} onChange={(v) => set('planechase', v)} />
+        <SwitchRow
+          label="Emblem cards (experimental)"
+          checked={s.emblems}
+          onChange={(v) => set('emblems', v)}
+        />
+        {s.emblems ? (
+          <>
+            <Row
+              label="Per-player emblems"
+              control={
+                <div className={WIDE}>
+                  <DeckPicker
+                    value={s.perPlayerEmblems}
+                    onChange={(v) => set('perPlayerEmblems', v)}
+                    noneLabel="None"
+                    ariaLabel="Per-player emblems"
+                  />
+                </div>
+              }
             />
-          </Optional>
-          <Optional
-            label="Starting hand size"
-            on={s.customHandSize}
-            onToggle={(v) => set('customHandSize', v)}
-          >
-            <Input
-              type="number"
-              min={0}
-              max={20}
-              disabled={!s.customHandSize}
-              value={s.handSize}
-              onChange={(e) => set('handSize', clampInput(e.target.value, 0, 20))}
+            <Row
+              label="Starting player's emblems"
+              control={
+                <div className={WIDE}>
+                  <DeckPicker
+                    value={s.globalEmblems}
+                    onChange={(v) => set('globalEmblems', v)}
+                    noneLabel="None"
+                    ariaLabel="Starting player's emblems"
+                  />
+                </div>
+              }
             />
-          </Optional>
-          <Toggle label="Planechase" checked={s.planechase} onChange={(v) => set('planechase', v)} />
-          <Toggle
-            label="Emblem cards (experimental)"
-            checked={s.emblems}
-            onChange={(v) => set('emblems', v)}
-          />
-          {s.emblems ? (
-            <>
-              <Field label="Per-player emblems">
-                <DeckPicker
-                  value={s.perPlayerEmblems}
-                  onChange={(v) => set('perPlayerEmblems', v)}
-                  noneLabel="None"
-                />
-              </Field>
-              <Field label="Starting player's emblems">
-                <DeckPicker
-                  value={s.globalEmblems}
-                  onChange={(v) => set('globalEmblems', v)}
-                  noneLabel="None"
-                />
-              </Field>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
+          </>
+        ) : null}
+      </Group>
+    </>
   );
 }
 
 type MatchFields = Pick<TableSettings, 'winsNeeded' | 'skill' | 'timeLimit' | 'bufferTime'>;
 
-/** "Match" / "Matches": wins needed (one, fixed, with `singleGame`), skill level, the clock and its buffer */
-export function MatchSection({
-  title,
+/**
+ * "Match" / "Matches": wins needed, skill level, the clock and its buffer. A tournament's "One game, everyone"
+ * (`singleGame`, with `onSingleGame`) makes every match a single game: wins needed is fixed at one.
+ */
+export function MatchPage({
   value: s,
   onChange,
   clockHint,
   singleGame = false,
+  onSingleGame,
 }: {
-  title: string;
   value: MatchFields;
   onChange: (patch: Partial<MatchFields>) => void;
   clockHint: string;
   singleGame?: boolean;
+  onSingleGame?: (v: boolean) => void;
 }) {
   return (
-    <Section title={title}>
-      <Field label="Wins needed" hint={singleGame ? 'One game decides it.' : undefined}>
-        <Input
-          type="number"
-          min={1}
-          max={5}
-          value={singleGame ? 1 : s.winsNeeded}
-          disabled={singleGame}
-          onChange={(e) => onChange({ winsNeeded: clampInput(e.target.value, 1, 5) })}
+    <>
+      <Group>
+        {onSingleGame ? (
+          <SwitchRow
+            label="One game, everyone"
+            hint="Every match is a single game."
+            checked={singleGame}
+            onChange={onSingleGame}
+          />
+        ) : null}
+        <Row
+          label="Wins needed"
+          hint={singleGame ? 'One game decides it.' : undefined}
+          control={
+            <NumberInput
+              aria-label="Wins needed"
+              value={singleGame ? 1 : s.winsNeeded}
+              min={1}
+              max={5}
+              disabled={singleGame}
+              onValue={(v) => onChange({ winsNeeded: v })}
+            />
+          }
         />
-      </Field>
-      <Field label="Skill level">
-        <Select
-          value={s.skill}
-          onChange={(v) => onChange({ skill: v })}
-          options={SKILL_LEVELS.map(([value, label]) => ({ value, label }))}
+        <Row
+          label="Skill level"
+          control={
+            <RowSelect
+              value={s.skill}
+              onChange={(v) => onChange({ skill: v })}
+              options={SKILL_LEVELS.map(([value, label]) => ({ value, label }))}
+              ariaLabel="Skill level"
+            />
+          }
         />
-      </Field>
-      <Field label="Time limit" hint={clockHint}>
-        <Select
-          value={s.timeLimit}
-          onChange={(v) => onChange({ timeLimit: v })}
-          options={TIME_LIMITS.map(([value, label]) => ({ value, label }))}
+      </Group>
+      <Group title="Clock">
+        <Row
+          label="Time limit"
+          hint={clockHint}
+          control={
+            <RowSelect
+              value={s.timeLimit}
+              onChange={(v) => onChange({ timeLimit: v })}
+              options={TIME_LIMITS.map(([value, label]) => ({ value, label }))}
+              ariaLabel="Time limit"
+            />
+          }
         />
-      </Field>
-      <Field label="Buffer time" hint="Free time on each decision before the clock runs.">
-        <Select
-          value={s.bufferTime}
-          onChange={(v) => onChange({ bufferTime: v })}
-          options={BUFFER_TIMES.map(([value, label]) => ({ value, label }))}
+        <Row
+          label="Buffer time"
+          hint="Free time on each decision before the clock runs."
+          control={
+            <RowSelect
+              value={s.bufferTime}
+              onChange={(v) => onChange({ bufferTime: v })}
+              options={BUFFER_TIMES.map(([value, label]) => ({ value, label }))}
+              ariaLabel="Buffer time"
+            />
+          }
         />
-      </Field>
-    </Section>
+      </Group>
+    </>
   );
 }
 
@@ -267,63 +344,82 @@ type JoinFields = Pick<TableSettings, 'spectators' | 'rollback' | 'rated' | 'qui
   Partial<Pick<TableSettings, 'edhPowerLevel'>>;
 
 /** "Who may join": spectators, rollbacks, rated; the quit ratio and rating limits, and (tables) the EDH power level */
-export function JoinRulesSection({
+export function JoinRulesPage({
   value: s,
   onChange,
 }: {
   value: JoinFields;
   onChange: (patch: Partial<JoinFields>) => void;
 }) {
-  const limits = (
-    <>
-      <Field label="Max quit ratio (%)">
-        <Input
-          type="number"
-          min={0}
-          max={100}
-          step={5}
-          value={s.quitRatio}
-          onChange={(e) => onChange({ quitRatio: clampInput(e.target.value, 0, 100) })}
-        />
-      </Field>
-      <Field label="Minimum rating">
-        <Input
-          type="number"
-          min={0}
-          max={3000}
-          step={10}
-          value={s.minimumRating}
-          onChange={(e) => onChange({ minimumRating: clampInput(e.target.value, 0, 3000) })}
-        />
-      </Field>
-      {s.edhPowerLevel !== undefined ? (
-        <Field label="EDH power level">
-          <Input
-            type="number"
-            min={0}
-            max={100}
-            step={5}
-            value={s.edhPowerLevel}
-            onChange={(e) => onChange({ edhPowerLevel: clampInput(e.target.value, 0, 100) })}
-          />
-        </Field>
-      ) : null}
-    </>
-  );
   return (
-    <Section title="Who may join">
-      <div className="col-span-2 grid grid-cols-3 gap-4">
-        <Toggle label="Spectators" checked={s.spectators} onChange={(v) => onChange({ spectators: v })} />
-        <Toggle label="Rollbacks" checked={s.rollback} onChange={(v) => onChange({ rollback: v })} />
-        <Toggle label="Rated" checked={s.rated} onChange={(v) => onChange({ rated: v })} />
-      </div>
-      {/* three limits share a row of three; two take the section's two columns */}
-      {s.edhPowerLevel !== undefined ? (
-        <div className="col-span-2 grid grid-cols-3 gap-4">{limits}</div>
-      ) : (
-        limits
-      )}
-    </Section>
+    <>
+      <Group>
+        <SwitchRow
+          label="Spectators"
+          hint="Others can watch the games."
+          checked={s.spectators}
+          onChange={(v) => onChange({ spectators: v })}
+        />
+        <SwitchRow
+          label="Rollbacks"
+          hint="Players can ask to go back to an earlier turn."
+          checked={s.rollback}
+          onChange={(v) => onChange({ rollback: v })}
+        />
+        <SwitchRow
+          label="Rated"
+          hint="The results count toward the players' ratings."
+          checked={s.rated}
+          onChange={(v) => onChange({ rated: v })}
+        />
+      </Group>
+      <Group title="Limits">
+        <Row
+          label="Max quit ratio (%)"
+          hint="Players who quit more of their matches can't join."
+          control={
+            <NumberInput
+              aria-label="Max quit ratio (%)"
+              value={s.quitRatio}
+              min={0}
+              max={100}
+              step={5}
+              onValue={(v) => onChange({ quitRatio: v })}
+            />
+          }
+        />
+        <Row
+          label="Minimum rating"
+          hint="Players rated lower can't join."
+          control={
+            <NumberInput
+              aria-label="Minimum rating"
+              value={s.minimumRating}
+              min={0}
+              max={3000}
+              step={10}
+              onValue={(v) => onChange({ minimumRating: v })}
+            />
+          }
+        />
+        {s.edhPowerLevel !== undefined ? (
+          <Row
+            label="EDH power level"
+            hint="0 lets any deck in; otherwise stronger decks can't join."
+            control={
+              <NumberInput
+                aria-label="EDH power level"
+                value={s.edhPowerLevel}
+                min={0}
+                max={100}
+                step={5}
+                onValue={(v) => onChange({ edhPowerLevel: v })}
+              />
+            }
+          />
+        ) : null}
+      </Group>
+    </>
   );
 }
 
@@ -342,7 +438,7 @@ export function ProfilesMenu({
       align="start"
       side="top"
       trigger={
-        <Button variant="ghost" className="mr-auto">
+        <Button>
           <Save className="size-4" /> Profiles
         </Button>
       }

@@ -13,7 +13,7 @@ import { duration } from '@/lib/time';
 import { useApp, type GameEnd } from '@/state/app';
 import { toMillis } from '@/state/gameLog';
 import { usePrefs } from '@/state/prefs';
-import { usePlayerAvatar } from './playerAvatar';
+import { usePlayerAvatar } from '@/components/mtg/useAvatar';
 import { tintFor } from './PlayerPlate';
 
 /** how long from start to end, at least a minute; nothing if either is missing */

@@ -32,7 +32,7 @@ import { useNow } from '@/lib/useNow';
 import { usePrefs } from '@/state/prefs';
 import { sendManaType, sendUUID, type ManaType } from './actions';
 import { formatClock, type Highlighting } from './model';
-import { usePlayerAvatar } from './playerAvatar';
+import { usePlayerAvatar } from '@/components/mtg/useAvatar';
 import { useTable } from './table-store';
 import type { ZoneKind } from './ZoneWindows';
 

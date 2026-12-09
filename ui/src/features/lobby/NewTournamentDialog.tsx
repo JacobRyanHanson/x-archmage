@@ -4,11 +4,23 @@
  * constructed ones. The extra seats are people or AIs (who play your deck). Create saves the "last" profile, creates
  * the table, seats the AIs and joins you.
  */
-import { FileUp, Search } from 'lucide-react';
+import {
+  Box,
+  FileUp,
+  Layers,
+  Package,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Timer,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bridgeApi, errorMessage } from '@/bridge/client';
 import type { DeckCardLists, PlayerType, TournamentOptions, TournamentTypeView } from '@/bridge/types';
-import { Button, Dialog, ErrorLine, Field, Input, Select } from '@/components/ui/primitives';
+import { Button, Dialog, ErrorLine, Input } from '@/components/ui/primitives';
+import { Group, Row, SettingsLayout } from '@/components/ui/settings';
 import { DeckPicker } from '@/features/decks/DeckPicker';
 import { deckAt } from '@/features/decks/library';
 import { useApp } from '@/state/app';
@@ -16,18 +28,19 @@ import { currentHost, usePrefs } from '@/state/prefs';
 import { addEmblems } from './createTable';
 import { createTournament } from './createTournament';
 import {
-  CustomOptionsSection,
-  JoinRulesSection,
-  MatchSection,
+  CustomOptionsPage,
+  JoinRulesPage,
+  MatchPage,
+  NumberInput,
   ProfilesMenu,
-  Section,
+  RowSelect,
   Seat,
   SkillInput,
-  Toggle,
+  WIDE,
 } from './dialogParts';
 import { useLobby } from './lobby-store';
 import { tournamentChoices, type TournamentChoices } from './tableChoices';
-import { clampInput, PLAYER_TYPE_NAMES, seatName, type TableProfile } from './tableSettings';
+import { customCount, PLAYER_TYPE_NAMES, seatName, type TableProfile } from './tableSettings';
 import {
   cascade,
   checkTournament,
@@ -57,6 +70,9 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
   const [choosingSets, setChoosingSets] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<'tournament' | 'pool' | 'seats' | 'match' | 'join' | 'custom'>(
+    'tournament',
+  );
   const username = useApp((state) => state.username);
 
   useEffect(() => {
@@ -170,6 +186,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const poolPage = kind === 'cube' ? 'Cube' : kind ? 'Boosters' : 'Format';
   return (
     <Dialog
       open
@@ -189,255 +206,318 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <div className="flex flex-col gap-6">
-        <ErrorLine error={error} />
-
-        <Section title="Tournament">
-          <Field label="Name">
-            <Input value={s.name} onChange={(e) => set('name', e.target.value)} />
-          </Field>
-          <Field label="Password" hint="Leave empty for an open tournament.">
-            <Input value={s.password} onChange={(e) => set('password', e.target.value)} autoComplete="off" />
-          </Field>
-          <Field label="Type" className="col-span-2" hint={type ? describe(type) : undefined}>
-            <Select
-              value={type?.name}
-              onChange={chooseType}
-              options={(server?.tournamentTypes ?? []).map((t) => ({ value: t.name, label: t.name }))}
-              placeholder="Loading…"
-            />
-          </Field>
-          {type?.jumpstart && /.*Jumpstart.*Custom.*/.test(type.name) ? (
-            <Field
-              label="Jumpstart packs"
-              className="col-span-2"
-              hint="A .txt file of the packs to deal from."
-            >
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm text-fg-2">
-                  {jumpstart?.name ?? 'No file chosen'}
-                </span>
-                <Button size="sm" onClick={() => jumpstartInput.current?.click()}>
-                  <FileUp className="size-4" /> Choose file
-                </Button>
-              </div>
-            </Field>
-          ) : null}
-          <input
-            ref={jumpstartInput}
-            type="file"
-            accept=".txt"
-            hidden
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              const text = await file.text();
-              if (text.length > JUMPSTART_MAX) {
-                useApp
-                  .getState()
-                  .showMessage(
-                    'Chosen file too big',
-                    'Jumpstart Packs data is too long.  Please trim or choose another file.',
-                  );
-                setJumpstart({ name: file.name, text: '' });
-              } else setJumpstart({ name: file.name, text });
-            }}
-          />
-          <div className="col-span-2 grid grid-cols-3 gap-4">
-            <Field label="Players" hint={type ? `${type.minPlayers}–${type.maxPlayers}` : undefined}>
-              <Input
-                type="number"
-                min={type?.minPlayers}
-                max={type?.maxPlayers}
-                value={players}
-                disabled={!type || type.minPlayers === type.maxPlayers}
-                onChange={(e) => set('players', Number(e.target.value) || 2)}
-              />
-            </Field>
-            {type && !type.elimination ? (
-              <Field label="Swiss rounds">
-                <Input
-                  type="number"
-                  min={2}
-                  max={10}
-                  value={rounds}
-                  onChange={(e) => set('rounds', clampInput(e.target.value, 2, 10))}
-                />
-              </Field>
-            ) : (
-              <div />
-            )}
-            {/* level with the inputs beside it (not their hints): an empty line where their labels are */}
-            <div className="flex flex-col gap-1.5 text-sm">
-              <span aria-hidden className="invisible font-medium">
-                &nbsp;
-              </span>
-              <Toggle
-                label="One game, everyone"
-                checked={s.singleGame}
-                onChange={(v) => set('singleGame', v)}
-              />
-            </div>
-          </div>
-        </Section>
-
-        {kind ? (
-          <Section title={kind === 'cube' ? 'Cube' : 'Boosters'}>
-            {kind === 'cube' ? (
-              <>
-                <Field label="Draft cube" className={isCubeFromDeck(cube) ? undefined : 'col-span-2'}>
-                  <Select
-                    value={cube ?? undefined}
-                    onChange={(v) => set('draftCube', v)}
-                    options={(server?.draftCubes ?? []).map((c) => ({ value: c, label: c }))}
+      {error ? (
+        <div className="mb-4">
+          <ErrorLine error={error} />
+        </div>
+      ) : null}
+      <input
+        ref={jumpstartInput}
+        type="file"
+        accept=".txt"
+        hidden
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          const text = await file.text();
+          if (text.length > JUMPSTART_MAX) {
+            useApp
+              .getState()
+              .showMessage(
+                'Chosen file too big',
+                'Jumpstart Packs data is too long.  Please trim or choose another file.',
+              );
+            setJumpstart({ name: file.name, text: '' });
+          } else setJumpstart({ name: file.name, text });
+        }}
+      />
+      <SettingsLayout
+        label="New tournament sections"
+        pages={[
+          { id: 'tournament', label: 'Tournament', icon: Trophy },
+          { id: 'pool', label: poolPage, icon: kind === 'cube' ? Box : kind ? Package : Layers },
+          { id: 'seats', label: 'Seats', icon: Users },
+          { id: 'match', label: 'Matches', icon: Timer },
+          { id: 'join', label: 'Who may join', icon: ShieldCheck },
+          { id: 'custom', label: 'Custom options', icon: SlidersHorizontal, badge: customCount(s) },
+        ]}
+        current={page}
+        onSelect={setPage}
+      >
+        {page === 'tournament' ? (
+          <>
+            <Group>
+              <Row
+                label="Name"
+                control={
+                  <Input
+                    aria-label="Name"
+                    value={s.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    className={WIDE}
                   />
-                </Field>
-                {isCubeFromDeck(cube) ? (
-                  <Field label="Cube deck">
-                    <DeckPicker
-                      value={s.cubeDeck}
-                      onChange={(v) => set('cubeDeck', v)}
-                      ariaLabel="Cube deck"
-                    />
-                  </Field>
-                ) : null}
-              </>
-            ) : kind === 'random' ? (
-              <div className="col-span-2 flex items-center gap-3 rounded-md bg-bg-1/60 px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)]">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm text-fg">
-                    {randomPacks.length === setCodes.length ? 'Every set' : `${randomPacks.length} sets`} in
-                    the pool
-                  </div>
-                  <div className="truncate text-xs text-fg-muted">{randomPacks.join(' · ')}</div>
-                </div>
-                <Button size="sm" onClick={() => setChoosingSets(true)}>
-                  Choose sets…
-                </Button>
-              </div>
-            ) : (
-              <div className="col-span-2 grid grid-cols-3 gap-3">
-                {packs.map((code, i) => (
-                  <Field key={i} label={`Booster ${i + 1}`}>
-                    <Select
-                      value={code}
-                      // a booster's set is copied to every booster after it (packActionPerformed)
-                      onChange={(v) => set(type!.draft ? 'packsDraft' : 'packsSealed', cascade(packs, i, v))}
-                      options={(server?.sets ?? []).map((x) => ({
-                        value: x.code,
-                        label: `${x.name} (${x.code})`,
-                      }))}
-                    />
-                  </Field>
-                ))}
-              </div>
-            )}
-            {type?.draft ? (
-              <Field label="Pick timing">
-                <Select
-                  value={s.draftTiming}
-                  onChange={(v) => set('draftTiming', v)}
-                  options={DRAFT_TIMINGS.map(([value, label]) => ({ value, label }))}
-                />
-              </Field>
-            ) : null}
-            <Field label="Deck building (minutes)" hint={`${CONSTRUCTION_MIN}–${CONSTRUCTION_MAX}`}>
-              <Input
-                type="number"
-                min={CONSTRUCTION_MIN}
-                max={CONSTRUCTION_MAX}
-                step={2}
-                value={s.constructionMinutes}
-                onChange={(e) =>
-                  set('constructionMinutes', clampInput(e.target.value, CONSTRUCTION_MIN, CONSTRUCTION_MAX))
                 }
               />
-            </Field>
-          </Section>
-        ) : type ? (
-          <Section title="Format">
-            <Field label="Game type">
-              <Select
-                value={gameType?.name}
-                onChange={(v) => set('gameType', v)}
-                options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
+              <Row
+                label="Password"
+                hint="Leave empty for an open tournament."
+                control={
+                  <Input
+                    aria-label="Password"
+                    value={s.password}
+                    onChange={(e) => set('password', e.target.value)}
+                    autoComplete="off"
+                    className={WIDE}
+                  />
+                }
               />
-            </Field>
-            <Field label="Deck type">
-              <Select
-                value={deckType || undefined}
-                onChange={(v) => set('deckType', v)}
-                options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
+            </Group>
+            <Group title="Format">
+              <Row
+                label="Type"
+                hint={type ? describe(type) : undefined}
+                control={
+                  <RowSelect
+                    value={type?.name}
+                    onChange={chooseType}
+                    options={(server?.tournamentTypes ?? []).map((t) => ({ value: t.name, label: t.name }))}
+                    placeholder="Loading…"
+                    ariaLabel="Type"
+                  />
+                }
               />
-            </Field>
-          </Section>
-        ) : null}
-
-        <Section title="Seats">
-          <div className="col-span-2 flex flex-col gap-2">
-            <Seat label="You" name={username ?? ''}>
-              {kind ? (
-                <span className="text-sm text-fg-muted">
-                  Builds from the {kind === 'cube' ? 'cube' : 'boosters'}
-                </span>
-              ) : (
-                <DeckPicker value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
-              )}
-            </Seat>
+              {type?.jumpstart && /.*Jumpstart.*Custom.*/.test(type.name) ? (
+                <Row
+                  label="Jumpstart packs"
+                  hint={jumpstart?.name ?? 'A .txt file of the packs to deal from.'}
+                  control={
+                    <Button size="sm" onClick={() => jumpstartInput.current?.click()}>
+                      <FileUp className="size-4" /> Choose file
+                    </Button>
+                  }
+                />
+              ) : null}
+              <Row
+                label="Players"
+                control={
+                  <Input
+                    type="number"
+                    aria-label="Players"
+                    min={type?.minPlayers}
+                    max={type?.maxPlayers}
+                    value={players}
+                    disabled={!type || type.minPlayers === type.maxPlayers}
+                    onChange={(e) => set('players', Number(e.target.value) || 2)}
+                    className={`tabular ${WIDE}`}
+                  />
+                }
+              />
+              {type && !type.elimination ? (
+                <Row
+                  label="Swiss rounds"
+                  control={
+                    <NumberInput
+                      aria-label="Swiss rounds"
+                      value={rounds}
+                      min={2}
+                      max={10}
+                      onValue={(v) => set('rounds', v)}
+                    />
+                  }
+                />
+              ) : null}
+            </Group>
+          </>
+        ) : page === 'pool' ? (
+          kind ? (
+            <>
+              <Group>
+                {kind === 'cube' ? (
+                  <>
+                    <Row
+                      label="Draft cube"
+                      control={
+                        <RowSelect
+                          value={cube ?? undefined}
+                          onChange={(v) => set('draftCube', v)}
+                          options={(server?.draftCubes ?? []).map((c) => ({ value: c, label: c }))}
+                          ariaLabel="Draft cube"
+                        />
+                      }
+                    />
+                    {isCubeFromDeck(cube) ? (
+                      <Row
+                        label="Cube deck"
+                        control={
+                          <div className={WIDE}>
+                            <DeckPicker
+                              value={s.cubeDeck}
+                              onChange={(v) => set('cubeDeck', v)}
+                              ariaLabel="Cube deck"
+                            />
+                          </div>
+                        }
+                      />
+                    ) : null}
+                  </>
+                ) : kind === 'random' ? (
+                  <Row
+                    label={`${randomPacks.length === setCodes.length ? 'Every set' : `${randomPacks.length} sets`} in the pool`}
+                    hint={<span className="line-clamp-2">{randomPacks.join(' · ')}</span>}
+                    control={
+                      <Button size="sm" onClick={() => setChoosingSets(true)}>
+                        Choose sets…
+                      </Button>
+                    }
+                  />
+                ) : (
+                  packs.map((code, i) => (
+                    <Row
+                      key={i}
+                      label={`Booster ${i + 1}`}
+                      control={
+                        <RowSelect
+                          value={code}
+                          // a booster's set is copied to every booster after it (packActionPerformed)
+                          onChange={(v) =>
+                            set(type!.draft ? 'packsDraft' : 'packsSealed', cascade(packs, i, v))
+                          }
+                          options={(server?.sets ?? []).map((x) => ({
+                            value: x.code,
+                            label: `${x.name} (${x.code})`,
+                          }))}
+                          ariaLabel={`Booster ${i + 1}`}
+                        />
+                      }
+                    />
+                  ))
+                )}
+              </Group>
+              <Group title="Time">
+                {type?.draft ? (
+                  <Row
+                    label="Pick timing"
+                    control={
+                      <RowSelect
+                        value={s.draftTiming}
+                        onChange={(v) => set('draftTiming', v)}
+                        options={DRAFT_TIMINGS.map(([value, label]) => ({ value, label }))}
+                        ariaLabel="Pick timing"
+                      />
+                    }
+                  />
+                ) : null}
+                <Row
+                  label="Deck building (minutes)"
+                  control={
+                    <NumberInput
+                      aria-label="Deck building (minutes)"
+                      value={s.constructionMinutes}
+                      min={CONSTRUCTION_MIN}
+                      max={CONSTRUCTION_MAX}
+                      step={2}
+                      onValue={(v) => set('constructionMinutes', v)}
+                    />
+                  }
+                />
+              </Group>
+            </>
+          ) : (
+            <Group>
+              <Row
+                label="Game type"
+                control={
+                  <RowSelect
+                    value={gameType?.name}
+                    onChange={(v) => set('gameType', v)}
+                    options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
+                    ariaLabel="Game type"
+                  />
+                }
+              />
+              <Row
+                label="Deck type"
+                control={
+                  <RowSelect
+                    value={deckType || undefined}
+                    onChange={(v) => set('deckType', v)}
+                    options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
+                    ariaLabel="Deck type"
+                  />
+                }
+              />
+            </Group>
+          )
+        ) : page === 'seats' ? (
+          <Group>
+            <Seat
+              kind="you"
+              label="You"
+              name={username ?? ''}
+              control={
+                kind ? (
+                  <span className="text-sm text-fg-muted">
+                    Builds from the {kind === 'cube' ? 'cube' : 'boosters'}
+                  </span>
+                ) : (
+                  <div className={WIDE}>
+                    <DeckPicker value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
+                  </div>
+                )
+              }
+            />
             {seats.map((i) => {
               const seatType = seatTypes[i]!;
               const ai = seatType !== 'HUMAN';
               return (
                 <Seat
                   key={i}
-                  label={`Player ${i + 2}`}
+                  kind={ai ? 'ai' : 'open'}
+                  label={ai ? `Player ${i + 2}` : `Player ${i + 2} · waits for someone to join`}
                   name={ai ? seatName(i) : 'Open seat'}
-                  type={
-                    <div className="w-56 shrink-0">
-                      <Select
-                        value={seatType}
-                        // the seats below follow (playerActionPerformed)
-                        onChange={(v: PlayerType) => set('seatTypes', cascade(seatTypes, i, v))}
-                        options={types.map((t) => ({ value: t, label: PLAYER_TYPE_NAMES[t] ?? t }))}
-                        ariaLabel={`Player ${i + 2} type`}
-                      />
-                    </div>
+                  control={
+                    <RowSelect
+                      value={seatType}
+                      // the seats below follow (playerActionPerformed)
+                      onChange={(v: PlayerType) => set('seatTypes', cascade(seatTypes, i, v))}
+                      options={types.map((t) => ({ value: t, label: PLAYER_TYPE_NAMES[t] ?? t }))}
+                      ariaLabel={`Player ${i + 2} type`}
+                    />
                   }
-                >
-                  {ai ? (
-                    <div className="flex items-center gap-3">
-                      <SkillInput
-                        value={s.seatSkills[i] ?? 2}
-                        onChange={(v) => {
-                          const skills = [...s.seatSkills];
-                          skills[i] = v;
-                          set('seatSkills', skills);
-                        }}
-                      />
-                      <span className="text-xs text-fg-muted">{kind ? '' : 'Plays your deck'}</span>
-                    </div>
-                  ) : (
-                    <span className="text-sm text-fg-muted">Waits for someone to join</span>
-                  )}
-                </Seat>
+                  below={
+                    ai ? (
+                      <>
+                        <SkillInput
+                          value={s.seatSkills[i] ?? 2}
+                          onChange={(v) => {
+                            const skills = [...s.seatSkills];
+                            skills[i] = v;
+                            set('seatSkills', skills);
+                          }}
+                        />
+                        {kind ? null : <span className="text-xs text-fg-muted">Plays your deck</span>}
+                      </>
+                    ) : null
+                  }
+                />
               );
             })}
-          </div>
-        </Section>
-
-        <MatchSection
-          title="Matches"
-          value={s}
-          onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))}
-          clockHint="Each player's clock for a match."
-          singleGame={s.singleGame}
-        />
-
-        <JoinRulesSection value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-
-        <CustomOptionsSection value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-      </div>
+          </Group>
+        ) : page === 'match' ? (
+          <MatchPage
+            value={s}
+            onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))}
+            clockHint="Each player's clock for a match."
+            singleGame={s.singleGame}
+            onSingleGame={(v) => set('singleGame', v)}
+          />
+        ) : page === 'join' ? (
+          <JoinRulesPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
+        ) : (
+          <CustomOptionsPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
+        )}
+      </SettingsLayout>
       {choosingSets && server ? (
         <SetPoolDialog
           sets={server.sets}

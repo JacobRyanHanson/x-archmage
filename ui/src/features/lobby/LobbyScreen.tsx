@@ -266,6 +266,15 @@ function Tables({
           ))}
         </div>
         <FilterPopover selected={selected} toggle={toggle} />
+        {/* the ways to start something, beside the filters rather than across the room */}
+        <div className="ml-2 flex items-center gap-2">
+          <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-3.5" /> New table
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setTourney(true)}>
+            <Trophy className="size-3.5" /> New tournament
+          </Button>
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {testMode && roomId ? (
             // the server runs in test mode: one-click games against the AI
@@ -284,12 +293,6 @@ function Tables({
               ))}
             </div>
           ) : null}
-          <Button variant="secondary" onClick={() => setTourney(true)}>
-            <Trophy className="size-4" /> New tournament
-          </Button>
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> New table
-          </Button>
         </div>
         {creating ? <NewTableDialog onClose={() => setCreating(false)} /> : null}
         {tourney ? <NewTournamentDialog onClose={() => setTourney(false)} /> : null}
@@ -299,26 +302,23 @@ function Tables({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
-        {/* fixed columns: the names and formats get the room, the short values keep a set width */}
-        <table className={tableClass}>
+        {/* fixed columns: the names and formats get the room, the short values keep a set width; each table a
+            row of its own, rounded, with a little space between */}
+        <table className={cx(tableClass, rowsClass)}>
           <colgroup>
-            <col className="w-10" />
-            <col className="w-[22%]" />
+            <col className="w-[24%]" />
             <col className="w-[18%]" />
-            <col className="w-16" />
             <col />
-            <col className="w-[14%]" />
+            <col className="w-[16%]" />
             {/* narrow windows fold the age into the status cell, so the players keep their room */}
             <col className="w-24 max-[1440px]:hidden" />
-            <col className="w-20" />
-            <col className="w-28" />
+            <col className="w-[4.5rem]" />
+            <col className="w-24" />
           </colgroup>
           <thead className="sticky top-0 z-10 bg-bg-0">
             <tr>
-              <Th />
-              <Th>Table</Th>
+              <Th className="pl-3.5">Table</Th>
               <Th>Game</Th>
-              <Th>Seats</Th>
               <Th>Players</Th>
               <Th>Status</Th>
               <Th className="max-[1440px]:hidden">Created</Th>
@@ -381,19 +381,21 @@ const TableRow = memo(function TableRow({
     else if (isLimitedTournament(table) && !table.passworded) void joinAs(roomId, table, null, '');
     else onJoin(table);
   };
+  const players = table.controllerName ? table.controllerName.split(', ') : [];
   return (
-    <tr
-      onDoubleClick={run}
-      className="group text-fg-2 transition-colors hover:bg-white/[0.03] [&>td]:border-b [&>td]:border-line/60"
-    >
-      <td className="px-2.5 py-2.5 text-fg-muted">
-        <Tooltip content={table.isTournament ? 'Tournament' : 'Match'}>
-          {table.isTournament ? <Trophy className="size-4" /> : <Swords className="size-4" />}
-        </Tooltip>
-      </td>
-      <td className="max-w-0 px-2.5 py-2">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-medium text-fg">{table.tableName}</span>
+    <tr onDoubleClick={run} className={rowClass}>
+      <td className="max-w-0 py-2.5 pr-2.5 pl-3.5">
+        <div className="flex items-center gap-2">
+          <Tooltip content={table.isTournament ? 'Tournament' : 'Match'}>
+            {table.isTournament ? (
+              <Trophy className="size-3.5 shrink-0 text-accent" />
+            ) : (
+              <Swords className="size-3.5 shrink-0 text-fg-muted" />
+            )}
+          </Tooltip>
+          <Tooltip whenTruncated content={table.tableName}>
+            <span className="truncate font-medium text-fg">{table.tableName}</span>
+          </Tooltip>
           {table.passworded ? (
             <Tooltip content="Password protected">
               <Lock className="size-3 shrink-0 text-fg-muted" />
@@ -401,47 +403,68 @@ const TableRow = memo(function TableRow({
           ) : null}
           {table.rated ? <RatedMark /> : null}
         </div>
-        <div className="truncate text-xs text-fg-muted">{table.deckType}</div>
+        <div className="truncate pl-5.5 text-xs text-fg-muted">{table.deckType}</div>
       </td>
-      <td className="max-w-0 px-2.5 py-2">
-        <div className="truncate">{table.gameType}</div>
+      <td className="max-w-0 px-2.5 py-2.5">
+        <Tooltip whenTruncated content={table.gameType}>
+          <div className="truncate">{table.gameType}</div>
+        </Tooltip>
         {table.additionalInfoShort ? (
           <Tooltip content={table.additionalInfoFull || table.additionalInfoShort}>
             <div className="truncate text-xs text-fg-muted">{table.additionalInfoShort}</div>
           </Tooltip>
         ) : null}
       </td>
-      <td className="px-2.5 py-2">
-        <span
-          className={clsx(
-            'tabular rounded-sm px-1.5 py-0.5 text-xs font-semibold',
-            open ? 'bg-success/15 text-success' : 'bg-white/6 text-fg-muted',
-          )}
-        >
-          {table.seatsInfo}
-        </span>
-      </td>
-      <td className="max-w-0 px-2.5 py-2">
-        {/* the owner first, then whoever has joined; two lines before it cuts off */}
+      <td className="max-w-0 px-2.5 py-2.5">
+        {/* the seats taken, then who sits there: the owner first; two lines before it cuts off */}
         <Tooltip whenTruncated content={table.controllerName}>
-          <div className="line-clamp-2">{table.controllerName}</div>
+          <div className="flex max-h-[46px] flex-wrap items-center gap-1 overflow-hidden">
+            <span
+              className={clsx(
+                'tabular rounded-full px-1.5 text-[11px] leading-5 font-semibold',
+                open ? 'bg-success/15 text-success' : 'bg-white/6 text-fg-muted',
+              )}
+            >
+              {table.seatsInfo}
+            </span>
+            {players.map((name, i) => (
+              <span
+                key={i}
+                className={clsx(
+                  'truncate rounded-full px-2 text-xs leading-5',
+                  i === 0 ? 'bg-white/8 text-fg' : 'bg-white/[0.04] text-fg-2',
+                )}
+              >
+                {name}
+              </span>
+            ))}
+          </div>
         </Tooltip>
       </td>
-      <td className="truncate px-2.5 py-2">
-        {table.tableStateText}
+      <td className="max-w-0 px-2.5 py-2.5">
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden className={clsx('size-1.5 shrink-0 rounded-full', stateDot(table.tableState))} />
+          <Tooltip whenTruncated content={table.tableStateText}>
+            <span className="truncate">{table.tableStateText}</span>
+          </Tooltip>
+        </div>
         {/* who may join: the quit-ratio ceiling and the rating floor, when the table sets them */}
-        {limits(table) ? <div className="truncate text-xs text-fg-muted">{limits(table)}</div> : null}
-        <div className="text-xs text-fg-muted min-[1440px]:hidden">{timeAgo(table.createTime, now)}</div>
+        {limits(table) ? (
+          <Tooltip whenTruncated content={limits(table)}>
+            <div className="truncate pl-3 text-xs text-fg-muted">{limits(table)}</div>
+          </Tooltip>
+        ) : null}
+        <div className="pl-3 text-xs text-fg-muted min-[1440px]:hidden">{timeAgo(table.createTime, now)}</div>
       </td>
-      <td className="truncate px-2.5 py-2 text-fg-muted max-[1440px]:hidden">
+      <td className="truncate px-2.5 py-2.5 text-fg-muted max-[1440px]:hidden">
         <Tooltip content={new Date(table.createTime).toLocaleString()}>
           <span>{timeAgo(table.createTime, now)}</span>
         </Tooltip>
       </td>
-      <td className="px-2.5 py-2">
+      <td className="px-2.5 py-2.5">
         <Skill level={SKILL_STARS[table.skillLevel]?.length ?? 0} />
       </td>
-      <td className="px-2.5 py-2 text-right">
+      <td className="py-2.5 pr-3 pl-2.5 text-right">
         {action ? (
           <Button
             size="sm"
@@ -457,6 +480,19 @@ const TableRow = memo(function TableRow({
     </tr>
   );
 });
+
+/** a table's state as a dot: waiting for players, being built or drafted, being played, over */
+function stateDot(state: string): string {
+  if (state === 'WAITING' || state === 'READY_TO_START' || state === 'STARTING') return 'bg-accent';
+  if (state === 'DUELING' || state === 'SIDEBOARDING') return 'bg-success';
+  if (state === 'CONSTRUCTING' || state === 'DRAFTING') return 'bg-info';
+  return 'bg-fg-muted/50';
+}
+
+/** the lobby's tables: each row apart from the next, rounded, lighter on hover */
+const rowsClass = '[border-spacing:0_4px] -mt-1';
+const rowClass =
+  'group text-fg-2 transition-colors [&>td]:bg-white/[0.025] hover:[&>td]:bg-white/[0.05] [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md';
 
 function limits(table: TableView): string {
   return [
@@ -502,7 +538,7 @@ function Finished({ matches }: { matches: MatchView[] }) {
       <SectionTitle className="mb-2 shrink-0">Finished matches · {matches.length}</SectionTitle>
       {sorted.length ? (
         <div className="min-h-0 overflow-y-auto pb-3">
-          <table className={tableClass}>
+          <table className={cx(tableClass, rowsClass)}>
             <colgroup>
               <col className="w-[34%]" />
               <col />
@@ -512,8 +548,8 @@ function Finished({ matches }: { matches: MatchView[] }) {
             </colgroup>
             <tbody>
               {sorted.map((m) => (
-                <tr key={m.matchId} className="[&>td]:border-b [&>td]:border-line/60">
-                  <td className="max-w-0 px-2.5 py-2">
+                <tr key={m.matchId} className={rowClass}>
+                  <td className="max-w-0 py-2 pr-2.5 pl-3.5">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-fg">{m.players}</span>
                       {m.rated ? <RatedMark /> : null}

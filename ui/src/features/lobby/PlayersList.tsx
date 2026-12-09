@@ -2,6 +2,7 @@
  * Who is in the lobby (PlayersChatPanel, docs/spec/client-behavior.md §2.9): name and flag, with the history and
  * ratings on hover. The header carries the server's game count, as the old column header did.
  */
+import { PlayerAvatar } from '@/components/mtg/PlayerAvatar';
 import { SectionTitle, Tooltip } from '@/components/ui/primitives';
 import { plural, sentenceCase } from '@/lib/text';
 import { useApp } from '@/state/app';
@@ -44,8 +45,13 @@ export function PlayersList() {
               }
             >
               <div className="flex h-7 items-center gap-2 rounded-sm px-2 text-[13px] hover:bg-white/[0.04]">
-                <span className="w-5 shrink-0 text-center text-sm leading-none" aria-hidden>
-                  {flagEmoji(user.flagName)}
+                <span className="flex w-5 shrink-0 justify-center text-sm leading-none" aria-hidden>
+                  <PlayerAvatar
+                    name={user.userName}
+                    isMe={user.userName === me}
+                    fallback={flagEmoji(user.flagName)}
+                    className="size-5"
+                  />
                 </span>
                 <span
                   className={user.userName === me ? 'truncate font-medium' : 'truncate text-fg-2'}

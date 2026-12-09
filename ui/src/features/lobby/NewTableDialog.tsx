@@ -5,25 +5,29 @@
  */
 import { useEffect, useState } from 'react';
 import type { PlayerType } from '@/bridge/types';
-import { Button, Dialog, ErrorLine, Field, Input, Select } from '@/components/ui/primitives';
+import { ShieldCheck, SlidersHorizontal, Swords, Timer, Users } from 'lucide-react';
+import { Button, Dialog, ErrorLine, Input } from '@/components/ui/primitives';
+import { Group, Row, SettingsLayout } from '@/components/ui/settings';
 import { DeckPicker } from '@/features/decks/DeckPicker';
 import { useApp } from '@/state/app';
 import { currentHost, usePrefs } from '@/state/prefs';
 import { createTable } from './createTable';
 import {
-  CustomOptionsSection,
-  JoinRulesSection,
-  MatchSection,
+  CustomOptionsPage,
+  JoinRulesPage,
+  MatchPage,
   ProfilesMenu,
-  Section,
+  RowSelect,
   Seat,
   SkillInput,
+  WIDE,
 } from './dialogParts';
 import { useLobby } from './lobby-store';
 import { tableChoices, type TableChoices } from './tableChoices';
 import {
   ATTACKS,
   checkTable,
+  customCount,
   loadProfile,
   PLAYER_TYPE_NAMES,
   playersFor,
@@ -43,6 +47,7 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
   const [attack, setAttack] = useState<'MULTIPLE' | 'LEFT' | 'RIGHT'>('MULTIPLE');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<'table' | 'seats' | 'match' | 'join' | 'custom'>('table');
 
   useEffect(() => {
     void tableChoices()
@@ -133,126 +138,181 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <div className="flex flex-col gap-6">
-        <ErrorLine error={error} />
-
-        <Section title="Table">
-          <Field label="Name">
-            <Input value={s.name} onChange={(e) => set('name', e.target.value)} />
-          </Field>
-          <Field label="Password" hint="Leave empty for an open table.">
-            <Input value={s.password} onChange={(e) => set('password', e.target.value)} autoComplete="off" />
-          </Field>
-          <Field label="Game type">
-            <Select
-              value={gameType?.name}
-              onChange={(v) => set('gameType', v)}
-              options={(server?.gameTypes ?? []).map((g) => ({
-                value: g.name,
-                label: g.name,
-              }))}
-              placeholder="Loading…"
+      {error ? (
+        <div className="mb-4">
+          <ErrorLine error={error} />
+        </div>
+      ) : null}
+      <SettingsLayout
+        label="New table sections"
+        pages={[
+          { id: 'table', label: 'Table', icon: Swords },
+          { id: 'seats', label: 'Seats', icon: Users },
+          { id: 'match', label: 'Match', icon: Timer },
+          { id: 'join', label: 'Who may join', icon: ShieldCheck },
+          { id: 'custom', label: 'Custom options', icon: SlidersHorizontal, badge: customCount(s) },
+        ]}
+        current={page}
+        onSelect={setPage}
+      >
+        {page === 'table' ? (
+          <>
+            <Group>
+              <Row
+                label="Name"
+                control={
+                  <Input
+                    aria-label="Name"
+                    value={s.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    className={WIDE}
+                  />
+                }
+              />
+              <Row
+                label="Password"
+                hint="Leave empty for an open table."
+                control={
+                  <Input
+                    aria-label="Password"
+                    value={s.password}
+                    onChange={(e) => set('password', e.target.value)}
+                    autoComplete="off"
+                    className={WIDE}
+                  />
+                }
+              />
+            </Group>
+            <Group title="Game">
+              <Row
+                label="Game type"
+                control={
+                  <RowSelect
+                    value={gameType?.name}
+                    onChange={(v) => set('gameType', v)}
+                    options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
+                    placeholder="Loading…"
+                    ariaLabel="Game type"
+                  />
+                }
+              />
+              <Row
+                label="Deck type"
+                control={
+                  <RowSelect
+                    value={server ? deckType : undefined}
+                    onChange={(v) => set('deckType', v)}
+                    options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
+                    placeholder="Loading…"
+                    ariaLabel="Deck type"
+                  />
+                }
+              />
+              {multiplayer ? (
+                <>
+                  <Row
+                    label="Players"
+                    control={
+                      <Input
+                        type="number"
+                        aria-label="Players"
+                        min={gameType?.minPlayers}
+                        max={gameType?.maxPlayers}
+                        value={players}
+                        disabled={gameType?.minPlayers === gameType?.maxPlayers}
+                        onChange={(e) => set('players', Number(e.target.value) || 2)}
+                        className={`tabular ${WIDE}`}
+                      />
+                    }
+                  />
+                  <Row
+                    label="Range of influence"
+                    control={
+                      <RowSelect
+                        value={range}
+                        onChange={setRange}
+                        disabled={!gameType?.useRange}
+                        options={RANGES.map(([value, label]) => ({ value, label }))}
+                        ariaLabel="Range of influence"
+                      />
+                    }
+                  />
+                  <Row
+                    label="Attacks"
+                    control={
+                      <RowSelect
+                        value={attack}
+                        onChange={setAttack}
+                        disabled={!gameType?.useAttackOption}
+                        options={ATTACKS.map(([value, label]) => ({ value, label }))}
+                        ariaLabel="Attacks"
+                      />
+                    }
+                  />
+                </>
+              ) : null}
+            </Group>
+          </>
+        ) : page === 'seats' ? (
+          <Group>
+            <Seat
+              kind="you"
+              label="You"
+              name={username ?? ''}
+              control={
+                <div className={WIDE}>
+                  <DeckPicker value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
+                </div>
+              }
             />
-          </Field>
-          <Field label="Deck type">
-            <Select
-              value={server ? deckType : undefined}
-              onChange={(v) => set('deckType', v)}
-              options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
-              placeholder="Loading…"
-            />
-          </Field>
-          {multiplayer ? (
-            <div className="col-span-2 grid grid-cols-3 gap-4">
-              <Field
-                label="Players"
-                hint={gameType ? `${gameType.minPlayers}–${gameType.maxPlayers}` : undefined}
-              >
-                <Input
-                  type="number"
-                  min={gameType?.minPlayers}
-                  max={gameType?.maxPlayers}
-                  value={players}
-                  disabled={gameType?.minPlayers === gameType?.maxPlayers}
-                  onChange={(e) => set('players', Number(e.target.value) || 2)}
-                />
-              </Field>
-              <Field label="Range of influence">
-                <Select
-                  value={range}
-                  onChange={setRange}
-                  disabled={!gameType?.useRange}
-                  options={RANGES.map(([value, label]) => ({ value, label }))}
-                />
-              </Field>
-              <Field label="Attacks">
-                <Select
-                  value={attack}
-                  onChange={setAttack}
-                  disabled={!gameType?.useAttackOption}
-                  options={ATTACKS.map(([value, label]) => ({ value, label }))}
-                />
-              </Field>
-            </div>
-          ) : null}
-        </Section>
-
-        <Section title="Seats">
-          <div className="col-span-2 flex flex-col gap-2">
-            <Seat label="You" name={username ?? ''}>
-              <DeckPicker value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
-            </Seat>
             {seats.map((i) => {
               const type = seatTypes[i]!;
               const ai = type !== 'HUMAN';
               return (
                 <Seat
                   key={i}
-                  label={`Player ${i + 2}`}
+                  kind={ai ? 'ai' : 'open'}
+                  label={ai ? `Player ${i + 2}` : `Player ${i + 2} · waits for someone to join`}
                   name={ai ? seatName(i) : 'Open seat'}
-                  type={
-                    <div className="w-56 shrink-0">
-                      <Select
-                        value={type}
-                        onChange={(v) => setSeat(i, { type: v })}
-                        options={types.map((t) => ({ value: t, label: PLAYER_TYPE_NAMES[t] ?? t }))}
-                        ariaLabel={`Player ${i + 2} type`}
-                      />
-                    </div>
+                  control={
+                    <RowSelect
+                      value={type}
+                      onChange={(v) => setSeat(i, { type: v })}
+                      options={types.map((t) => ({ value: t, label: PLAYER_TYPE_NAMES[t] ?? t }))}
+                      ariaLabel={`Player ${i + 2} type`}
+                    />
                   }
-                >
-                  {ai ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <SkillInput value={s.seatSkills[i] ?? 2} onChange={(v) => setSeat(i, { skill: v })} />
-                      <div className="min-w-0 flex-1">
-                        <DeckPicker
-                          value={s.seatDecks[i] ?? null}
-                          onChange={(v) => setSeat(i, { deck: v })}
-                          noneLabel={i ? "Same as the seat before's" : 'Same as your deck'}
-                          ariaLabel={`Player ${i + 2} deck`}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="text-sm text-fg-muted">Waits for someone to join</span>
-                  )}
-                </Seat>
+                  below={
+                    ai ? (
+                      <>
+                        <SkillInput value={s.seatSkills[i] ?? 2} onChange={(v) => setSeat(i, { skill: v })} />
+                        <div className="min-w-0 flex-1">
+                          <DeckPicker
+                            value={s.seatDecks[i] ?? null}
+                            onChange={(v) => setSeat(i, { deck: v })}
+                            noneLabel={i ? "Same as the seat before's" : 'Same as your deck'}
+                            ariaLabel={`Player ${i + 2} deck`}
+                          />
+                        </div>
+                      </>
+                    ) : null
+                  }
+                />
               );
             })}
-          </div>
-        </Section>
-
-        <MatchSection
-          title="Match"
-          value={s}
-          onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))}
-          clockHint="Each player's clock for the match."
-        />
-
-        <JoinRulesSection value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-
-        <CustomOptionsSection value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-      </div>
+          </Group>
+        ) : page === 'match' ? (
+          <MatchPage
+            value={s}
+            onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))}
+            clockHint="Each player's clock for the match."
+          />
+        ) : page === 'join' ? (
+          <JoinRulesPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
+        ) : (
+          <CustomOptionsPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
+        )}
+      </SettingsLayout>
     </Dialog>
   );
 }

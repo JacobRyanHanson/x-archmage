@@ -72,12 +72,15 @@ export function Button({
         'inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease-standard)] select-none active:translate-y-px disabled:pointer-events-none disabled:opacity-45',
         buttonVariants[variant],
         buttonSizes[size],
+        // busy: a spinner in place of the label (kept, hidden, so the button keeps its size), at full strength
+        loading && 'relative disabled:opacity-100',
         className,
       )}
+      aria-busy={loading || undefined}
       {...props}
     >
-      {loading ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
-      {children}
+      {loading ? <LoaderCircle className="absolute inset-0 m-auto size-5 animate-spin" aria-hidden /> : null}
+      <span className={loading ? 'invisible contents' : 'contents'}>{children}</span>
     </button>
   );
 }
@@ -299,7 +302,7 @@ export function Dialog({
             widths[width],
           )}
         >
-          <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-3">
+          <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-1">
             <div className="flex flex-col gap-1">
               <RadixDialog.Title className="text-lg font-semibold text-fg">{title}</RadixDialog.Title>
               {description ? (
@@ -316,10 +319,15 @@ export function Dialog({
               </RadixDialog.Close>
             ) : null}
           </div>
-          {children ? <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div> : null}
+          {children ? (
+            // the top padding doubles as a fade, so content scrolled up under the title softens instead of cutting off
+            <div className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_8px)] px-6 pt-2 pb-5">
+              {children}
+            </div>
+          ) : null}
           {footer ? (
             // every dialog's answer buttons split the footer's whole width between them, however short their
-            // label (OK, No, Accept…). A side tool pushed left with mr-auto (New table's Profiles) and notes
+            // label (OK, No, Accept…). Anything pushed left with mr-auto, and notes
             // (a count, a checkbox) keep their own size, except in the small dialogs, where everything shares it
             <div
               className={clsx(

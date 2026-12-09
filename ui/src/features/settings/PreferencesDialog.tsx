@@ -30,24 +30,16 @@ import {
   UserRound,
   Users,
   Volume2,
-  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
 import { AVATAR_IDS, avatarUrl } from '@/components/mtg/avatars';
-import {
-  Button,
-  Dialog,
-  SectionTitle,
-  Segmented,
-  Spinner,
-  Switch,
-  Tooltip,
-} from '@/components/ui/primitives';
+import { Button, Dialog, Segmented, Spinner, Tooltip } from '@/components/ui/primitives';
 import { useTableSurfaces } from '@/features/game/table-backgrounds';
 import { useCustomImages } from '@/state/customImages';
 import { AddPictureTile, DeleteMenu } from './PictureUpload';
 import { customTableId, removePicture } from '@/state/customImages';
 import type { TableSurface } from '@/features/game/table-backgrounds';
+import { Group, Row, SettingsLayout, SwitchRow, type SettingsPage } from '@/components/ui/settings';
 import { useApp } from '@/state/app';
 import {
   PLAYER_COLORS,
@@ -109,7 +101,7 @@ const clientPrefs = (): ClientPrefs => {
 };
 
 type Section = 'game' | 'phases' | 'hotkeys' | 'avatar' | 'display' | 'sound' | 'chat';
-const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
+const SECTIONS: SettingsPage<Section>[] = [
   { id: 'game', label: 'Game', icon: Gamepad2 },
   { id: 'phases', label: 'Phases & priority', icon: ListChecks },
   { id: 'hotkeys', label: 'Hotkeys', icon: Keyboard },
@@ -164,7 +156,6 @@ function PreferencesBody() {
     }
   };
 
-  const current = SECTIONS.find((s) => s.id === section)!;
   return (
     <Dialog
       open
@@ -188,52 +179,27 @@ function PreferencesBody() {
         </>
       }
     >
-      <div className="flex h-[min(34rem,64vh)] gap-6">
-        <nav
-          aria-label="Preference sections"
-          className="flex w-48 shrink-0 flex-col gap-0.5 border-r border-line pr-4"
-        >
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={id === section ? 'page' : undefined}
-              onClick={() => setSection(id)}
-              className={clsx(
-                'flex h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-left text-sm transition-colors',
-                id === section ? 'bg-white/[0.06] text-fg' : 'text-fg-2 hover:bg-white/[0.03] hover:text-fg',
-              )}
-            >
-              <Icon className={clsx('size-4', id === section ? 'text-accent' : 'text-fg-muted')} />
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="min-w-0 flex-1 overflow-y-auto pr-1">
-          <header className="mb-4">
-            <h3 className="font-display text-lg font-semibold tracking-wide text-fg">{current.label}</h3>
-          </header>
-          {!server && (section === 'game' || section === 'phases' || section === 'avatar') ? (
-            <div className="flex justify-center py-12">
-              <Spinner />
-            </div>
-          ) : section === 'game' ? (
-            <GameSection prefs={server!} set={setS} />
-          ) : section === 'phases' ? (
-            <PhasesSection prefs={server!} set={setS} />
-          ) : section === 'avatar' ? (
-            <AvatarSection selected={server!.avatarId} onChoose={chooseAvatar} />
-          ) : section === 'display' ? (
-            <DisplaySection prefs={client} set={setC} />
-          ) : section === 'hotkeys' ? (
-            <HotkeysSection prefs={client} set={setC} />
-          ) : section === 'sound' ? (
-            <SoundSection prefs={client} set={setC} />
-          ) : (
-            <ChatSection prefs={client} set={setC} />
-          )}
-        </div>
-      </div>
+      <SettingsLayout label="Preference sections" pages={SECTIONS} current={section} onSelect={setSection}>
+        {!server && (section === 'game' || section === 'phases' || section === 'avatar') ? (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        ) : section === 'game' ? (
+          <GameSection prefs={server!} set={setS} />
+        ) : section === 'phases' ? (
+          <PhasesSection prefs={server!} set={setS} />
+        ) : section === 'avatar' ? (
+          <AvatarSection selected={server!.avatarId} onChoose={chooseAvatar} />
+        ) : section === 'display' ? (
+          <DisplaySection prefs={client} set={setC} />
+        ) : section === 'hotkeys' ? (
+          <HotkeysSection prefs={client} set={setC} />
+        ) : section === 'sound' ? (
+          <SoundSection prefs={client} set={setC} />
+        ) : (
+          <ChatSection prefs={client} set={setC} />
+        )}
+      </SettingsLayout>
     </Dialog>
   );
 }
@@ -246,72 +212,6 @@ function reportError(err: unknown) {
 }
 
 /* ------------------------------------------------------------------ rows */
-
-function Group({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <section className="mb-5">
-      {title ? (
-        <SectionTitle as="h4" className="mb-1.5">
-          {title}
-        </SectionTitle>
-      ) : null}
-      <div className="divide-y divide-line rounded-lg bg-bg-1/60 shadow-[inset_0_0_0_1px_var(--color-line)]">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-/** a switch's row is its label (clicking the text toggles it); other controls' rows are not */
-function Row({
-  label,
-  hint,
-  control,
-  labelled = false,
-}: {
-  label: ReactNode;
-  hint?: ReactNode;
-  control: ReactNode;
-  labelled?: boolean;
-}) {
-  const Tag = labelled ? 'label' : 'div';
-  return (
-    <Tag className="flex items-center justify-between gap-6 px-4 py-3">
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm text-fg">{label}</span>
-        {hint ? <span className="text-xs leading-snug text-fg-muted">{hint}</span> : null}
-      </span>
-      <span className="shrink-0">{control}</span>
-    </Tag>
-  );
-}
-
-function Toggle({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: ReactNode;
-  hint?: ReactNode;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <Row
-      labelled
-      label={label}
-      hint={hint}
-      control={
-        <Switch
-          checked={checked}
-          onChange={onChange}
-          ariaLabel={typeof label === 'string' ? label : undefined}
-        />
-      }
-    />
-  );
-}
 
 type SetServer = <K extends keyof ServerPrefs>(key: K, value: ServerPrefs[K]) => void;
 type SetClient = <K extends keyof ClientPrefs>(key: K, value: ClientPrefs[K]) => void;
@@ -328,19 +228,19 @@ function GameSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
   return (
     <>
       <Group>
-        <Toggle
+        <SwitchRow
           label="Allow requests to see your hand"
           hint="Players and spectators of your matches can ask to see your hand cards; you still decide each time."
           checked={prefs.allowRequestShowHandCards}
           onChange={(v) => set('allowRequestShowHandCards', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Confirm passing with mana in your pool"
           hint="Ask before passing priority on an empty stack while you still have mana in your mana pool."
           checked={prefs.confirmEmptyManaPool}
           onChange={(v) => set('confirmEmptyManaPool', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Choose the order cards go to your graveyard"
           hint="When several cards go to the graveyard at the same time, you set their order."
           checked={prefs.askMoveToGraveOrder}
@@ -367,13 +267,13 @@ function GameSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
         />
       </Group>
       <Group title="Triggers and replacement effects">
-        <Toggle
+        <SwitchRow
           label="Auto-order identical triggers"
           hint="Triggers with the same rules text go on the stack in the default order. You can change this during a game."
           checked={prefs.autoOrderTrigger}
           onChange={(v) => set('autoOrderTrigger', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Same replacement-effect choice for cards with the same name"
           hint="An auto-choice you set up for one card applies to all others with its name. You can change this during a game."
           checked={prefs.useSameSettingsForReplacementEffects}
@@ -424,36 +324,36 @@ function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
         ))}
       </Group>
       <Group title="Skips">
-        <Toggle
+        <SwitchRow
           label="Stop skipping at declare attackers"
           hint="If you have creatures that can attack."
           checked={prefs.stopOnDeclareAttackers}
           onChange={(v) => set('stopOnDeclareAttackers', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Stop skipping when attacked, if you can block"
           hint="When attacked and at declare blockers, if any blockers are available."
           checked={prefs.stopOnDeclareBlockersWithAnyPermanents}
           onChange={(v) => set('stopOnDeclareBlockersWithAnyPermanents', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Stop skipping when attacked, even with no blockers"
           checked={prefs.stopOnDeclareBlockersWithZeroPermanents}
           onChange={(v) => set('stopOnDeclareBlockersWithZeroPermanents', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Skip to stack resolved (F10) stops on new objects"
           hint="On: stop when something new is added to the stack. Off: stop when the stack is empty."
           checked={prefs.stopOnStackNewObjects}
           onChange={(v) => set('stopOnStackNewObjects', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Skip to main step (F7) stops on every main step"
           hint="On: any player’s main steps. Off: only your own."
           checked={prefs.stopOnAllMainPhases}
           onChange={(v) => set('stopOnAllMainPhases', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Skip to end step (F5) stops on every end step"
           hint="On: any player’s end steps. Off: only opponents’."
           checked={prefs.stopOnAllEndPhases}
@@ -461,13 +361,13 @@ function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
         />
       </Group>
       <Group title="Priority">
-        <Toggle
+        <SwitchRow
           label="Pass priority after casting a spell"
           hint="Priority is passed for you once you have put a spell on the stack."
           checked={prefs.passPriorityCast}
           onChange={(v) => set('passPriorityCast', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Pass priority after activating an ability"
           hint="Priority is passed for you once you have put an activated ability on the stack."
           checked={prefs.passPriorityActivation}
@@ -696,7 +596,7 @@ function DisplaySection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) 
             />
           }
         />
-        <Toggle
+        <SwitchRow
           label="Scroll a full hand"
           hint="When your hand holds more cards than fit side by side, they wrap into rows you scroll instead of overlapping."
           checked={prefs.handScroll}
@@ -721,7 +621,7 @@ function DisplaySection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) 
             </span>
           }
         />
-        <Toggle
+        <SwitchRow
           label="Reduce motion"
           hint="Fewer animations: cards and dialogs appear without moving."
           checked={prefs.reducedMotion}
@@ -868,7 +768,7 @@ function SoundSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
     <>
       <Group>
         {SOUND_GROUPS.map((g) => (
-          <Toggle
+          <SwitchRow
             key={g.key}
             label={g.label}
             hint={g.hint}
@@ -963,19 +863,19 @@ function ChatSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
         />
       </Group>
       <Group title="Saved to the gamelogs folder">
-        <Toggle
+        <SwitchRow
           label="Save game logs"
           hint="Each game’s log is saved when the game ends."
           checked={prefs.gameLogAutoSave}
           onChange={(v) => set('gameLogAutoSave', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Save draft logs"
           hint="Every pick of each draft."
           checked={prefs.draftLogAutoSave}
           onChange={(v) => set('draftLogAutoSave', v)}
         />
-        <Toggle
+        <SwitchRow
           label="Save limited decks on submit"
           hint="A .dck file of each deck you submit after a draft or sealed."
           checked={prefs.draftLimitedAutoSave}
