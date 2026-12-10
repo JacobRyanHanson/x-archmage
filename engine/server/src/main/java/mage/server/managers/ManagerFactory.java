@@ -1,5 +1,7 @@
 package mage.server.managers;
 
+import mage.server.ArchmageFeeds;
+
 public interface ManagerFactory {
     ChatManager chatManager();
 
@@ -26,4 +28,7 @@ public interface ManagerFactory {
     ThreadExecutor threadExecutor();
 
     TournamentManager tournamentManager();
+
+    /** Archmage: lobby change notifications for the clients that ask for them */
+    ArchmageFeeds archmageFeeds();
 }

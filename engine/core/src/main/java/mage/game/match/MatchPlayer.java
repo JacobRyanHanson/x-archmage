@@ -3,6 +3,7 @@ package mage.game.match;
 import mage.cards.Card;
 import mage.cards.decks.Deck;
 import mage.cards.decks.DeckValidator;
+import mage.game.ArchmageLobbySignal;
 import mage.players.Player;
 import org.apache.log4j.Logger;
 
@@ -95,6 +96,7 @@ public class MatchPlayer implements Serializable {
     public void submitDeck(Deck newDeck) {
         this.deck = newDeck;
         this.doneSideboarding = true;
+        ArchmageLobbySignal.changed(); // Archmage: a match between games may end once all decks are in (Match.hasEnded)
     }
 
     public boolean updateDeck(Deck newDeck, boolean ignoreMainBasicLands) {
@@ -145,8 +147,12 @@ public class MatchPlayer implements Serializable {
     }
 
     public void setQuit(boolean quit) {
+        boolean changed = this.quit != quit;
         this.doneSideboarding = true;
         this.quit = quit;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows who quit
+        }
     }
 
     public boolean isMatchWinner() {

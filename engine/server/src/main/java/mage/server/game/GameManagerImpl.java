@@ -42,6 +42,7 @@ public class GameManagerImpl implements GameManager {
         } finally {
             w.unlock();
         }
+        managerFactory.gamesRoomManager().usersChanged(); // Archmage: the users list shows the active games count
         return gameController.getSessionId();
     }
 
@@ -165,6 +166,7 @@ public class GameManagerImpl implements GameManager {
             } finally {
                 w.unlock();
             }
+            managerFactory.gamesRoomManager().usersChanged(); // Archmage: the users list shows the active games count
         }
     }
 

@@ -409,6 +409,9 @@ public class User {
         }
         lastActivity = new Date();
         setUserState(UserState.Connected);
+        if (pingInfo != null) {
+            usersChanged(); // Archmage: the users list shows the ping, and when the user was last seen
+        }
     }
 
     public boolean isExpired(Date expired) {
@@ -518,10 +521,18 @@ public class User {
 
     public void addTable(UUID playerId, Table table) {
         tables.put(playerId, table);
+        usersChanged(); // Archmage: the users list shows the user's tables (games info)
     }
 
     public void removeTable(UUID playerId) {
-        tables.remove(playerId);
+        if (tables.remove(playerId) != null) {
+            usersChanged(); // Archmage: the users list shows the user's tables (games info)
+        }
+    }
+
+    /** Archmage: the users list (the lobby's) shows something of this user that changed */
+    private void usersChanged() {
+        managerFactory.gamesRoomManager().usersChanged();
     }
 
     public void addConstructing(UUID playerId, TournamentSession tournamentSession) {
@@ -579,6 +590,8 @@ public class User {
             this.userData = userData;
             resetUserStats();
         }
+        // Archmage: the lobby shows the flag and ratings (users list, and the seats of the user's tables)
+        managerFactory.gamesRoomManager().lobbyChanged();
     }
 
     public UserData getUserData() {
@@ -687,10 +700,13 @@ public class User {
 
     public void addGameWatchInfo(UUID gameId) {
         watchedGames.add(gameId);
+        usersChanged(); // Archmage: the users list shows how many games the user watches
     }
 
     public void removeGameWatchInfo(UUID gameId) {
-        watchedGames.remove(gameId);
+        if (watchedGames.remove(gameId)) {
+            usersChanged(); // Archmage: the users list shows how many games the user watches
+        }
     }
 
     public UserState getUserState() {
@@ -698,7 +714,11 @@ public class User {
     }
 
     public void setUserState(UserState userState) {
+        boolean changed = this.userState != userState;
         this.userState = userState;
+        if (changed) {
+            usersChanged(); // Archmage: the users list shows who is online, away or offline
+        }
     }
 
     public String getPingInfo() {
@@ -736,6 +756,8 @@ public class User {
             userData.setConstructedRating(GlickoRatingSystem.getDefaultDisplayedRating());
             userData.setLimitedRating(GlickoRatingSystem.getDefaultDisplayedRating());
         }
+        // Archmage: the lobby shows the history and ratings (users list, and the seats of the user's tables)
+        managerFactory.gamesRoomManager().lobbyChanged();
     }
 
     public String getMatchHistory() {

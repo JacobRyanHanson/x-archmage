@@ -158,6 +158,32 @@ describe('games store: LastGameData contract (§1.3, §2)', () => {
     expect(state().dialog?.kind).toBe('choice');
   });
 
+  it('keeps a question put to everyone at once (the mulligan) through "Waiting for" updates until answered', () => {
+    const mulligan = {
+      'UI.left.btn.text': 'Mulligan',
+      'UI.right.btn.text': 'Keep',
+      'archmage.simultaneous': true,
+    };
+    useGames
+      .getState()
+      .handle(cb('GAME_ASK', { gameView: gv(), message: 'Mulligan?', options: mulligan }, 2));
+    useGames
+      .getState()
+      .handle(cb('GAME_UPDATE_AND_INFORM', { gameView: gv(), message: 'Waiting for Ann' }, 3));
+    expect(state().feedback).toMatchObject({ mode: 'QUESTION', messageId: 2 });
+    useGames.getState().markAnswered(GAME);
+    useGames
+      .getState()
+      .handle(cb('GAME_UPDATE_AND_INFORM', { gameView: gv(), message: 'Waiting for Ann' }, 4));
+    expect(state().feedback).toMatchObject({ mode: 'INFORM', messageId: 4 });
+    // any other question gives way as before
+    useGames.getState().handle(cb('GAME_ASK', { gameView: gv(), message: 'Sure?', options: {} }, 5));
+    useGames
+      .getState()
+      .handle(cb('GAME_UPDATE_AND_INFORM', { gameView: gv(), message: 'Waiting for Ann' }, 6));
+    expect(state().feedback).toMatchObject({ mode: 'INFORM', messageId: 6 });
+  });
+
   it("announces gaining and losing control of another player's hand once each (GamePanel.updateGame)", () => {
     useApp.setState({ messageDialogs: [] });
     const withHand = { ...gv(), opponentHands: { Mizzix: {} } };

@@ -15,4 +15,10 @@ public interface GamesRoomManager {
     Optional<GamesRoom> getRoom(UUID roomId);
 
     void removeTable(UUID tableId);
+
+    /** Archmage: something the lobby shows may have changed: every room rebuilds its lobby (once, soon) */
+    void lobbyChanged();
+
+    /** Archmage: something the users list shows may have changed: every room rebuilds it (once, soon) */
+    void usersChanged();
 }

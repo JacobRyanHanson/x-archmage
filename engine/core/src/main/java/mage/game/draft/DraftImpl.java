@@ -2,6 +2,7 @@ package mage.game.draft;
 
 import mage.cards.Card;
 import mage.cards.ExpansionSet;
+import mage.game.ArchmageLobbySignal;
 import mage.game.draft.DraftOptions.TimingOption;
 import mage.game.events.*;
 import mage.game.events.TableEvent.EventType;
@@ -498,6 +499,7 @@ public abstract class DraftImpl implements Draft {
     @Override
     public void fireUpdatePlayersEvent() {
         tableEventSource.fireTableEvent(EventType.UPDATE, null, this);
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the pack and pick
     }
 
     @Override

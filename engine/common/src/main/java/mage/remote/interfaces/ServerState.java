@@ -31,4 +31,10 @@ public interface ServerState {
 
     Boolean isServerReady();
 
+    /**
+     * Archmage: asks the server to tell this session when lobby data changes (MageServer.archmageWatchFeeds).
+     * False, quietly, when the server can't (a stock XMage server) or the session isn't connected.
+     */
+    boolean archmageWatchFeeds();
+
 }

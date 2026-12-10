@@ -97,10 +97,17 @@ public class HumanPlayer extends PlayerImpl {
     // There are special async commands that can income at any time like concede.
     // It's save in sending player response, but processing by any GAME thread any any player priority
     private transient Boolean responseOpenedForAnswer = false; // GAME thread waiting new answer
+    // Archmage: the mulligan question went out ahead of this player's turn to declare (askMulligan); any other
+    // question to the player since cancels it (prepareForResponse)
+    private transient boolean mulliganAsked = false;
+    // Archmage: waitForResponse keeps an answer given before it started to wait (to the question askMulligan put)
+    private transient boolean keepEarlyAnswer = false;
     private transient long responseLastWaitingThreadId = 0;
     private final transient PlayerResponse response; // data receiver from a client side (must be shared for one player between multiple clients)
     private final int RESPONSE_WAITING_TIME_SECS = 30; // waiting time before cancel current response
-    private final int RESPONSE_WAITING_CHECK_MS = 100; // timeout for open status check
+    // Archmage: signalled when the GAME thread opens for an answer (setResponseOpened) or a newer response comes, so
+    // a waiting CALL thread wakes at once instead of checking every 100 ms
+    private final transient Object responseOpenSignal = new Object();
 
     protected static FilterCreatureForCombatBlock filterCreatureForCombatBlock = new FilterCreatureForCombatBlock();
     protected static FilterCreatureForCombat filterCreatureForCombat = new FilterCreatureForCombat();
@@ -214,46 +221,57 @@ public class HumanPlayer extends PlayerImpl {
         // +8 secs: game start wating a new answer from user 2
         // +8 secs: game find answer
 
-        int currentTimesWaiting = 0;
-        int maxTimesWaiting = RESPONSE_WAITING_TIME_SECS * 1000 / RESPONSE_WAITING_CHECK_MS;
         long currentThreadId = Thread.currentThread().getId();
-        // it's a latest response
-        responseLastWaitingThreadId = currentThreadId;
-        while (!responseOpenedForAnswer && canRespond()) {
-            if (responseLastWaitingThreadId != currentThreadId) {
-                // there is another latest response, so cancel current
-                return false;
-            }
-
-            // keep waiting
-            currentTimesWaiting++;
-            if (currentTimesWaiting > maxTimesWaiting) {
-                // game frozen, possible reasons:
-                // * ANOTHER player lost connection and GAME thread trying to send data to him
-                // * current player send answer, but lost connect after it
-                // * game thread stops and lost
-                String possibleReason;
-                if (response.getActiveAction() == null) {
-                    possibleReason = "maybe connection problem with another player/watcher";
-                } else {
-                    possibleReason = "something wrong with your priority on " + response.getActiveAction();
+        long started = System.currentTimeMillis();
+        long deadline = started + RESPONSE_WAITING_TIME_SECS * 1000L;
+        synchronized (responseOpenSignal) {
+            // it's a latest response (an older one still waiting gives way)
+            responseLastWaitingThreadId = currentThreadId;
+            responseOpenSignal.notifyAll();
+            while (!responseOpenedForAnswer && canRespond()) {
+                if (responseLastWaitingThreadId != currentThreadId) {
+                    // there is another latest response, so cancel current
+                    return false;
                 }
-                logger.warn(String.format("Game frozen in waitResponseOpen for %d secs. User: %s; reason: %s; game: %s",
-                        RESPONSE_WAITING_CHECK_MS * currentTimesWaiting / 1000,
-                        this.getName(),
-                        possibleReason,
-                        response.getActiveGameInfo()
-                ));
-                return false;
-            }
 
-            try {
-                Thread.sleep(RESPONSE_WAITING_CHECK_MS);
-            } catch (InterruptedException ignore) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    // game frozen, possible reasons:
+                    // * ANOTHER player lost connection and GAME thread trying to send data to him
+                    // * current player send answer, but lost connect after it
+                    // * game thread stops and lost
+                    String possibleReason;
+                    if (response.getActiveAction() == null) {
+                        possibleReason = "maybe connection problem with another player/watcher";
+                    } else {
+                        possibleReason = "something wrong with your priority on " + response.getActiveAction();
+                    }
+                    logger.warn(String.format("Game frozen in waitResponseOpen for %d secs. User: %s; reason: %s; game: %s",
+                            (System.currentTimeMillis() - started) / 1000,
+                            this.getName(),
+                            possibleReason,
+                            response.getActiveGameInfo()
+                    ));
+                    return false;
+                }
+
+                // keep waiting: woken when the game opens for an answer or a newer response comes
+                try {
+                    responseOpenSignal.wait(left);
+                } catch (InterruptedException ignore) {
+                }
             }
         }
 
         return true; // can use new value
+    }
+
+    /** Archmage: opens or closes the player for an answer; a CALL thread waiting for it (waitResponseOpen) wakes */
+    private void setResponseOpened(boolean open) {
+        synchronized (responseOpenSignal) {
+            responseOpenedForAnswer = open;
+            responseOpenSignal.notifyAll();
+        }
     }
 
     protected boolean pullResponseFromQueue(Game game) {
@@ -304,7 +322,8 @@ public class HumanPlayer extends PlayerImpl {
             game.getState().setPriorityPlayerId(getId());
         }
 
-        responseOpenedForAnswer = false;
+        setResponseOpened(false);
+        mulliganAsked = false;
     }
 
     /**
@@ -329,10 +348,14 @@ public class HumanPlayer extends PlayerImpl {
         boolean loop = true;
         while (loop) {
             // start waiting for next answer
-            response.resetAnswers();
+            if (keepEarlyAnswer) {
+                keepEarlyAnswer = false; // Archmage: an answer given already counts (askMulligan)
+            } else {
+                response.resetAnswers();
+            }
             response.setActiveAction(game, DebugUtil.getMethodNameWithSource(1, "method"));
             game.resumeTimer(getTurnControlledBy());
-            responseOpenedForAnswer = true;
+            setResponseOpened(true);
 
             loop = false;
             synchronized (response) {
@@ -347,7 +370,7 @@ public class HumanPlayer extends PlayerImpl {
                     }
                 } catch (InterruptedException ignore) {
                 } finally {
-                    responseOpenedForAnswer = false;
+                    setResponseOpened(false);
                     game.pauseTimer(getTurnControlledBy());
                 }
             }
@@ -441,23 +464,18 @@ public class HumanPlayer extends PlayerImpl {
 
         // TODO: rework to use existing chooseUse dialog, but do not remove chooseMulligan (AI must use special logic inside it)
         while (canRespond()) {
-            int nextHandSize = game.mulliganDownTo(playerId);
-            String cardsCountInfo = nextHandSize + (nextHandSize == 1 ? " card" : " cards");
-            String message;
-            if (getHand().size() > nextHandSize) {
-                // pay
-                message = "Mulligan " + HintUtils.prepareText("down to " + cardsCountInfo, Color.YELLOW) + "?";
+            if (mulliganAsked) {
+                // Archmage: asked ahead (askMulligan): take the answer given since, or wait for it
+                mulliganAsked = false;
+                keepEarlyAnswer = true;
+                if (game.getState().getPriorityPlayerId() != null) {
+                    game.getState().setPriorityPlayerId(getId());
+                }
             } else {
-                // free
-                message = "Mulligan " + HintUtils.prepareText("for free", Color.GREEN) + ", draw another " + cardsCountInfo + "?";
-            }
-            Map<String, Serializable> options = new HashMap<>();
-            options.put("UI.left.btn.text", "Mulligan");
-            options.put("UI.right.btn.text", "Keep");
-
-            prepareForResponse(game);
-            if (!isExecutingMacro()) {
-                game.fireAskPlayerEvent(playerId, new MessageToClient(message), null, options);
+                prepareForResponse(game);
+                if (!isExecutingMacro()) {
+                    game.fireAskPlayerEvent(playerId, new MessageToClient(mulliganMessage(game)), null, mulliganOptions());
+                }
             }
             waitForResponse(game);
 
@@ -467,6 +485,45 @@ public class HumanPlayer extends PlayerImpl {
         }
 
         return false;
+    }
+
+    private String mulliganMessage(Game game) {
+        int nextHandSize = game.mulliganDownTo(playerId);
+        String cardsCountInfo = nextHandSize + (nextHandSize == 1 ? " card" : " cards");
+        if (getHand().size() > nextHandSize) {
+            // pay
+            return "Mulligan " + HintUtils.prepareText("down to " + cardsCountInfo, Color.YELLOW) + "?";
+        }
+        // free
+        return "Mulligan " + HintUtils.prepareText("for free", Color.GREEN) + ", draw another " + cardsCountInfo + "?";
+    }
+
+    private Map<String, Serializable> mulliganOptions() {
+        Map<String, Serializable> options = new HashMap<>();
+        options.put("UI.left.btn.text", "Mulligan");
+        options.put("UI.right.btn.text", "Keep");
+        return options;
+    }
+
+    /**
+     * Archmage: the mulligan question goes out now and is open for the answer at once: the answer is kept until
+     * chooseMulligan takes it (the player's turn to declare). Marked for the client: the updates telling of the
+     * other players' turns to answer don't replace it.
+     */
+    @Override
+    public void askMulligan(Game game) {
+        if (!canCallFeedback(game) || !canRespond() || isExecutingMacro()) {
+            return;
+        }
+        Map<String, Serializable> options = mulliganOptions();
+        options.put("archmage.simultaneous", true);
+        prepareForResponse(game);
+        game.fireAskPlayerEvent(playerId, new MessageToClient(mulliganMessage(game)), null, options);
+        synchronized (response) {
+            response.resetAnswers();
+        }
+        setResponseOpened(true);
+        mulliganAsked = true;
     }
 
     @Override

@@ -55,12 +55,16 @@ export interface Editor {
 
 export const useEditors = create<{ editors: Record<string, Editor> }>(() => ({ editors: {} }));
 
-/** the per-second timers of each editor: the countdown's end and the autosave (with the deck it last sent) */
+/** each editor's countdown end and autosave: the deck goes to the server when it changes, at most once a second */
 interface Timers {
   end?: ReturnType<typeof setTimeout>;
-  save?: ReturnType<typeof setInterval>;
-  /** the last deck sent, as JSON */
+  /** stops listening for deck changes */
+  unsubscribe?: () => void;
+  /** a send waiting out the rest of the second since the last one */
+  pending?: ReturnType<typeof setTimeout>;
+  /** the last deck sent, as JSON, and when */
   sent?: string;
+  sentAt?: number;
 }
 const timers = new Map<string, Timers>();
 let nextCardId = 1;
@@ -136,24 +140,37 @@ function startTimers(id: string, seconds: number): void {
   const entry: Timers = {
     // at zero the editor closes; the server keeps the last deck it got
     end: setTimeout(() => closeEditor(id), seconds * 1000),
-    // each second, the deck if it changed since it was last sent
-    save: setInterval(() => {
-      const e = useEditors.getState().editors[id];
-      if (!e?.tableId) return;
-      const deck = cardsOnly(e);
-      const json = JSON.stringify(deck);
-      if (json === entry.sent) return;
-      entry.sent = json;
-      void session('updateDeck', e.tableId, deck).catch(() => undefined);
-    }, 1000),
   };
+  const send = () => {
+    entry.pending = undefined;
+    const e = useEditors.getState().editors[id];
+    if (!e?.tableId) return;
+    const deck = cardsOnly(e);
+    const json = JSON.stringify(deck);
+    if (json === entry.sent) return;
+    entry.sent = json;
+    entry.sentAt = Date.now();
+    void session('updateDeck', e.tableId, deck).catch(() => undefined);
+  };
+  // the deck changed: sent at once, or when a second has passed since the last send (as often as the old client)
+  entry.unsubscribe = useEditors.subscribe((state, prev) => {
+    const e = state.editors[id];
+    const before = prev.editors[id];
+    if (!e || entry.pending) return;
+    if (before && e.main === before.main && e.side === before.side && e.deckName === before.deckName) return;
+    entry.pending = setTimeout(send, Math.max(0, 1000 - (Date.now() - (entry.sentAt ?? 0))));
+  });
+  // the deck as opened goes once, a second in (as the old client's first tick)
+  entry.pending = setTimeout(send, 1000);
   timers.set(id, entry);
 }
 
 function stopAutosave(id: string): void {
   const t = timers.get(id);
-  if (t?.save) clearInterval(t.save);
-  if (t) t.save = undefined;
+  if (!t) return;
+  t.unsubscribe?.();
+  clearTimeout(t.pending);
+  t.unsubscribe = t.pending = undefined;
 }
 
 /* ------------------------------------------------------------------ the deck sent */
@@ -213,9 +230,8 @@ async function autoSaveLimitedDeck(deck: DeckCardLists): Promise<void> {
 export function closeEditor(id: string): void {
   const e = useEditors.getState().editors[id];
   if (e?.mode !== 'FREE_BUILDING') {
-    const t = timers.get(id);
-    if (t?.end) clearTimeout(t.end);
-    if (t?.save) clearInterval(t.save);
+    clearTimeout(timers.get(id)?.end);
+    stopAutosave(id);
     timers.delete(id);
     useEditors.setState((s) => {
       const { [id]: _gone, ...rest } = s.editors;
@@ -244,9 +260,8 @@ export function closeEditor(id: string): void {
 export function dropOnlineEditors(): void {
   for (const e of Object.values(useEditors.getState().editors)) {
     if (!isOnline(e.mode)) continue;
-    const t = timers.get(e.id);
-    if (t?.end) clearTimeout(t.end);
-    if (t?.save) clearInterval(t.save);
+    clearTimeout(timers.get(e.id)?.end);
+    stopAutosave(e.id);
     timers.delete(e.id);
   }
   useEditors.setState((s) => ({

@@ -39,6 +39,7 @@ public class MainManagerFactory implements ManagerFactory {
     private final TableManager tableManager;
     private final UserManager userManager;
     private final TournamentManager tournamentManager;
+    private final ArchmageFeeds archmageFeeds; // Archmage: lobby change notifications
 
     public MainManagerFactory(ConfigSettings configSettings) {
         this.configSettings = configSettings;
@@ -54,6 +55,7 @@ public class MainManagerFactory implements ManagerFactory {
         this.replayManager = new ReplayManagerImpl(this);
         this.sessionManager = new SessionManagerImpl(this);
         this.tournamentManager = new TournamentManagerImpl(this);
+        this.archmageFeeds = new ArchmageFeeds(this); // Archmage: lobby change notifications
         // GamesRoom, Table, User managers depend on the ManagerFactory and have an initialisation block which is delayed
         // to the end of the construction
         final GamesRoomManagerImpl gamesRoomManager = new GamesRoomManagerImpl(this);
@@ -132,6 +134,11 @@ public class MainManagerFactory implements ManagerFactory {
     @Override
     public UserManager userManager() {
         return userManager;
+    }
+
+    @Override
+    public ArchmageFeeds archmageFeeds() {
+        return archmageFeeds;
     }
 
     @Override

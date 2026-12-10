@@ -2,6 +2,7 @@ package mage.game.tournament;
 
 import mage.cards.decks.Deck;
 import mage.constants.TournamentPlayerState;
+import mage.game.ArchmageLobbySignal;
 import mage.game.result.ResultProtos.TourneyPlayerProto;
 import mage.game.result.ResultProtos.TourneyQuitStatus;
 import mage.players.Player;
@@ -10,6 +11,7 @@ import mage.util.DeckBuildUtils;
 import mage.util.TournamentUtil;
 import org.apache.log4j.Logger;
 
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -60,7 +62,11 @@ public class TournamentPlayer {
     }
 
     public void setPoints(int points) {
+        boolean changed = this.points != points;
         this.points = points;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the points
+        }
     }
 
     public boolean isEliminated() {
@@ -139,7 +145,11 @@ public class TournamentPlayer {
     }
 
     public void setResults(String results) {
+        boolean changed = !Objects.equals(this.results, results);
         this.results = results;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the results
+        }
     }
 
     public TournamentPlayerState getState() {
@@ -147,7 +157,11 @@ public class TournamentPlayer {
     }
 
     public void setState(TournamentPlayerState state) {
+        boolean changed = this.state != state;
         this.state = state;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the state (also who quit or is out)
+        }
     }
 
     public String getStateInfo() {
@@ -155,7 +169,11 @@ public class TournamentPlayer {
     }
 
     public void setStateInfo(String stateInfo) {
+        boolean changed = !Objects.equals(this.stateInfo, stateInfo);
         this.stateInfo = stateInfo;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the state info
+        }
     }
 
     public String getDisconnectInfo() {
@@ -163,6 +181,8 @@ public class TournamentPlayer {
     }
 
     public void setDisconnectInfo(String disconnectInfo) {
+        // Archmage: no lobby signal here: the server sets this while it rebuilds its users list (User.getGameInfo),
+        // so a signal would rebuild the lobby again and again while a player is away; the rebuild compares it anyway
         this.disconnectInfo = disconnectInfo;
     }
 

@@ -11,6 +11,7 @@ import mage.interfaces.MageClient;
 import mage.interfaces.MageServer;
 import mage.interfaces.ServerState;
 import mage.interfaces.callback.ClientCallback;
+import mage.interfaces.callback.ClientCallbackMethod;
 import mage.players.PlayerType;
 import mage.players.net.UserData;
 import mage.util.ThreadUtils;
@@ -68,7 +69,12 @@ public class SessionImpl implements Session {
     private Client callbackClient; // real connection with a server
     private CallbackHandler callbackHandler; // processing commands from a server
 
-    private ServerState serverState;
+    private volatile ServerState serverState;
+    // Archmage: signalled when a login attempt settles (the server state came, or the login was refused) and when a
+    // user message has been shown, so the waits for them end on the event instead of after a fixed time
+    private final Object loginSignal = new Object();
+    private boolean loginSettled = true; // guarded by loginSignal
+    private long userMessagesShown = 0; // guarded by loginSignal
     private SessionState sessionState = SessionState.DISCONNECTED;
     private Connection connection;
     private RemotingTask lastRemotingTask = null; // single task for a server like connect, register, etc
@@ -144,13 +150,18 @@ public class SessionImpl implements Session {
                                                 RemotingTask remoting) {
         // execute remote task and wait result, can be canceled
         lastRemotingTask = remoting;
+        long messagesBefore;
+        synchronized (loginSignal) {
+            messagesBefore = userMessagesShown;
+        }
         try {
             boolean res = remoting.doWork();
             if (!res && mustWaitServerMessageOnFail) {
                 // server send detail error as separate message by existing connection,
                 // so you need wait some time before disconnect
+                // Archmage: until it has been shown (at most 3 seconds, as before)
                 try {
-                    Thread.sleep(3000);
+                    awaitLoginSignal(3000, () -> userMessagesShown != messagesBefore);
                 } catch (InterruptedException e) {
                     logger.fatal("Server not responding, can't get error message from it", e);
                     Thread.currentThread().interrupt();
@@ -265,40 +276,69 @@ public class SessionImpl implements Session {
             public boolean work() throws Throwable {
                 setLastError("");
                 logger.info("Logging: as username " + getUserName() + " to server " + connection.getHost() + ':' + connection.getPort());
-                boolean result;
-
-                if (connection.getAdminPassword() == null) {
-                    // for backward compatibility. don't remove twice call - first one does nothing but for version checking
-                    result = server.connectUser(connection.getUsername(), connection.getPassword(), sessionId, restoreSessionId, client.getVersion(), connection.getUserIdStr());
-                } else {
-                    result = server.connectAdmin(connection.getAdminPassword(), sessionId, client.getVersion());
+                setLoginSettled(false);
+                try {
+                    return login(connection);
+                } finally {
+                    setLoginSettled(true);
                 }
-
-                if (result) {
-                    // server state used in client side to setup game panels and dialogs, e.g. test mode info or available game types
-                    serverState = server.getServerState();
-                    if (serverState == null) {
-                        throw new MageVersionException(client.getVersion(), null);
-                    }
-
-                    // client side check for incompatible versions
-                    if (client.getVersion().compareTo(serverState.getVersion()) != 0) {
-                        throw new MageVersionException(client.getVersion(), serverState.getVersion());
-                    }
-
-                    if (!connection.getUsername().equals(ADMIN_NAME)) {
-                        server.connectSetUserData(sessionId, connection.getUserData(), client.getVersion().toString(), connection.getUserIdStr());
-                    }
-
-                    logger.info("Logging: DONE");
-                    client.connected(getUserName() + '@' + connection.getHost() + ':' + connection.getPort() + ' ');
-                    return true;
-                }
-
-                logger.info("Logging: FAIL");
-                return false;
             }
         });
+    }
+
+    /** the login itself (connectStart's task) */
+    private boolean login(final Connection connection) throws Throwable {
+        boolean result;
+
+        if (connection.getAdminPassword() == null) {
+            // for backward compatibility. don't remove twice call - first one does nothing but for version checking
+            result = server.connectUser(connection.getUsername(), connection.getPassword(), sessionId, restoreSessionId, client.getVersion(), connection.getUserIdStr());
+        } else {
+            result = server.connectAdmin(connection.getAdminPassword(), sessionId, client.getVersion());
+        }
+
+        if (result) {
+            // server state used in client side to setup game panels and dialogs, e.g. test mode info or available game types
+            serverState = server.getServerState();
+            setLoginSettled(true); // Archmage: waiting callbacks go on at once
+            if (serverState == null) {
+                throw new MageVersionException(client.getVersion(), null);
+            }
+
+            // client side check for incompatible versions
+            if (client.getVersion().compareTo(serverState.getVersion()) != 0) {
+                throw new MageVersionException(client.getVersion(), serverState.getVersion());
+            }
+
+            if (!connection.getUsername().equals(ADMIN_NAME)) {
+                server.connectSetUserData(sessionId, connection.getUserData(), client.getVersion().toString(), connection.getUserIdStr());
+            }
+
+            logger.info("Logging: DONE");
+            client.connected(getUserName() + '@' + connection.getHost() + ':' + connection.getPort() + ' ');
+            return true;
+        }
+
+        logger.info("Logging: FAIL");
+        return false;
+    }
+
+    private void setLoginSettled(boolean settled) {
+        synchronized (loginSignal) {
+            loginSettled = settled;
+            loginSignal.notifyAll();
+        }
+    }
+
+    /** Archmage: waits up to {@code millis} for {@code done}, woken by the login signal */
+    private void awaitLoginSignal(long millis, java.util.function.BooleanSupplier done) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + millis;
+        synchronized (loginSignal) {
+            long left;
+            while (!done.getAsBoolean() && (left = deadline - System.currentTimeMillis()) > 0) {
+                loginSignal.wait(left);
+            }
+        }
     }
 
     @Override
@@ -636,7 +676,13 @@ public class SessionImpl implements Session {
             // - massive reconnections with chat messages spam
             // - slow network and return to active game/draft
             if (serverState == null) {
-                ThreadUtils.sleep(CONNECT_WAIT_BEFORE_PROCESS_ANY_CALLBACKS_SECS * 1000);
+                // Archmage: until the login settles (at most as long as before), not always the full time
+                try {
+                    awaitLoginSignal(CONNECT_WAIT_BEFORE_PROCESS_ANY_CALLBACKS_SECS * 1000L,
+                            () -> serverState != null || loginSettled);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 if (serverState == null) {
                     logger.warn("Can't receive server state before other data (possible reason: unstable network): "
                             + clientCallback.getInfo());
@@ -656,6 +702,13 @@ public class SessionImpl implements Session {
                 executingCallbacks.forEach(client::onCallback);
             } catch (Exception ex) {
                 logger.error("handleCallback error", ex);
+            }
+            // Archmage: a failed login waits for its error message (doRemoteWorkAndHandleErrors)
+            if (executingCallbacks.stream().anyMatch(c -> c.getMethod() == ClientCallbackMethod.SHOW_USERMESSAGE)) {
+                synchronized (loginSignal) {
+                    userMessagesShown++;
+                    loginSignal.notifyAll();
+                }
             }
         }
     }
@@ -1596,6 +1649,17 @@ public class SessionImpl implements Session {
             handleThrowable(t);
         }
         return new ArrayList<>();
+    }
+
+    @Override
+    public boolean archmageWatchFeeds() {
+        // Archmage: lobby change notifications; a stock server has no such method and answers with an error
+        try {
+            return isConnected() && server.archmageWatchFeeds(sessionId);
+        } catch (Throwable t) {
+            logger.info("Server has no lobby change notifications, polling instead: " + t);
+            return false;
+        }
     }
 
     @Override

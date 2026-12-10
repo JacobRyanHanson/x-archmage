@@ -1,7 +1,10 @@
 package mage.server.game;
 
+import mage.game.ArchmageLobbySignal;
+import mage.server.ArchmageFeeds;
 import mage.server.managers.GamesRoomManager;
 import mage.server.managers.ManagerFactory;
+import mage.server.util.ServerMessagesUtil;
 import org.apache.log4j.Logger;
 
 import java.util.Optional;
@@ -29,6 +32,10 @@ public class GamesRoomManagerImpl implements GamesRoomManager {
         mainRoomId = mainRoom.getRoomId();
         mainChatId = mainRoom.getChatId();
         rooms.put(mainRoomId, mainRoom);
+        // Archmage: tables, matches and tournaments say when they change (the lobby was rebuilt every 2 seconds),
+        // and so does the server messages file
+        ArchmageLobbySignal.setListener(this::lobbyChanged);
+        ServerMessagesUtil.instance.setChangeListener(this::serverMessagesChanged);
     }
 
     @Override
@@ -62,6 +69,23 @@ public class GamesRoomManagerImpl implements GamesRoomManager {
     public void removeTable(UUID tableId) {
         for (GamesRoom room : rooms.values()) {
             room.removeTable(tableId);
+        }
+    }
+
+    @Override
+    public void lobbyChanged() {
+        rooms.values().forEach(GamesRoom::lobbyChanged);
+    }
+
+    @Override
+    public void usersChanged() {
+        rooms.values().forEach(GamesRoom::usersChanged);
+    }
+
+    /** Archmage: the server messages file changed: the clients that watch a room's messages are told */
+    private void serverMessagesChanged() {
+        for (UUID roomId : rooms.keySet()) {
+            managerFactory.archmageFeeds().changed(ArchmageFeeds.serverMessages(roomId));
         }
     }
 

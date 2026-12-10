@@ -292,8 +292,17 @@ public final class HostedServer {
                         read = last;
                     } else if (failed && System.nanoTime() - failedAt > FAILURE_GRACE.toNanos()) {
                         break; // a server that couldn't start may linger: its error (and stack) is in, report it
+                    } else if (started) {
+                        // up and running: nothing more to look for until it ends, so no more following the log; once
+                        // it has ended, the rest is read for its last lines
+                        try {
+                            watched.onExit().get();
+                        } catch (java.util.concurrent.ExecutionException e) {
+                            // ended all the same
+                        }
+                        continue;
                     } else {
-                        Thread.sleep(200);
+                        Thread.sleep(200); // starting: the log is followed until it says how that went
                         continue;
                     }
                 }

@@ -64,6 +64,7 @@ public final class ArchmageBridge {
 
         BridgeService service = new BridgeService(client, cards, deckDir);
         Feeds feeds = new Feeds(session, hub);
+        client.setFeeds(feeds);
 
         RpcDispatcher rpc = new RpcDispatcher();
         rpc.register("session", SessionImpl.class, (SessionImpl) session);
@@ -71,7 +72,10 @@ public final class ArchmageBridge {
         rpc.register("bridge", BridgeService.class, service);
         rpc.registerPerSocket("feeds", Feeds.class, feeds);
         // "Host a server": its status goes out as hostStatus events; quitting removes the router forwards and ends it
-        archmage.bridge.host.HostService host = new archmage.bridge.host.HostService(status -> hub.emit("hostStatus", status));
+        archmage.bridge.host.HostService host = new archmage.bridge.host.HostService(status -> {
+            hub.emit("hostStatus", status);
+            AppLifecycle.activityChanged(); // hosting may have ended: the idle exit may arm
+        });
         rpc.register("host", archmage.bridge.host.HostRpc.class, host);
         Runtime.getRuntime().addShutdownHook(new Thread(host::shutdown, "archmage-host-shutdown"));
         AppLifecycle.keepAlive(host::isRunning);
@@ -91,10 +95,23 @@ public final class ArchmageBridge {
         pinger.scheduleAtFixedRate(session::ping, PING_SERVER_SECS, PING_SERVER_SECS, TimeUnit.SECONDS);
 
         Thread cardDatabase = Threads.daemon("archmage-card-db").newThread(() -> {
-            cards.initialize();
-            hub.emit("cardDatabaseReady", null);
-            cards.buildCatalog();
-            service.prepareFormats();
+            try {
+                cards.initialize();
+                hub.emit("cardDatabaseReady", null);
+                cards.buildCatalog();
+                service.prepareFormats();
+            } finally {
+                // the build no longer keeps the bridge alive: asked again once this thread has ended
+                Thread build = Thread.currentThread();
+                Threads.daemon("archmage-card-db-done").newThread(() -> {
+                    try {
+                        build.join();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    AppLifecycle.activityChanged();
+                }).start();
+            }
         });
         cardDatabase.start();
         AppLifecycle.keepAlive(cardDatabase::isAlive); // an idle exit mid-build would leave a partial card database

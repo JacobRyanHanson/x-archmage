@@ -440,6 +440,12 @@ public class MageServerImpl implements MageServer {
     }
 
     @Override
+    public boolean archmageWatchFeeds(String sessionId) {
+        // Archmage: the session is told when lobby data changes, instead of polling for it
+        return managerFactory.archmageFeeds().watch(sessionId);
+    }
+
+    @Override
     public boolean matchStart(final String sessionId, final UUID roomId, final UUID tableId) throws MageException {
         Optional<TableController> controller = managerFactory.tableManager().getController(tableId);
         if (!controller.isPresent()) {

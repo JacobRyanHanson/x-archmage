@@ -17,9 +17,13 @@ import org.junit.jupiter.api.Test;
 
 class RpcDispatcherTest {
 
-    /** connection management ran on the pool alongside the queries (they must not wait behind game actions) */
+    /**
+     * connection management ran on the pool alongside the queries (they must not wait behind game actions);
+     * archmageWatchFeeds (the bridge's own lobby notifications request, made by Feeds on connecting) is one too
+     */
     private static final Set<String> CONNECTION_METHODS = Set.of(
-            "connectStart", "connectAbort", "connectStop", "sendAuthRegister", "sendAuthSendTokenToEmail", "sendAuthResetPassword");
+            "connectStart", "connectAbort", "connectStop", "sendAuthRegister", "sendAuthSendTokenToEmail", "sendAuthResetPassword",
+            "archmageWatchFeeds");
 
     @Test
     void exactlyTheStateChangingSessionCallsRunInOrder() {

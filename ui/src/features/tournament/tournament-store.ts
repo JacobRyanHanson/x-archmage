@@ -112,6 +112,17 @@ export function hms(seconds: number): string {
   return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * A running game's state with its duration run on: the server writes "Dueling (0:12:05)" when the data is read, and
+ * the data now comes only when something changes, so the clock runs on from there.
+ */
+export function runOnDuration(state: string, sinceMs: number): string {
+  const match = /\((\d+):(\d{2}):(\d{2})\)/.exec(state);
+  if (!match || !state.startsWith('Dueling')) return state;
+  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + sinceMs / 1000;
+  return state.replace(match[0], `(${hms(seconds)})`);
+}
+
 const time = (value: string | null | undefined) => (value ? new Date(value).getTime() : NaN);
 
 /**

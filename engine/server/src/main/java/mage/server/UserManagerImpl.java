@@ -73,6 +73,7 @@ public class UserManagerImpl implements UserManager {
         } finally {
             w.unlock();
         }
+        managerFactory.gamesRoomManager().usersChanged(); // Archmage: the users list shows the new user
         return Optional.of(user);
     }
 
@@ -258,6 +259,9 @@ public class UserManagerImpl implements UserManager {
             } finally {
                 w.unlock();
             }
+            if (!usersToRemove.isEmpty()) {
+                managerFactory.gamesRoomManager().usersChanged(); // Archmage: the users list loses them
+            }
 
             // flush queued game messages to make sure it will be deliveried on bad or busy connection
             // runs each 30 secs on production
@@ -293,6 +297,7 @@ public class UserManagerImpl implements UserManager {
             } finally {
                 w.unlock();
             }
+            managerFactory.gamesRoomManager().usersChanged(); // Archmage: the users list loses the user
         } catch (Exception e) {
             handleException(e);
         }

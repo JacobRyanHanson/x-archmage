@@ -717,6 +717,13 @@ public interface Player extends MageItem, Copyable<Player> {
 
     boolean chooseMulligan(Game game);
 
+    /**
+     * Archmage: put the mulligan question to the player now, ahead of their turn to declare, so that every player
+     * decides at the same time; chooseMulligan then takes the answer given. Players who decide at once (AI) needn't.
+     */
+    default void askMulligan(Game game) {
+    }
+
     boolean chooseUse(Outcome outcome, String message, Ability source, Game game);
 
     boolean chooseUse(Outcome outcome, String message, String secondMessage, String trueText, String falseText, Ability source, Game game);

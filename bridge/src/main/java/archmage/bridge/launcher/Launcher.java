@@ -13,7 +13,10 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.Proxy;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +29,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The release's double-click entry point (the jpackage launcher's main class): makes sure an Archmage bridge is
@@ -48,6 +55,8 @@ public final class Launcher {
     private static final long POLL_MILLIS = 300;
     /** the bridge's exit status when the port is taken (AppLifecycle.EXIT_PORT_IN_USE): another one is starting */
     private static final int EXIT_PORT_IN_USE = 3;
+    /** the bridge tells this loopback port when it is listening (AppLifecycle.READY_PORT_PROPERTY) */
+    private static final String READY_PORT_PROPERTY = "archmage.readyPort";
 
     private final Map<String, String> env = System.getenv();
     private Path launcherLog;
@@ -103,31 +112,44 @@ public final class Launcher {
 
         Path bridgeLog = logs.resolve("bridge.log");
         rotate(bridgeLog);
-        Process bridge = startBridge(jar, home, data, port, bridgeLog);
-        long deadline = System.currentTimeMillis() + START_TIMEOUT_MILLIS;
-        while (true) {
-            health = Health.check(port, 2000);
-            if (health == Health.OURS) {
-                break;
+        Process bridge;
+        // the bridge says when it is listening (a connection to this port), or it ends: no asking again and again
+        try (ServerSocket ready = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            bridge = startBridge(jar, home, data, port, bridgeLog, ready.getLocalPort());
+            CompletableFuture<Void> told = CompletableFuture.runAsync(() -> {
+                try (Socket ignored = ready.accept()) {
+                    // the bridge is listening
+                } catch (IOException e) {
+                    // closed: the launcher has stopped waiting
+                }
+            });
+            try {
+                CompletableFuture.anyOf(told, bridge.onExit()).get(START_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException e) {
+                throw new LaunchFailure("Archmage is taking unusually long to start. It may still come up:"
+                        + " try opening it again in a minute.", bridgeLog);
+            } catch (ExecutionException e) {
+                throw new IOException(e.getCause());
             }
+        }
+        if (bridge.isAlive()) {
+            health = Health.check(port, 2000);
             if (health == Health.FOREIGN) {
                 throw portTaken(port, bridgeLog);
             }
-            if (!bridge.isAlive()) {
-                // another launcher may have started a bridge at the same moment (ours then exits: port in use)
-                if (awaitOurs(port, bridge.exitValue() == EXIT_PORT_IN_USE ? 30_000 : 3_000)) {
-                    log("Another Archmage started at the same time; using it");
-                    openBrowser(url, null);
-                    return;
-                }
-                throw new LaunchFailure("Archmage stopped while starting (exit status " + bridge.exitValue()
-                        + ").", bridgeLog);
+        } else {
+            // another program took the port meanwhile, or another launcher started a bridge at the same moment (ours
+            // then exits: port in use)
+            if (bridge.exitValue() == EXIT_PORT_IN_USE && Health.check(port, 2000) == Health.FOREIGN) {
+                throw portTaken(port, bridgeLog);
             }
-            if (System.currentTimeMillis() > deadline) {
-                throw new LaunchFailure("Archmage is taking unusually long to start. It may still come up:"
-                        + " try opening it again in a minute.", bridgeLog);
+            if (awaitOurs(port, bridge.exitValue() == EXIT_PORT_IN_USE ? 30_000 : 3_000)) {
+                log("Another Archmage started at the same time; using it");
+                openBrowser(url, null);
+                return;
             }
-            Thread.sleep(POLL_MILLIS);
+            throw new LaunchFailure("Archmage stopped while starting (exit status " + bridge.exitValue()
+                    + ").", bridgeLog);
         }
         log("Bridge is up on " + url + " (pid " + bridge.pid() + ")");
         openBrowser(url, bridge);
@@ -150,7 +172,8 @@ public final class Launcher {
     }
 
     /** Starts the bridge JVM, detached, with the data directory as its working directory. */
-    private Process startBridge(Path jar, Path home, Path data, int port, Path bridgeLog) throws IOException {
+    private Process startBridge(Path jar, Path home, Path data, int port, Path bridgeLog, int readyPort)
+            throws IOException {
         Os os = Os.current();
         Path javaHome = Path.of(System.getProperty("java.home"));
         Path java = javaHome.resolve("bin").resolve(os == Os.WINDOWS ? "javaw.exe" : "java");
@@ -181,6 +204,7 @@ public final class Launcher {
         if (extra != null && !extra.isBlank()) {
             command.addAll(List.of(extra.trim().split("\\s+")));
         }
+        command.add("-D" + READY_PORT_PROPERTY + "=" + readyPort);
         command.add("-jar");
         command.add(jar.toString());
         command.add("--app");

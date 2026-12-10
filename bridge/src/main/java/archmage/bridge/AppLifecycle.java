@@ -6,12 +6,14 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -36,10 +38,17 @@ public final class AppLifecycle {
     private static final long DEFAULT_IDLE_EXIT_SECONDS = 180;
     /** exit status when another process already holds the port (the launcher then opens the running bridge) */
     public static final int EXIT_PORT_IN_USE = 3;
+    /** System property the launcher sets: a loopback port it listens on, told once the bridge is listening */
+    public static final String READY_PORT_PROPERTY = "archmage.readyPort";
 
     private static final List<BooleanSupplier> KEEP_ALIVE = new CopyOnWriteArrayList<>();
     private static final AtomicBoolean QUITTING = new AtomicBoolean();
     private static volatile boolean appMode;
+    /* the idle exit (app mode): a deadline armed when nothing needs the bridge, cancelled when something does */
+    private static BooleanSupplier clients = () -> false; // guarded by AppLifecycle.class
+    private static ScheduledExecutorService idleTimer; // guarded by AppLifecycle.class
+    private static ScheduledFuture<?> idleExit; // guarded by AppLifecycle.class
+    private static long idleSeconds; // guarded by AppLifecycle.class
 
     private AppLifecycle() {
     }
@@ -59,9 +68,9 @@ public final class AppLifecycle {
 
     /**
      * Keeps an app-mode bridge running while {@code stillNeeded} answers true, even with no UI connected (e.g. a
-     * hosted server with players in it, or the first card database build). Polled every few seconds from one thread,
-     * so it must be quick; it may be registered at any time and is never removed. A supplier that throws counts as
-     * not needed.
+     * hosted server with players in it, or the first card database build). Asked when the bridge may have gone idle,
+     * so it must be quick; whoever owns it calls {@link #activityChanged} when its answer may have turned false. It
+     * may be registered at any time and is never removed. A supplier that throws counts as not needed.
      */
     public static void keepAlive(BooleanSupplier stillNeeded) {
         KEEP_ALIVE.add(stillNeeded);
@@ -108,31 +117,65 @@ public final class AppLifecycle {
     }
 
     /**
-     * Call once the bridge is listening. In app mode, shows the tray icon and starts the idle watch:
-     * {@code hasClients} answers whether any UI socket is connected.
+     * Call once the bridge is listening. Tells the launcher that started it (if any) that it is up. In app mode,
+     * shows the tray icon and arms the idle exit: {@code hasClients} answers whether any UI socket is connected.
      */
     static void started(int port, BooleanSupplier hasClients) {
+        tellLauncher();
         if (!appMode) {
             return;
         }
         AppTray.install("http://127.0.0.1:" + port + "/");
-        long idleSeconds = Long.getLong(IDLE_EXIT_PROPERTY, DEFAULT_IDLE_EXIT_SECONDS);
-        if (idleSeconds <= 0) {
+        long seconds = Long.getLong(IDLE_EXIT_PROPERTY, DEFAULT_IDLE_EXIT_SECONDS);
+        if (seconds <= 0) {
             return;
         }
-        long checkSeconds = Math.max(1, Math.min(15, idleSeconds / 4));
-        long idleNanos = TimeUnit.SECONDS.toNanos(idleSeconds);
-        long[] idleSince = {System.nanoTime()};
-        ScheduledExecutorService watch = Executors.newSingleThreadScheduledExecutor(Threads.daemon("archmage-idle"));
-        watch.scheduleWithFixedDelay(() -> {
-            long now = System.nanoTime();
-            if (hasClients.getAsBoolean() || anyKeepAlive()) {
-                idleSince[0] = now;
-            } else if (now - idleSince[0] >= idleNanos) {
-                exit("no UI connected for " + idleSeconds + "s", 0);
+        synchronized (AppLifecycle.class) {
+            clients = hasClients;
+            idleSeconds = seconds;
+            idleTimer = Executors.newSingleThreadScheduledExecutor(Threads.daemon("archmage-idle"));
+        }
+        activityChanged();
+        LOGGER.info("App mode: exits after " + seconds + "s with no UI connected");
+    }
+
+    /** the launcher waits on a loopback port for this instead of asking the bridge's port again and again */
+    private static void tellLauncher() {
+        String readyPort = System.getProperty(READY_PORT_PROPERTY);
+        if (readyPort == null) {
+            return;
+        }
+        try (Socket launcher = new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(readyPort))) {
+            launcher.getOutputStream().write('\n');
+        } catch (IOException | NumberFormatException e) {
+            LOGGER.warn("Couldn't tell the launcher the bridge is up: " + e.getMessage());
+        }
+    }
+
+    /**
+     * A UI connected or left, or a keep-alive may have ended: arms the idle exit when nothing needs the bridge (it
+     * exits {@code idleSeconds} later unless something does by then), and cancels it when something does.
+     */
+    static synchronized void activityChanged() {
+        if (idleTimer == null) {
+            return;
+        }
+        if (clients.getAsBoolean() || anyKeepAlive()) {
+            if (idleExit != null) {
+                idleExit.cancel(false);
+                idleExit = null;
             }
-        }, checkSeconds, checkSeconds, TimeUnit.SECONDS);
-        LOGGER.info("App mode: exits after " + idleSeconds + "s with no UI connected");
+        } else if (idleExit == null) {
+            idleExit = idleTimer.schedule(AppLifecycle::idleDeadline, idleSeconds, TimeUnit.SECONDS);
+        }
+    }
+
+    private static synchronized void idleDeadline() {
+        idleExit = null;
+        if (!clients.getAsBoolean() && !anyKeepAlive()) {
+            exit("no UI connected for " + idleSeconds + "s", 0);
+        }
+        // else something needs it after all: the end of that calls activityChanged again
     }
 
     private static boolean anyKeepAlive() {

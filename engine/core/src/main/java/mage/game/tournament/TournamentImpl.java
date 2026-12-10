@@ -3,6 +3,7 @@ package mage.game.tournament;
 import mage.cards.ExpansionSet;
 import mage.cards.decks.Deck;
 import mage.constants.TournamentPlayerState;
+import mage.game.ArchmageLobbySignal;
 import mage.game.draft.Draft;
 import mage.game.draft.DraftCube;
 import mage.game.events.*;
@@ -61,11 +62,13 @@ public abstract class TournamentImpl implements Tournament {
     @Override
     public void addPlayer(Player player, PlayerType playerType) {
         players.put(player.getId(), new TournamentPlayer(player, playerType));
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the tournament's players
     }
 
     @Override
     public void removePlayer(UUID playerId) {
         players.remove(playerId);
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the tournament's players
     }
 
     @Override
@@ -129,6 +132,7 @@ public abstract class TournamentImpl implements Tournament {
     @Override
     public void leave(UUID playerId) {
         players.remove(playerId);
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the tournament's players
     }
 
     @Override
@@ -212,14 +216,11 @@ public abstract class TournamentImpl implements Tournament {
             playMatch(pair);
         }
         updateResults(); // show points from byes
-        while (!round.isRoundOver()) {
-            try {
-                //TODO: improve this
-                Thread.sleep(1000);
-            } catch (InterruptedException ex) {
-                Logger.getLogger(TournamentImpl.class).warn("TournamentImpl playRound error ", ex);
-                break;
-            }
+        // Archmage: checked again at each table, match or tournament change instead of every second
+        try {
+            ArchmageLobbySignal.awaitUntil(round::isRoundOver);
+        } catch (InterruptedException ex) {
+            Logger.getLogger(TournamentImpl.class).warn("TournamentImpl playRound error ", ex);
         }
         updateResults();
     }
@@ -303,6 +304,8 @@ public abstract class TournamentImpl implements Tournament {
                 tp.setPoints(tp.getPoints() + 3);
             }
         }
+        // Archmage: the lobby shows the points and results (the setters above signalled the steps in between)
+        ArchmageLobbySignal.changed();
     }
 
     private static String addRoundResult(int round, TournamentPairing pair, TournamentPlayer tournamentPlayer, TournamentPlayer opponentPlayer) {
@@ -427,6 +430,7 @@ public abstract class TournamentImpl implements Tournament {
 
     public void end() {
         endTime = new Date();
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the end time
         tableEventSource.fireTableEvent(EventType.END);
     }
 
@@ -511,11 +515,13 @@ public abstract class TournamentImpl implements Tournament {
     @Override
     public void setStartTime() {
         this.startTime = new Date();
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the start time
     }
 
     @Override
     public void setStepStartTime(Date stepStartTime) {
         this.stepStartTime = stepStartTime;
+        ArchmageLobbySignal.changed(); // Archmage: the tournament view shows the step's start
     }
 
     @Override

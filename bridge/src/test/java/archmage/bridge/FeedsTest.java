@@ -140,9 +140,169 @@ class FeedsTest {
     }
 
     @Test
+    void aServerThatCantNotifyIsPolled() throws Exception {
+        // a stock server: the opt-in fails (here: no answer), so the table is read again every second
+        answers.put("getTable", java.util.Optional::empty);
+        feeds.connected();
+        awaitRun("archmageWatchFeeds");
+        feeds.watch("a", "table:" + ROOM + ":" + ID);
+        awaitRun("getTable");
+        awaitRun("getTable");
+    }
+
+    @Test
+    void aNotifyingServerIsNotPolledButEachChangeIsReadOnce() throws Exception {
+        answers.put("archmageWatchFeeds", () -> true);
+        answers.put("getTable", java.util.Optional::empty);
+        String topic = "table:" + ROOM + ":" + ID;
+        feeds.watch("a", topic); // polled until the server answers
+        awaitRun("getTable");
+        feeds.connected();
+        awaitRun("archmageWatchFeeds"); // and the new connection's run
+        assertThat(asked.get("getTable").drainPermits()).isPositive();
+        assertNoQuery("getTable", 1500);
+        assertThat(pushed()).hasSize(1); // the same data is no change
+
+        feeds.changed(topic);
+        awaitRun("getTable");
+        assertNoQuery("getTable", 1200);
+
+        // other topics' changes don't concern it
+        feeds.changed("table:" + ROOM + ":" + ROOM);
+        feeds.changed("users:" + ROOM);
+        assertNoQuery("getTable", 300);
+    }
+
+    @Test
+    void changesDuringARunReadOnceMoreAfterIt() throws Exception {
+        answers.put("archmageWatchFeeds", () -> true);
+        feeds.connected();
+        awaitRun("archmageWatchFeeds");
+        Semaphore reading = new Semaphore(0);
+        Semaphore gate = new Semaphore(0);
+        answers.put("getRoomUsers", () -> {
+            reading.release();
+            gate.acquireUninterruptibly();
+            return List.of();
+        });
+        String topic = "users:" + ROOM;
+        feeds.watch("a", topic);
+        assertThat(reading.tryAcquire(5, TimeUnit.SECONDS)).isTrue();
+        // three changes while the first run reads: one more run
+        feeds.changed(topic);
+        feeds.changed(topic);
+        feeds.changed(topic);
+        gate.release(10);
+        awaitRun("getRoomUsers");
+        awaitRun("getRoomUsers");
+        assertNoQuery("getRoomUsers", 300);
+
+        // changes while a run waits to start: that run reads them
+        Semaphore busy = new Semaphore(0);
+        executor.execute(busy::acquireUninterruptibly);
+        feeds.changed(topic);
+        feeds.changed(topic);
+        feeds.changed(topic);
+        busy.release();
+        awaitRun("getRoomUsers");
+        assertNoQuery("getRoomUsers", 300);
+    }
+
+    @Test
+    void theServerMessagesComeWithTheTablesWhenTheyChange() throws Exception {
+        answers.put("archmageWatchFeeds", () -> true);
+        answers.put("getTables", List::of);
+        answers.put("getServerMessages", () -> List.of("Welcome"));
+        feeds.connected();
+        awaitRun("archmageWatchFeeds");
+        feeds.watch("a", "tables:" + ROOM);
+        awaitRun("getServerMessages");
+        assertThat(asked.get("getTables").drainPermits()).isEqualTo(1);
+
+        feeds.changed("tables:" + ROOM);
+        awaitRun("getTables");
+        assertThat(asked.get("getServerMessages").availablePermits()).isZero();
+
+        answers.put("getServerMessages", () -> List.of("Welcome", "News"));
+        feeds.changed("serverMessages:" + ROOM);
+        awaitRun("getServerMessages");
+        assertThat(pushed()).last().asString().contains("News");
+    }
+
+    @Test
+    void aDisconnectionGoesBackToPolling() throws Exception {
+        answers.put("archmageWatchFeeds", () -> true);
+        answers.put("getTable", java.util.Optional::empty);
+        feeds.connected();
+        awaitRun("archmageWatchFeeds");
+        feeds.watch("a", "table:" + ROOM + ":" + ID);
+        awaitRun("getTable");
+        assertNoQuery("getTable", 1200);
+        feeds.disconnected();
+        awaitRun("getTable"); // a second later
+        awaitRun("getTable");
+    }
+
+    @Test
+    void aLateAnswerForAnOldConnectionIsIgnored() throws Exception {
+        Semaphore gate = new Semaphore(0);
+        answers.put("archmageWatchFeeds", () -> {
+            gate.acquireUninterruptibly();
+            return true;
+        });
+        answers.put("getTable", java.util.Optional::empty);
+        feeds.connected();
+        feeds.disconnected(); // before the server answered
+        gate.release();
+        awaitRun("archmageWatchFeeds");
+        feeds.watch("a", "table:" + ROOM + ":" + ID);
+        awaitRun("getTable");
+        awaitRun("getTable"); // still polled
+    }
+
+    @Test
+    void aTournamentWithARunningGameIsReadOnlyOnChanges() throws Exception {
+        answers.put("archmageWatchFeeds", () -> true);
+        feeds.connected();
+        awaitRun("archmageWatchFeeds");
+        TournamentView view = tournament("Dueling", 1000);
+        java.util.ArrayList<mage.view.RoundView> rounds = new java.util.ArrayList<>();
+        rounds.add(round("Dueling (0:01:05)"));
+        set(view, "rounds", rounds);
+        answers.put("getTournament", () -> view);
+        feeds.watch("a", "tournament:" + ID);
+        awaitRun("getTournament");
+        // the game's duration runs on in the UI: no 2-second reads
+        assertNoQuery("getTournament", 2500);
+
+        rounds.set(0, round("Finished (0:02:00)"));
+        feeds.changed("tournament:" + ID);
+        awaitRun("getTournament");
+        assertNoQuery("getTournament", 2500);
+    }
+
+    @Test
     void unknownTopicsAreRefused() {
         assertThatThrownBy(() -> feeds.watch("a", "nonsense:1")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> feeds.watch("a", "table:" + ROOM)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** no query for {@code millis} (the executor is idle then) */
+    private void assertNoQuery(String method, long millis) throws Exception {
+        assertThat(asked.computeIfAbsent(method, k -> new Semaphore(0)).tryAcquire(millis, TimeUnit.MILLISECONDS)).isFalse();
+    }
+
+    private static mage.view.RoundView round(String gameState) throws Exception {
+        Field unsafe = Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        Unsafe instances = (Unsafe) unsafe.get(null);
+        mage.view.RoundView round = (mage.view.RoundView) instances.allocateInstance(mage.view.RoundView.class);
+        mage.view.TournamentGameView game = (mage.view.TournamentGameView) instances.allocateInstance(mage.view.TournamentGameView.class);
+        set(game, "state", gameState);
+        java.util.ArrayList<mage.view.TournamentGameView> games = new java.util.ArrayList<>();
+        games.add(game);
+        set(round, "games", games);
+        return round;
     }
 
     private static TournamentView tournament(String state, long serverTime) throws Exception {

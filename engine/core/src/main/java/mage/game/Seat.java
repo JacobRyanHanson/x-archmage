@@ -25,7 +25,11 @@ public class Seat implements Serializable {
     }
 
     public void setPlayerType(PlayerType playerType) {
+        boolean changed = this.playerType != playerType;
         this.playerType = playerType;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the seats; it is rebuilt on change
+        }
     }
 
     public Player getPlayer() {
@@ -33,7 +37,11 @@ public class Seat implements Serializable {
     }
 
     public void setPlayer(Player player) {
+        boolean changed = this.player != player;
         this.player = player;
+        if (changed) {
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows the seats; it is rebuilt on change
+        }
     }
 
 }

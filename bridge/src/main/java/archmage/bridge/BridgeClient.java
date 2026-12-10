@@ -42,9 +42,16 @@ public final class BridgeClient implements MageClient {
     /** open game screens that were sent game data with players (GamePanel.isMissGameData() is false) */
     private final Set<UUID> gamesWithData = new HashSet<>();
     private final Set<UUID> openDrafts = ConcurrentHashMap.newKeySet();
+    /** told of connections and of the server's lobby change notifications */
+    private volatile Feeds feeds;
 
     public BridgeClient(EventHub hub) {
         this.hub = hub;
+    }
+
+    /** The live data the UI watches: it learns here when the session connects and what the server says changed. */
+    public void setFeeds(Feeds feeds) {
+        this.feeds = feeds;
     }
 
     @Override
@@ -54,11 +61,19 @@ public final class BridgeClient implements MageClient {
 
     @Override
     public void connected(String message) {
+        Feeds current = feeds;
+        if (current != null) {
+            current.connected();
+        }
         hub.emit("connected", Map.of("message", message));
     }
 
     @Override
     public void disconnected(boolean askToReconnect, boolean keepMySessionActive) {
+        Feeds current = feeds;
+        if (current != null) {
+            current.disconnected();
+        }
         hub.emit("disconnected", Map.of("askToReconnect", askToReconnect, "keepMySessionActive", keepMySessionActive));
     }
 
@@ -84,6 +99,15 @@ public final class BridgeClient implements MageClient {
         callback.decompressData();
         UUID objectId = callback.getObjectId();
         ClientCallbackMethod method = callback.getMethod();
+
+        if (method == ClientCallbackMethod.ARCHMAGE_FEED_CHANGED) {
+            // lobby data changed on the server (only sent after Feeds asked for it): the feed reads it again
+            Feeds current = feeds;
+            if (current != null && callback.getData() instanceof String) {
+                current.changed((String) callback.getData());
+            }
+            return;
+        }
 
         if (callback.getData() instanceof GameClientMessage) {
             firstGameData.putIfAbsent(objectId, (GameClientMessage) callback.getData());

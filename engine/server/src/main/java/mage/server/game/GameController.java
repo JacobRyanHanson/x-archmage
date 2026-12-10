@@ -376,15 +376,7 @@ public class GameController implements GameCallback {
             // real game start
             GameWorker worker = new GameWorker(game, choosingPlayerId, this);
             gameFuture = gameExecutor.submit(worker);
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException ignore) {
-            }
-
-            if (game.getState().getChoosingPlayerId() != null) {
-                // start timer to force player to choose starting player otherwise loosing by being idle
-                startResponseIdleTimeout(game.getState().getChoosingPlayerId());
-            }
+            // Archmage: no fixed wait for the starting player's choice: asking it (perform) starts the idle timeout
         }
     }
 

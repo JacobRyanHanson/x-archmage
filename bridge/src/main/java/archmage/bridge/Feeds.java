@@ -37,6 +37,13 @@ import java.util.function.LongSupplier;
  * </ul>
  * Each run starts its delay when the previous one has finished, as the old timers did. A failed query (and a
  * tournament's null) keeps the last data.
+ * <p>
+ * On an Archmage server the bridge doesn't poll: once connected it asks to be told what changes
+ * ({@code archmageWatchFeeds}); the server then names each topic whose data changed (ARCHMAGE_FEED_CHANGED, see
+ * {@link #changed}), and the topic's query runs once more. A topic still runs once when first watched (and on
+ * refresh), and a change that comes while its query runs makes it run once more after it, so bursts coalesce. A
+ * server that can't (stock XMage) gets the polling above. A running game's duration in a tournament's data moves on
+ * in the UI between changes (runOnDuration), so no topic needs a cadence in push mode.
  */
 public final class Feeds {
 
@@ -48,6 +55,10 @@ public final class Feeds {
     private final ScheduledExecutorService executor;
     /** active topics by name; guarded by this */
     private final Map<String, Topic> topics = new HashMap<>();
+    /** the server tells what changes, so topics run on its notifications instead of a cadence; guarded by this */
+    private boolean push;
+    /** counts connections and disconnections, so a late answer to an old connection's request is ignored */
+    private int connection;
 
     public Feeds(Session session, EventHub hub) {
         this(session, hub::sendTo, Executors.newScheduledThreadPool(4, Threads.daemon("archmage-feeds")));
@@ -95,6 +106,79 @@ public final class Feeds {
         }
     }
 
+    /**
+     * The session has connected (again): asks the server to tell what changes. Where it will, topics run on its
+     * notifications from now on (each runs once now, as the connection is new); elsewhere they are polled.
+     */
+    void connected() {
+        int current;
+        synchronized (this) {
+            current = ++connection;
+        }
+        executor.execute(() -> {
+            boolean notified;
+            try {
+                notified = session.archmageWatchFeeds();
+            } catch (RuntimeException e) {
+                notified = false;
+            }
+            synchronized (this) {
+                if (current != connection) {
+                    return;
+                }
+                boolean wasPush = push;
+                push = notified;
+                LOGGER.info(notified ? "Server tells the lobby's changes: feeds are not polled" : "Feeds are polled");
+                if (notified || wasPush) {
+                    for (Topic feed : topics.values()) {
+                        feed.messagesWanted = true;
+                        start(feed);
+                    }
+                }
+            }
+        });
+    }
+
+    /** The session is gone: no more notifications, so topics are polled again (from their next turn). */
+    synchronized void disconnected() {
+        connection++;
+        if (!push) {
+            return;
+        }
+        push = false;
+        for (Topic feed : topics.values()) {
+            if (!feed.queued && !feed.running) {
+                int generation = ++feed.generation;
+                feed.next = executor.schedule(() -> run(feed, generation), feed.delayMs.getAsLong(), TimeUnit.MILLISECONDS);
+            }
+        }
+    }
+
+    /**
+     * The server says a topic's data changed: its query runs once more, now, or right after the run in progress.
+     * {@code serverMessages:<room>} runs the room's tables topic with the server messages.
+     */
+    synchronized void changed(String topic) {
+        Topic feed = topics.get(topic);
+        if (feed == null && topic.startsWith("serverMessages:")) {
+            feed = topics.get("tables:" + topic.substring("serverMessages:".length()));
+            if (feed != null) {
+                feed.messagesWanted = true;
+            }
+        }
+        if (feed == null) {
+            return; // nobody watches it
+        }
+        if (feed.queued) {
+            return; // the run that is about to start reads the new data
+        }
+        if (feed.running) {
+            feed.again = true;
+            return;
+        }
+        start(feed);
+    }
+
     /** Runs a watched topic's query now and restarts its cadence from there (the lobby's Finished toggle). */
     public synchronized void refresh(Object socket, String topic) {
         Topic feed = topics.get(topic);
@@ -127,6 +211,9 @@ public final class Feeds {
         if (feed.next != null) {
             feed.next.cancel(false);
         }
+        feed.queued = true;
+        feed.running = false;
+        feed.again = false;
         feed.next = executor.schedule(() -> run(feed, generation), 0, TimeUnit.MILLISECONDS);
     }
 
@@ -135,8 +222,16 @@ public final class Feeds {
     }
 
     private void run(Topic feed, int generation) {
-        if (!isCurrent(feed, generation)) {
-            return;
+        boolean withMessages;
+        synchronized (this) {
+            if (!isCurrent(feed, generation)) {
+                return;
+            }
+            feed.queued = false;
+            feed.running = true;
+            withMessages = feed.messagesTopic != null
+                    && (feed.runs++ % SERVER_MESSAGES_EVERY == 0 || feed.messagesWanted);
+            feed.messagesWanted = false;
         }
         Object value = null;
         boolean answered;
@@ -147,13 +242,6 @@ public final class Feeds {
             LOGGER.debug("Feed " + feed.name + ": " + e.getMessage());
             answered = false;
         }
-        boolean withMessages;
-        synchronized (this) {
-            if (!isCurrent(feed, generation)) {
-                return;
-            }
-            withMessages = feed.messagesTopic != null && feed.runs++ % SERVER_MESSAGES_EVERY == 0;
-        }
         Object messages = null;
         if (withMessages) {
             messages = session.getServerMessages();
@@ -162,13 +250,25 @@ public final class Feeds {
             if (!isCurrent(feed, generation)) {
                 return;
             }
-            if (answered) {
-                publish(feed, feed.name, value);
+            try {
+                if (answered) {
+                    publish(feed, feed.name, value);
+                }
+                if (withMessages && messages != null) {
+                    publish(feed, feed.messagesTopic, messages);
+                }
+            } catch (RuntimeException e) {
+                // the data stays as it was; the topic keeps running
+                LOGGER.warn("Feed " + feed.name + " not pushed: " + e, e);
             }
-            if (withMessages && messages != null) {
-                publish(feed, feed.messagesTopic, messages);
+            feed.running = false;
+            if (feed.again) {
+                start(feed); // a change came while this run read the data
+            } else if (!push) {
+                feed.next = executor.schedule(() -> run(feed, generation), feed.delayMs.getAsLong(), TimeUnit.MILLISECONDS);
+            } else {
+                feed.next = null; // until the server says it changed
             }
-            feed.next = executor.schedule(() -> run(feed, generation), feed.delayMs.getAsLong(), TimeUnit.MILLISECONDS);
         }
     }
 
@@ -256,9 +356,18 @@ public final class Feeds {
         String ignoredField;
         /** where the server messages read with this topic go */
         String messagesTopic;
+        /** the next run reads the server messages too (the server said they changed) */
+        boolean messagesWanted;
+        /** data that changes by itself on the server (a clock in it): it is read at the cadence even when notified */
         int runs;
         int generation;
         ScheduledFuture<?> next;
+        /** a run is about to start */
+        boolean queued;
+        /** a run is reading the data */
+        boolean running;
+        /** run once more when the current run is done (a change came during it) */
+        boolean again;
 
         Topic(String name, Callable<Object> query, LongSupplier delayMs, boolean nullKeepsLast) {
             this.name = name;

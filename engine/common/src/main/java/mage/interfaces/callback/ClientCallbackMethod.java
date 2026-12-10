@@ -70,7 +70,11 @@ public enum ClientCallbackMethod {
     REPLAY_GAME(ClientCallbackType.TABLE_CHANGE, "replayGame"),
     REPLAY_INIT(ClientCallbackType.TABLE_CHANGE, "replayInit"),
     REPLAY_UPDATE(ClientCallbackType.UPDATE, "replayUpdate"),
-    REPLAY_DONE(ClientCallbackType.TABLE_CHANGE, "replayDone");
+    REPLAY_DONE(ClientCallbackType.TABLE_CHANGE, "replayDone"),
+
+    // Archmage: lobby data of a topic changed (data: the topic, e.g. "tables:<roomId>"; see
+    // MageServer.archmageWatchFeeds). Only sent to sessions that asked for it: a stock client can't read it.
+    ARCHMAGE_FEED_CHANGED(ClientCallbackType.MESSAGE, "archmageFeedChanged");
 
     final ClientCallbackType type;
     final String code;

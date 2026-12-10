@@ -8,20 +8,22 @@ import org.apache.log4j.Logger;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
- * Handles server messages (Messages of the Day). Reloads messages every 5
- * minutes.
+ * Handles server messages (Messages of the Day). Archmage: reloads the messages file when it changes (a file watch,
+ * it was read again every minute) and tells the change listener; the stats line is made when the messages are read.
  *
  * @author nantuko, JayDi85
  */
@@ -30,11 +32,10 @@ public enum ServerMessagesUtil {
 
     private static final Logger LOGGER = Logger.getLogger(ServerMessagesUtil.class);
     private static final String SERVER_MSG_TXT_FILE = "server.msg.txt";
-    private static final int SERVER_MSG_REFRESH_RATE_SECS = 60;
 
     private final List<String> newsMessages = new ArrayList<>();
-    private String statsMessage = "";
     private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private volatile Runnable changeListener; // Archmage: told when the messages file changed
     private static boolean ignore = false;
 
     private static long startDate;
@@ -47,10 +48,9 @@ public enum ServerMessagesUtil {
     private static final AtomicInteger reconnects = new AtomicInteger(0);
 
     ServerMessagesUtil() {
-        ScheduledExecutorService NEWS_MESSAGES_EXECUTOR = Executors.newSingleThreadScheduledExecutor(
-                new XmageThreadFactory(ThreadUtils.THREAD_PREFIX_SERVICE_NEWS_REFRESH)
-        );
-        NEWS_MESSAGES_EXECUTOR.scheduleAtFixedRate(this::reloadMessages, 5, SERVER_MSG_REFRESH_RATE_SECS, TimeUnit.SECONDS);
+        // Archmage: read at once, then again whenever the file changes (it was read every minute); on the watch's
+        // thread, as the static fields (the logger too) are set only after this constructor
+        new XmageThreadFactory(ThreadUtils.THREAD_PREFIX_SERVICE_NEWS_REFRESH).newThread(this::watchMessagesFile).start();
     }
 
     public List<String> getMessages() {
@@ -58,26 +58,78 @@ public enum ServerMessagesUtil {
         r.lock();
         try {
             List<String> res = new ArrayList<>(this.newsMessages);
-            res.add(this.statsMessage);
+            // Archmage: the stats as they are now (they were the ones of the last reload, up to a minute old)
+            res.add(getServerStatsMessage());
             return res;
         } finally {
             r.unlock();
         }
     }
 
-    private void reloadMessages() {
+    /** Archmage: told (on the file watch's thread) each time the messages file changes what it says */
+    public void setChangeListener(Runnable listener) {
+        this.changeListener = listener;
+    }
+
+    /** @return true when the messages changed */
+    private boolean reloadMessages() {
         LOGGER.debug("Reading server messages...");
         List<String> updatedMessages = new ArrayList<>(readFromFile());
-        String updatedStats = getServerStatsMessage();
 
         final Lock w = lock.writeLock();
         w.lock();
         try {
+            if (this.newsMessages.equals(updatedMessages)) {
+                return false;
+            }
             this.newsMessages.clear();
             this.newsMessages.addAll(updatedMessages);
-            this.statsMessage = updatedStats;
+            return true;
         } finally {
             w.unlock();
+        }
+    }
+
+    /**
+     * Archmage: reloads the messages when the file is written, created or deleted (it was read every minute), and
+     * tells the change listener when they changed. Runs on its own daemon thread for the server's life.
+     */
+    private void watchMessagesFile() {
+        Path file = new File(SERVER_MSG_TXT_FILE).getAbsoluteFile().toPath();
+        Path dir = file.getParent();
+        try (WatchService watcher = dir.getFileSystem().newWatchService()) {
+            dir.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
+                    StandardWatchEventKinds.ENTRY_DELETE);
+            reloadMessages();
+            while (true) {
+                WatchKey key = watcher.take();
+                boolean messagesFile = false;
+                for (WatchEvent<?> event : key.pollEvents()) {
+                    if (event.kind() == StandardWatchEventKinds.OVERFLOW || file.getFileName().equals(event.context())) {
+                        messagesFile = true;
+                    }
+                }
+                boolean valid = key.reset();
+                if (messagesFile && reloadMessages()) {
+                    Runnable listener = changeListener;
+                    if (listener != null) {
+                        try {
+                            listener.run();
+                        } catch (RuntimeException e) {
+                            LOGGER.error("Server messages change listener error: " + e, e);
+                        }
+                    }
+                }
+                if (!valid) {
+                    LOGGER.warn("Server messages folder is gone, its changes are not read anymore: " + dir);
+                    return;
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            LOGGER.error("Can't watch the server messages file, its changes are not read: " + file + " - " + e, e);
+            reloadMessages();
         }
     }
 

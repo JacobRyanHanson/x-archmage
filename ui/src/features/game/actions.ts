@@ -5,6 +5,7 @@
 import { errorMessage, javaValue, session } from '@/bridge/client';
 import type { PlayerAction } from '@/bridge/types';
 import { useApp } from '@/state/app';
+import { useGames } from '@/state/games';
 
 export type ManaType = 'WHITE' | 'BLUE' | 'BLACK' | 'RED' | 'GREEN' | 'COLORLESS';
 
@@ -23,6 +24,8 @@ export const setPreviewSink = (sink: typeof previewSink) => {
 };
 
 const send = (method: string, ...args: unknown[]) => {
+  // an answer to the current question (the sendPlayer* calls, the game id first)
+  if (method.startsWith('sendPlayer')) useGames.getState().markAnswered(args[0] as string);
   if (previewSink) previewSink(method, args);
   else void session(method, ...args).catch(report);
 };

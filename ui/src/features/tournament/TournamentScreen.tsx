@@ -20,6 +20,7 @@ import {
   canWatch,
   closeTournament,
   quitTournament,
+  runOnDuration,
   stateText,
   useTournaments,
   watchTournament,
@@ -62,7 +63,7 @@ export function TournamentScreen({ tournamentId, live = true }: { tournamentId: 
             <>
               <Summary view={view} receivedAt={entry.receivedAt} />
               <Players view={view} me={me} />
-              <Matches view={view} />
+              <Matches view={view} receivedAt={entry.receivedAt} />
             </>
           ) : (
             <p className="py-16 text-center text-sm text-fg-muted">Loading tournament…</p>
@@ -202,8 +203,15 @@ function Players({ view, me }: { view: TournamentView; me: string | null }) {
 }
 
 /** TournamentMatchesTableModel: every game of every round, in order */
-function Matches({ view }: { view: TournamentView }) {
+function Matches({ view, receivedAt }: { view: TournamentView; receivedAt: number }) {
   const games = view.rounds.flatMap((r) => r.games);
+  // running games' durations tick on from when the data came
+  const now = useNow(
+    1000,
+    games.some((g) => g.state.startsWith('Dueling')),
+    receivedAt,
+  );
+  const since = receivedAt ? Math.max(0, now - receivedAt) : 0;
   return (
     <Section title="Matches" count={games.length}>
       {games.length ? (
@@ -234,11 +242,11 @@ function Matches({ view }: { view: TournamentView }) {
                   </Tooltip>
                 </td>
                 <td className="max-w-0 px-2.5 py-2">
-                  <Tooltip whenTruncated content={g.state}>
+                  <Tooltip whenTruncated content={runOnDuration(g.state, since)}>
                     <div
                       className={clsx('tabular truncate', g.state.startsWith('Dueling') && 'text-success')}
                     >
-                      {g.state}
+                      {runOnDuration(g.state, since)}
                     </div>
                   </Tooltip>
                 </td>

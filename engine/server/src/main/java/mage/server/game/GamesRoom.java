@@ -36,4 +36,10 @@ public interface GamesRoom extends Room {
     void leaveTable(UUID userId, UUID tableId);
     boolean watchTable(UUID userId, UUID tableId) throws MageException;
 
+    /** Archmage: something the lobby shows may have changed: rebuild it (once, soon) */
+    void lobbyChanged();
+
+    /** Archmage: something the users list shows may have changed: rebuild that (once, soon) */
+    void usersChanged();
+
 }

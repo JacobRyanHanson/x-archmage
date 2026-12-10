@@ -40,6 +40,14 @@ public abstract class Mulligan implements Serializable {
         List<UUID> mulliganPlayers = new ArrayList<>();
         do {
             mulliganPlayers.clear();
+            // Archmage: everyone still deciding is asked at once (Player.askMulligan); their declarations are still
+            // taken in turn order below, each as soon as it is given
+            for (UUID playerId : game.getState().getPlayerList(game.getStartingPlayerId())) {
+                Player player = game.getPlayer(playerId);
+                if (!keepPlayers.contains(playerId) && player != null && canTakeMulligan(game, player)) {
+                    player.askMulligan(game);
+                }
+            }
             for (UUID playerId : game.getState().getPlayerList(game.getStartingPlayerId())) {
                 if (!keepPlayers.contains(playerId)) {
                     Player player = game.getPlayer(playerId);

@@ -148,6 +148,7 @@ public class Table implements Serializable {
             setState(TableState.FINISHED); // otherwise the table can be removed completely
         }
         this.validator = null;
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the deck type, which goes with the validator
 
         DataCollectorServices.getInstance().onTableEnd(this);
     }
@@ -247,6 +248,8 @@ public class Table implements Serializable {
         if (state == TableState.FINISHED) {
             this.recorder.record(this);
         }
+        // Archmage: the lobby shows the state (and, set with it, a new game or round); it is rebuilt on change
+        ArchmageLobbySignal.changed();
     }
 
     public TableState getState() {

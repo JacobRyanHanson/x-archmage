@@ -35,7 +35,16 @@ export interface Feedback {
    */
   options?: Record<string, unknown> | null;
   special?: boolean;
+  /** an answer to it has been sent (markAnswered) */
+  answered?: boolean;
 }
+
+/**
+ * A question put to every player at once (the mulligan: HumanPlayer.askMulligan). While it is unanswered, the
+ * "Waiting for …" updates that tell of the others' turns to answer don't replace it.
+ */
+const heldOpen = (feedback: Feedback | null | undefined) =>
+  feedback?.mode === 'QUESTION' && !feedback.answered && feedback.options?.['archmage.simultaneous'] === true;
 
 /** Modal-style choices layered over the table (never covering it fully). */
 export type GameDialog =
@@ -103,6 +112,8 @@ interface GamesActions {
   close: (gameId: string) => void;
   setChat: (gameId: string, chatId: string) => void;
   clearDialog: (gameId: string) => void;
+  /** an answer to the current question was sent */
+  markAnswered: (gameId: string) => void;
   handle: (payload: CallbackPayload) => void;
   appendChat: (chatId: string, message: ChatMessage) => boolean;
   /**
@@ -359,6 +370,12 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
       });
       return true;
     },
+    markAnswered: (gameId) => {
+      if (get().games[gameId]?.feedback)
+        patch(gameId, (current) => ({
+          feedback: current.feedback && { ...current.feedback, answered: true },
+        }));
+    },
     closeNote: (gameId, id) =>
       set((state) => {
         const log = state.logs[gameId];
@@ -409,14 +426,24 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
           return;
         case 'GAME_UPDATE_AND_INFORM': {
           const m = payload.data;
-          keep(id, msgId, m.gameView, false, null, null, {
-            feedback: {
-              mode: 'INFORM',
-              message: m.message,
-              messageId: msgId,
-              special: !!m.gameView?.special,
-            },
-          });
+          keep(
+            id,
+            msgId,
+            m.gameView,
+            false,
+            null,
+            null,
+            heldOpen(get().games[id]?.feedback)
+              ? {}
+              : {
+                  feedback: {
+                    mode: 'INFORM',
+                    message: m.message,
+                    messageId: msgId,
+                    special: !!m.gameView?.special,
+                  },
+                },
+          );
           return;
         }
         case 'GAME_INFORM_PERSONAL':

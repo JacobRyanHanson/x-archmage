@@ -25,10 +25,12 @@ public final class EventHub {
 
     void add(WsContext ctx) {
         sockets.add(ctx);
+        AppLifecycle.activityChanged();
     }
 
     void remove(WsContext ctx) {
         sockets.remove(ctx);
+        AppLifecycle.activityChanged();
     }
 
     /** Whether any UI socket is connected (the app-mode idle exit). */

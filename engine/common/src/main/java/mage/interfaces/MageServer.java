@@ -37,6 +37,13 @@ public interface MageServer {
     boolean connectSetUserData(String sessionId, UserData userData, String clientVersion, String userIdStr) throws MageException;
 
     boolean ping(String sessionId, String pingInfo) throws MageException;
+
+    /**
+     * Archmage: the session asks to be told when lobby data changes (ClientCallbackMethod.ARCHMAGE_FEED_CHANGED)
+     * instead of polling for it. True when it will be. Stock XMage servers don't have this method, so a client
+     * that gets an error here keeps polling; the server never sends that callback to a session that didn't ask.
+     */
+    boolean archmageWatchFeeds(String sessionId) throws MageException;
     
     void serverAddFeedbackMessage(String sessionId, String username, String title, String type, String message, String email) throws MageException;
 

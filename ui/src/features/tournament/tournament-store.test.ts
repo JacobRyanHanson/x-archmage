@@ -8,6 +8,7 @@ import {
   closeTournament,
   dropTournaments,
   hms,
+  runOnDuration,
   showTournament,
   stateText,
   tournamentOfTable,
@@ -162,5 +163,14 @@ describe('panel', () => {
     expect(useTournaments.getState().open.T1).toBeUndefined();
     expect(useChats.getState().messages['chat-t']).toBeUndefined();
     expect(useApp.getState().route).toEqual({ screen: 'lobby' });
+  });
+});
+
+describe('runOnDuration', () => {
+  it("runs a playing game's duration on and leaves other states alone", () => {
+    expect(runOnDuration('Dueling (0:12:05)', 60_000)).toBe('Dueling (0:13:05)');
+    expect(runOnDuration('Dueling (0:59:59)', 1_500)).toBe('Dueling (1:00:00)');
+    expect(runOnDuration('Finished (0:12:05)', 60_000)).toBe('Finished (0:12:05)');
+    expect(runOnDuration('Dueling', 60_000)).toBe('Dueling');
   });
 });

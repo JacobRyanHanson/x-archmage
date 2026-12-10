@@ -1,6 +1,7 @@
 package mage.game.match;
 
 import mage.cards.decks.Deck;
+import mage.game.ArchmageLobbySignal;
 import mage.game.Game;
 import mage.game.GameException;
 import mage.game.GameInfo;
@@ -71,6 +72,7 @@ public abstract class MatchImpl implements Match {
         MatchPlayer matchPlayer = new MatchPlayer(player, deck, this);
         player.setMatchPlayer(matchPlayer);
         players.add(matchPlayer);
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the match's players
     }
 
     @Override
@@ -78,13 +80,16 @@ public abstract class MatchImpl implements Match {
         MatchPlayer mPlayer = getPlayer(playerId);
         if (mPlayer != null) {
             if (!hasStarted()) {
-                return players.remove(mPlayer);
+                boolean removed = players.remove(mPlayer);
+                ArchmageLobbySignal.changed(); // Archmage: the lobby shows the match's players
+                return removed;
             }
             mPlayer.setQuit(true);
             synchronized (this) {
                 this.notifyAll();
             }
             checkIfMatchEnds();
+            ArchmageLobbySignal.changed(); // Archmage: the lobby shows who quit and when the match ended
             return true;
         }
         return false;
@@ -93,6 +98,7 @@ public abstract class MatchImpl implements Match {
     @Override
     public void startMatch() {
         this.startTime = new Date();
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the start time
     }
 
     @Override
@@ -250,6 +256,7 @@ public abstract class MatchImpl implements Match {
         checkIfMatchEnds();
         game.fireGameEndInfo();
         gamesInfo.add(createGameInfo(game));
+        ArchmageLobbySignal.changed(); // Archmage: the lobby shows the score, draws and the games' results
     }
 
     @Override
@@ -456,6 +463,7 @@ public abstract class MatchImpl implements Match {
     @Override
     public void setReplayAvailable(boolean replayAvailable) {
         this.replayAvailable = replayAvailable;
+        ArchmageLobbySignal.changed(); // Archmage: the finished matches list shows it
     }
 
     @Override

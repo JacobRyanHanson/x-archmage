@@ -28,11 +28,13 @@ function useArtSupply(): (() => ShowcaseCard | null) | null {
   const recent = useRef<string[]>([]);
   const fetching = useRef(false);
   const [ready, setReady] = useState(false);
+  // fetches a batch when the pool runs low: on start and whenever a card is taken (no timer)
+  const refill = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     if (!dbReady) return;
     // a batch that lands after a remount is kept all the same: the pool lives as long as the backdrop
-    const refill = () => {
+    refill.current = () => {
       if (fetching.current || pool.current.length >= 16) return;
       fetching.current = true;
       cards<ShowcaseCard[]>('getShowcase', 32)
@@ -46,15 +48,14 @@ function useArtSupply(): (() => ShowcaseCard | null) | null {
         .catch(() => undefined)
         .finally(() => (fetching.current = false));
     };
-    refill();
-    const timer = window.setInterval(refill, 3000);
-    return () => window.clearInterval(timer);
+    refill.current();
   }, [dbReady]);
 
   // one function for the backdrop's life: the reels hold on to it
   const [take] = useState(() => () => {
     const card = pool.current.shift() ?? null;
     if (card) recent.current = [...recent.current.slice(-(RECENT - 1)), card.name];
+    refill.current();
     return card;
   });
   return ready ? take : null;
