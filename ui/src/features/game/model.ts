@@ -311,7 +311,10 @@ export function stackTopFirst(game: GameView | null): CardView[] {
 
 export type HandCard = { kind: 'full'; card: CardView } | { kind: 'simple'; card: SimpleCardView };
 
-/** All hands the client may show (§2.2 step 1): own hand, controlled opponents' hands, watched hands. */
+/**
+ * The hands shown in the hand strip (§2.2 step 1): your own and the opponents' you control (you play from those); a
+ * watcher's, the hands they may see. A player's view of other hands (watchedHands) is in the Zones tab instead.
+ */
 export function handsOf(
   game: GameView,
   isPlayer: boolean,
@@ -331,13 +334,14 @@ export function handsOf(
       });
     }
   }
-  for (const [name, cards] of Object.entries(game.watchedHands ?? {})) {
-    hands.push({
-      key: name,
-      label: `${name}'s hand`,
-      cards: Object.values(cards).map((card) => ({ kind: 'simple', card })),
-    });
-  }
+  if (!isPlayer)
+    for (const [name, cards] of Object.entries(game.watchedHands ?? {})) {
+      hands.push({
+        key: name,
+        label: `${name}'s hand`,
+        cards: Object.values(cards).map((card) => ({ kind: 'simple', card })),
+      });
+    }
   return hands;
 }
 

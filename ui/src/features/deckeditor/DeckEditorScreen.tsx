@@ -191,6 +191,7 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
       onSettings={(next) => set('deckEditorGrids', { ...usePrefs.getState().deckEditorGrids, [zone]: next })}
       cardWidth={stacked ? 104 : 112}
       readOnly={view}
+      scrollKey={`${editor.id}:${zone}`}
       // cards dropped here from the other grid come into this one
       onMove={(ids) => moveCards(editor.id, ids, zone)}
       onActivate={(id, alt) => activate(zone, id, alt)}

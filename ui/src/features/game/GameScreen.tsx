@@ -8,16 +8,15 @@ import { ChevronsDown, ChevronsUp, ZoomIn } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardView, PlayerView } from '@/bridge/types';
 import { CardLinkContext, type CardLinkHost } from '@/components/mtg/cardLinks';
+import { useApp } from '@/state/app';
 import { useGames, type GameSession } from '@/state/games';
-import { Tooltip } from '@/components/ui/primitives';
+import { Button, Tooltip } from '@/components/ui/primitives';
 import { usePrefs } from '@/state/prefs';
 import { shortcutOf, useHotkeysShown, type HotkeyId } from '@/state/hotkeys';
 import { playerAction } from './actions';
 import { Battlefield } from './Battlefield';
 import type { TileContext } from './cards';
-import { CardMenu } from './CardMenu';
 import { CombatArrows } from './CombatArrows';
-import { GameDialogs } from './GameDialogs';
 import { GameTopBar } from './GameTopBar';
 import { COLLAPSED_HEIGHT, Hand, HAND_HEIGHT_CSS } from './Hand';
 import { useGameHotkeys } from './hotkeys';
@@ -33,6 +32,7 @@ import { combatIdsOf, findCard, highlighting, seating } from './model';
 import { PlayerPlate } from './PlayerPlate';
 import { KeyHint } from '@/components/ui/KeyHint';
 import { PromptBar } from './PromptBar';
+import { ChoiceBanner } from './ChoiceBanner';
 import { SidePanel } from './SidePanel';
 import { tableSurface } from './table-backgrounds';
 import { useTable } from './table-store';
@@ -85,11 +85,12 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     let shown: CardView | null = null;
     return {
       find: (id) => findCard(latest.current, id),
-      show: (card) => {
-        if (card) useTable.getState().inspect(card);
+      show: (card, anchor) => {
+        if (card) useTable.getState().inspect(card, { anchor });
         else if (shown) useTable.getState().release(shown);
         shown = card;
       },
+      pin: (card, anchor) => useTable.getState().togglePin(card, { anchor }),
     };
   }, []);
 
@@ -164,6 +165,19 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     useGames.getState().close(session.gameId);
   }, [session.gameId, onClose]);
 
+  // a game you played ends in the Victory / Defeat window (END_GAME_INFO, GameEndDialog) instead of the prompt's
+  // Close: closing that window leaves the table (for the lobby, or the tournament's panel). Watching or a replay
+  // keeps the prompt's Close and its 8 s timer.
+  // Its window is this game's (END_GAME_INFO may come before or after the prompt's end); the next game's table,
+  // opened while it still shows, is left alone.
+  const ended = isPlayer && session.feedback?.mode === 'END';
+  const endShown = useApp((s) => s.gameEnd?.gameId === session.gameId);
+  const sawEnd = useRef(false);
+  useEffect(() => {
+    if (endShown) sawEnd.current = true;
+    else if (sawEnd.current) close();
+  }, [endShown, close]);
+
   useGameHotkeys(session, me, chatInput);
   /** the arrows' reach: the table below the top bar, side panel included (stack items) */
   const [arrowsRoot, setArrowsRoot] = useState<HTMLDivElement | null>(null);
@@ -195,7 +209,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     />
   ) : null;
 
-  // your board's fold button sits beside the hand's (top right of the hand)
+  // your board's fold button, beside the hand's in the top bar
   const boardFold = (
     <FoldButton
       folded={boardCollapsed}
@@ -314,15 +328,22 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
                     />
                   </div>
                 ) : null}
-                <ZoneWindows game={game} />
-                <GameDialogs session={session} />
+                <ZoneWindows game={game} isPlayer={isPlayer} />
                 <CombatArrows game={game} root={arrowsRoot} />
                 <Inspector game={game} />
-                <CardMenu />
               </main>
               {/* what the game asks, a banner across the table just above your hand: it takes its own room (the boards
               make way, nothing is covered) */}
-              <PromptBar session={session} me={isPlayer ? me : null} onCloseGame={close} />
+              {/* the server's choices are asked in it too; choosing cards keeps the prompt's own Done / Cancel */}
+              {session.dialog && session.dialog.kind !== 'targetCards' ? (
+                <ChoiceBanner session={session} />
+              ) : (
+                <PromptBar
+                  session={ended ? { ...session, feedback: null } : session}
+                  me={isPlayer ? me : null}
+                  onCloseGame={close}
+                />
+              )}
               {/* your hand: always the table's bottom edge, at one height whatever the prompt shows */}
               <div
                 className="relative z-[25] shrink-0 border-t border-line-strong bg-bg-1/70"
@@ -585,17 +606,12 @@ function FoldButton({
   const keyName = shortcutOf(hotkey);
   return (
     <Tooltip title={label} content={folded && keyName ? `Press ${keyName} to open it again.` : hint}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={folded}
-        onClick={onToggle}
-        className="flex h-8 items-center gap-2 rounded-lg bg-bg-2/90 px-2.5 text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] backdrop-blur-sm transition-colors hover:bg-bg-3 hover:text-fg [&>svg]:-mx-1 [&>svg]:size-4"
-      >
-        {folded ? <ChevronsUp /> : <ChevronsDown />}
-        <span className="text-[13px] font-medium">{text}</span>
+      {/* the top bar's own buttons' look (the Game menu's) */}
+      <Button size="sm" variant="ghost" aria-label={label} aria-pressed={folded} onClick={onToggle}>
+        {folded ? <ChevronsUp className="size-4" /> : <ChevronsDown className="size-4" />}
+        {text}
         {keyName ? <KeyHint keyName={keyName} onGold={false} /> : null}
-      </button>
+      </Button>
     </Tooltip>
   );
 }

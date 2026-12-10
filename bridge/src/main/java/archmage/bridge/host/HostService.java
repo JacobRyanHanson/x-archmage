@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,9 +24,10 @@ import java.util.stream.Stream;
 /**
  * "Host a server" (RPC target {@code host}): starts an XMage server on this computer, and beside it the players'
  * pictures ({@link PictureHost}, on the server's port + 1), forwards the three ports on the router (UPnP) and lets
- * them through the firewall, and reports each step as {@code hostStatus} events. Stopping (and
- * the bridge's exit) removes the router's forwards and ends the server. The firewall rules stay: they only let in
- * what a running server listens for.
+ * them through the firewall, and reports each step as {@code hostStatus} events. Stopping (and quitting the app)
+ * removes the router's forwards and ends the server. The firewall rules stay: they only let in what a running server
+ * listens for. Any other end of the bridge (a restart, an update, a crash) leaves the server and its forwards in
+ * place, games and all; the next bridge takes them over ({@link #resumeLeftover}).
  * <p>
  * With {@code -Darchmage.host.dryRun=true} the router and the firewall are only read, never changed (for testing).
  */
@@ -107,10 +109,17 @@ public final class HostService implements HostRpc {
         }
         port = wantedPort;
         secondaryPort = wantedSecondary;
+        int current = begin("Starting your server…", "Starting the server…");
+        worker.execute(() -> launch(current));
+        return snapshot();
+    }
+
+    /** the state of a start (ours or a take-over): returns its generation */
+    private int begin(String what, String serverStep) {
         int current = ++generation;
         phase = "starting";
-        message = "Starting your server…";
-        server = new HostStatus.Step("working", "Starting the server…");
+        message = what;
+        server = new HostStatus.Step("working", serverStep);
         router = new HostStatus.Step("working", "Looking for your router…");
         firewall = new HostStatus.Step("working", "Checking the firewall…");
         lanAddresses = LanAddresses.ipv4().stream().map(InetAddress::getHostAddress).collect(Collectors.toList());
@@ -121,8 +130,65 @@ public final class HostService implements HostRpc {
         firewallAdvice = null;
         logFile = null;
         publishLocked();
-        worker.execute(() -> launch(current));
-        return snapshot();
+        return current;
+    }
+
+    /**
+     * A server an earlier bridge left running (restarted, updated or crashed, not quit): hosting carries on with it,
+     * games and all, its pictures and router forwards set up again. Nothing there: nothing changes.
+     */
+    public void resumeLeftover() {
+        worker.execute(this::adoptLeftover);
+    }
+
+    private void adoptLeftover() {
+        HostedServer hosted;
+        Path java;
+        try {
+            java = HostedServer.java();
+            hosted = new HostedServer(work, HostedServer.command(java, ServerFiles.locate().serverJar(),
+                    HostedServer.maxHeapMb()));
+        } catch (IOException | RuntimeException e) {
+            return; // no server files: nothing can be running from them
+        }
+        Optional<int[]> leftover = hosted.leftoverPorts();
+        if (leftover.isEmpty()) {
+            return;
+        }
+        int current;
+        int mainPort;
+        synchronized (this) {
+            if (!phase.equals("idle")) {
+                return;
+            }
+            port = mainPort = leftover.get()[0];
+            secondaryPort = leftover.get()[1];
+            current = begin("Taking over your server…", "Taking over the running server…");
+        }
+        List<Integer> ports = List.of(mainPort, secondaryPort, PictureHost.portFor(mainPort));
+        PictureHost pictures = null;
+        try {
+            pictures = new PictureHost(PictureHost.portFor(mainPort));
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("Players' pictures aren't shared: " + e.getMessage());
+        }
+        synchronized (this) {
+            if (generation != current || !hosted.adopt(listener(current, mainPort))) {
+                if (pictures != null) {
+                    pictures.close();
+                }
+                if (generation == current) {
+                    toIdle();
+                    publishLocked();
+                }
+                return;
+            }
+            pictureHost = pictures;
+            process = hosted;
+            logFile = hosted.logFile().toString();
+        }
+        steps.execute(() -> openRouter(current, ports));
+        steps.execute(() -> openFirewall(current, ports, java));
     }
 
     /** Stops hosting: removes the router's forwards and ends the server (at once; idle once done). */
@@ -147,12 +213,23 @@ public final class HostService implements HostRpc {
         return snapshot();
     }
 
-    /** For the bridge's shutdown hook: removes the forwards and ends the server now. */
+    /**
+     * For the bridge's shutdown hook. Quitting the app: removes the forwards and ends the server now. Any other end
+     * (a restart, an update): leaves both for the next bridge, and only closes the pictures this one serves.
+     */
     public void shutdown() {
+        shutdown(archmage.bridge.AppLifecycle.isQuitting());
+    }
+
+    void shutdown(boolean quitting) {
         synchronized (this) {
             generation++;
         }
-        teardown();
+        if (quitting) {
+            teardown();
+        } else {
+            detach();
+        }
         worker.shutdownNow();
         steps.shutdownNow();
         renewals.shutdownNow();
@@ -221,7 +298,7 @@ public final class HostService implements HostRpc {
                 pictureHost = pictures;
                 process = hosted;
                 logFile = hosted.logFile().toString();
-                hosted.start(listener(current, mainPort));
+                hosted.start(listener(current, mainPort), mainPort, callbackPort);
             }
             steps.execute(() -> openRouter(current, ports));
             steps.execute(() -> openFirewall(current, ports, java));
@@ -366,6 +443,25 @@ public final class HostService implements HostRpc {
         }
         if (hosted != null) {
             hosted.stop();
+        }
+    }
+
+    /** the bridge ends but hosting goes on: the server and forwards stay, the pictures go (served from here) */
+    private void detach() {
+        PictureHost pictures;
+        HostedServer hosted;
+        synchronized (this) {
+            pictures = pictureHost;
+            hosted = process;
+            pictureHost = null;
+            routerPorts = null;
+            process = null;
+        }
+        if (pictures != null) {
+            pictures.close();
+        }
+        if (hosted != null) {
+            hosted.detach();
         }
     }
 

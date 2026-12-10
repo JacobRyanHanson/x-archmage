@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostStatus } from '@/bridge/types';
+import { useApp } from '@/state/app';
 import { usePrefs } from '@/state/prefs';
 import {
   ensureLocalServer,
@@ -122,6 +123,21 @@ describe('host store', () => {
     expect(result).toEqual({ serverId: MY_SERVER_ID, error: null });
     expect(usePrefs.getState().servers.map((s) => s.port)).toEqual([18000]);
     expect(connects).toHaveLength(1); // no username: only chosen
+  });
+
+  it('play on my server uses the list entry for this computer, and leaves a connect on its way alone', async () => {
+    const local = { id: 'local', name: 'Local server', host: 'localhost', port: 17171 };
+    usePrefs.setState({ servers: [local] });
+    useHost.setState({ status: status('running', 17171) });
+    useApp.setState({ connection: 'connecting' });
+    const result = await playOnMyServer('Lyra');
+    expect(result).toEqual({ serverId: 'local', error: null });
+    expect(usePrefs.getState().servers).toEqual([local]);
+    expect(usePrefs.getState().lastServerId).toBe('local');
+    expect(connects).toEqual([]);
+    useApp.setState({ connection: 'offline' });
+    await playOnMyServer('Lyra');
+    expect(connects).toEqual([[local, 'Lyra', '']]);
   });
 
   it('connecting to this computer: uses the server already there, else hosts on that port and waits for it', async () => {

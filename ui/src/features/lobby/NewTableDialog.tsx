@@ -98,7 +98,8 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
     if (!roomId || !username || !gameType) return;
     const problem = checkTable(deckType, gameType.name);
     if (problem) {
-      setError(problem);
+      // a toast each time, so a second try that still fails shows again
+      useApp.getState().notify({ tone: 'danger', title: problem });
       return;
     }
     setError(null);

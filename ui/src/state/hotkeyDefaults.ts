@@ -20,6 +20,7 @@ export type HotkeyId =
   | 'flipPreview'
   | 'foldHand'
   | 'foldBoard'
+  | 'deckEditor'
   // the draft
   | 'draftShowHidden'
   // the deck editor
@@ -55,6 +56,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyId, KeyBinding | null> = {
   flipPreview: k('F'),
   foldHand: k('H'),
   foldBoard: k('B'),
+  deckEditor: k('D', 'ctrl'),
   draftShowHidden: k('F9'),
   editorFlipPreview: k('F'),
 };

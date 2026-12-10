@@ -126,15 +126,15 @@ export function clickHandler(gameId: string, card: CardView | null) {
 }
 
 /**
- * Right-click opens the card's menu at the pointer (CardMenu): pin its preview open (where it stands, or above
- * `anchor`), and turn it over to its other side when it has one. A left click is left to the game: it never pins, so
- * no preview stands over the next land or creature you are about to click.
+ * A middle click pins the card's preview open (where it stands, or above `anchor`), or unpins it when it is the one
+ * pinned; the flip key turns it over. A left click is left to the game: it never pins, so no preview stands over the
+ * next land or creature you are about to click; a right click to a card's own menu (trigger order).
  */
-export function menuHandler(card: CardView | null, anchor?: RefObject<Element | null>) {
+export function pinHandler(card: CardView | null, anchor?: RefObject<Element | null>) {
   return (event: MouseEvent) => {
-    if (!card) return;
+    if (!card || event.button !== 1) return;
     event.preventDefault();
-    useTable.getState().openCardMenu(card, { x: event.clientX, y: event.clientY, anchor: anchor?.current });
+    useTable.getState().togglePin(card, { anchor: anchor?.current });
   };
 }
 
@@ -385,7 +385,7 @@ function PermanentFace({
       data-object-id={card.id}
       aria-label={`${card.displayName || card.name}${card.tapped ? ', tapped' : ''}${sick ? ', summoning sick' : ''}`}
       onClick={interactive ? clickHandler(ctx.gameId, card) : undefined}
-      onContextMenu={interactive ? menuHandler(card) : undefined}
+      onAuxClick={interactive ? pinHandler(card) : undefined}
       // no name tooltip: the hover preview already shows the card
       onPointerEnter={hover.onPointerEnter}
       onPointerLeave={hover.onPointerLeave}
@@ -620,7 +620,7 @@ export const HandCard = memo(function HandCard({
       data-object-id={card.id}
       aria-label={card.displayName || card.name}
       onClick={clickHandler(gameId, card)}
-      onContextMenu={menuHandler(card, self)}
+      onAuxClick={pinHandler(card, self)}
       onPointerEnter={() => {
         hover.onPointerEnter();
         onHover?.(true);
@@ -672,7 +672,7 @@ export function StackItem({
       type="button"
       data-object-id={card.id}
       onClick={clickHandler(gameId, card)}
-      onContextMenu={menuHandler(card)}
+      onAuxClick={pinHandler(card)}
       onPointerEnter={hover.onPointerEnter}
       onPointerLeave={hover.onPointerLeave}
       className={clsx(
@@ -758,8 +758,9 @@ export function ZoneCard({
       type="button"
       data-object-id={card.id}
       onClick={gameId ? clickHandler(gameId, card) : undefined}
-      // a card with its own menu (trigger order) keeps right-click for that menu
-      onContextMenu={onContextMenu ?? menuHandler(card)}
+      onAuxClick={pinHandler(card)}
+      // a card's own menu (trigger order)
+      onContextMenu={onContextMenu}
       onPointerEnter={hover.onPointerEnter}
       onPointerLeave={hover.onPointerLeave}
       className={clsx(

@@ -5,10 +5,10 @@
  * zooms to full height. Rules text is shown from live server data, so modified cards (lost abilities, counters,
  * changed types) read correctly.
  *
- * A card's right-click menu (CardMenu) pins its preview: it stays open, ignores hover, and accepts the pointer so rules
- * terms and symbols can be hovered for explanations. Clicking anywhere else (or Esc, see layers.ts) closes it. A card
- * with another side shows it small under the card; the menu, or clicking that small card once pinned, flips the
- * preview over to it (faces.ts).
+ * Middle-clicking a card (or a card's name in text) pins its preview: it stays open, ignores hover, and accepts the
+ * pointer so rules terms and symbols can be hovered for explanations. Middle-clicking it again, clicking anywhere else
+ * or Esc (layers.ts) closes it. A card with another side shows it small under the card; the flip key, or clicking that
+ * small card once pinned, turns the preview over to it (faces.ts).
  */
 import clsx from 'clsx';
 import { FlipHorizontal2, Pin } from 'lucide-react';
@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import type { CardView, GameView, PermanentView } from '@/bridge/types';
 import { CardImage } from '@/components/mtg/CardImage';
+import { CARD_RATIO } from '@/components/mtg/cardGeometry';
 import { KEYWORDS } from '@/components/mtg/glossary';
 import {
   HintTarget,
@@ -63,8 +64,9 @@ export function Inspector({ game }: { game: GameView }) {
     if (!pinned) return;
     const outside = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      // a right-click on a card opens its menu (menuHandler), which pins, flips or leaves the preview as chosen
-      if (event.button === 2 && target?.closest?.('[data-object-id], [data-hand-hit]')) return;
+      // a middle click on a card pins or unpins it itself (pinHandler, CardLink)
+      if (event.button === 1 && target?.closest?.('[data-object-id], [data-hand-hit], [data-card-link]'))
+        return;
       if (!target?.closest?.('[data-inspector], [data-keeps-preview]')) useTable.getState().unpin();
     };
     document.addEventListener('pointerdown', outside, true);
@@ -266,10 +268,10 @@ function InspectorBody({
             {pinned ? (
               <HintTarget
                 term="Pinned"
-                help="This preview stays open. Click anywhere else, press Esc or right-click the card and unpin it to close it."
+                help="This preview stays open. Click anywhere else, press Esc or middle-click the card again to close it."
               >
-                <span className="absolute -top-2 -right-2 z-10 flex size-5 cursor-help items-center justify-center rounded-full bg-accent text-on-accent shadow-pop">
-                  <Pin className="size-3" strokeWidth={2.5} />
+                <span className="absolute -top-3 -right-3 z-10 flex size-7 cursor-help items-center justify-center rounded-full bg-accent text-on-accent shadow-pop">
+                  <Pin className="size-4" strokeWidth={2.5} />
                 </span>
               </HintTarget>
             ) : null}
@@ -289,14 +291,20 @@ function InspectorBody({
         <TermHintContext.Provider value={setHint}>
           <div className="flex w-64 flex-col items-start gap-2">
             <div className="relative w-full">
-              <div {...hit} className={clsx(panel, 'relative', pinned && 'pointer-events-auto')}>
+              {/* no taller than the card: longer rules scroll (once pinned, when the panel takes the pointer) */}
+              <div
+                {...hit}
+                className={clsx(panel, 'relative flex flex-col', pinned && 'pointer-events-auto')}
+                style={{ maxHeight: `calc(${width} * ${CARD_RATIO})` }}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-display text-[15px] leading-tight font-semibold text-fg">{faceName}</h3>
                   <ManaCost cost={face.manaCostLeftStr} size="sm" className="mt-0.5" />
                 </div>
                 {typeLine ? <p className="mt-1 text-xs text-fg-2">{typeLine}</p> : null}
                 {(face.rules ?? []).length ? (
-                  <div className="mt-2.5 flex flex-col gap-1.5 border-t border-line pt-2.5 text-[12.5px] leading-snug text-fg">
+                  // pb: a mana symbol hangs a pixel below its line, which would otherwise make short text scroll
+                  <div className="mt-2.5 flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain border-t border-line pt-2.5 pb-0.5 text-[12.5px] leading-snug text-fg">
                     {face.rules.map((rule, i) => (
                       <p key={i}>
                         <RichText text={rule} self={face.displayName || face.name} glossary />

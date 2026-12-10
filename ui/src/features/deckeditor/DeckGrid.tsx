@@ -23,7 +23,8 @@ import {
 } from '@/components/mtg/cardSort';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
-import { toolbarSelect } from '@/components/ui/classes';
+import { paneBg, toolbarSelect } from '@/components/ui/classes';
+import { useKeptScroll } from '@/lib/useKeptScroll';
 import { Select } from '@/components/ui/primitives';
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
@@ -85,6 +86,7 @@ export function DeckGrid({
   onSettings,
   cardWidth,
   readOnly = false,
+  scrollKey = null,
   onMove,
   onActivate,
   onDuplicate,
@@ -106,6 +108,8 @@ export function DeckGrid({
   onSettings: (settings: DeckGridSettings) => void;
   cardWidth: number;
   readOnly?: boolean;
+  /** where its scroll place is kept, so it opens where it was left */
+  scrollKey?: string | null;
   /** cards dropped here from the other grid, to move into this one */
   onMove: (ids: string[]) => void;
   /** a double-click (Alt held or not): the editor decides by mode */
@@ -137,6 +141,7 @@ export function DeckGrid({
   // grids saved before the Piles option have none: piled, as they were
   const piles = settings.piles ?? true;
   const descending = settings.descending ?? false;
+  const scroll = useKeptScroll<HTMLDivElement>(scrollKey);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the card right-clicked for the menu (null: the grid's empty space) */
   const [menuCard, setMenuCard] = useState<DeckCard | null>(null);
@@ -265,7 +270,7 @@ export function DeckGrid({
     return (
       // wide enough for the names; a narrow pane scrolls sideways
       <div className="min-w-[64rem]">
-        <CardTableHeader counted className="sticky top-0 z-10 bg-[var(--pane-bg,var(--color-bg-0))]" />
+        <CardTableHeader counted className={clsx('sticky top-0 z-10', paneBg)} />
         {groups.map((g) => (
           <CardTableRow
             key={g.key}
@@ -286,8 +291,11 @@ export function DeckGrid({
       aria-label={title}
       data-deck-zone={readOnly ? undefined : zone}
       className={clsx(
-        'flex min-h-0 min-w-0 flex-1 flex-col transition-[background-color,box-shadow]',
-        over && 'bg-accent/[0.06] shadow-[inset_0_0_0_2px_var(--color-accent)]',
+        // the tint changes at once (its pinned headers can't fade with it), the outline fades
+        'flex min-h-0 min-w-0 flex-1 flex-col transition-shadow',
+        // the pane's tint, which its pinned headers take on too (paneBg)
+        over &&
+          'bg-accent/[0.06] shadow-[inset_0_0_0_2px_var(--color-accent)] [--pane-tint:color-mix(in_srgb,var(--color-accent)_6%,transparent)]',
       )}
     >
       <header className="shrink-0 px-4 pt-2.5 pb-2">
@@ -330,6 +338,8 @@ export function DeckGrid({
       <ContextMenu
         trigger={
           <div
+            ref={scroll.ref}
+            onScroll={scroll.onScroll}
             className="min-h-0 flex-1 overflow-auto px-4 pb-4"
             // before a card's own handler names the card under the pointer
             onContextMenuCapture={() => setMenuCard(null)}

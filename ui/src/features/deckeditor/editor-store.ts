@@ -208,17 +208,20 @@ async function autoSaveLimitedDeck(deck: DeckCardLists): Promise<void> {
   }
 }
 
-/** removeDeckEditor: timers stop, the editor goes; nothing is sent */
+/** removeDeckEditor: timers stop, the editor goes; nothing is sent. The free editor stays as it was left (its
+ * New starts over), so it opens again where it was */
 export function closeEditor(id: string): void {
-  const t = timers.get(id);
-  if (t?.end) clearTimeout(t.end);
-  if (t?.save) clearInterval(t.save);
-  timers.delete(id);
   const e = useEditors.getState().editors[id];
-  useEditors.setState((s) => {
-    const { [id]: _gone, ...rest } = s.editors;
-    return { editors: rest };
-  });
+  if (e?.mode !== 'FREE_BUILDING') {
+    const t = timers.get(id);
+    if (t?.end) clearTimeout(t.end);
+    if (t?.save) clearInterval(t.save);
+    timers.delete(id);
+    useEditors.setState((s) => {
+      const { [id]: _gone, ...rest } = s.editors;
+      return { editors: rest };
+    });
+  }
   const app = useApp.getState();
   if (app.route.screen !== 'construct' || app.route.editorId !== id) return;
   if (e?.mode === 'VIEW_LIMITED_DECK' || e?.mode === 'FREE_BUILDING') {
@@ -301,7 +304,58 @@ export function renameDeck(id: string, name: string): void {
 
 export const FREE_EDITOR = editorTitle('FREE_BUILDING', '', null);
 
-/** the "Deck Editor" button: one free editor, kept open across screens (and a disconnect) */
+/** where the free editor's deck is kept between visits, a reload too */
+const FREE_SAVED = 'archmage.freeEditor';
+
+/** one saved card: its printing, and whether it was hidden */
+type SavedCard = [setCode: string, cardNumber: string, hidden?: 1];
+
+/** the free editor's deck as last left (new card ids: they only count within a run) */
+function loadFreeDeck(): Pick<Editor, 'deckName' | 'main' | 'side' | 'hidden'> | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(FREE_SAVED);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { deckName?: string; main?: SavedCard[]; side?: SavedCard[] };
+    const hidden: string[] = [];
+    const cards = (list: SavedCard[] | undefined) =>
+      (list ?? []).map(([setCode, cardNumber, isHidden]) => {
+        const card = { id: newId(), setCode, cardNumber };
+        if (isHidden) hidden.push(card.id);
+        return card;
+      });
+    return { deckName: saved.deckName ?? '', main: cards(saved.main), side: cards(saved.side), hidden };
+  } catch {
+    return null;
+  }
+}
+
+let savedFree: Editor | undefined;
+// every change to the free editor is kept (a moment later, once a burst of changes settles)
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+useEditors.subscribe((s) => {
+  const free = s.editors[FREE_EDITOR];
+  if (!free || free === savedFree) return;
+  savedFree = free;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const hidden = new Set(free.hidden);
+    const cards = (list: DeckCard[]): SavedCard[] =>
+      list.map((c) => (hidden.has(c.id) ? [c.setCode, c.cardNumber, 1] : [c.setCode, c.cardNumber]));
+    try {
+      globalThis.localStorage?.setItem(
+        FREE_SAVED,
+        JSON.stringify({ deckName: free.deckName, main: cards(free.main), side: cards(free.side) }),
+      );
+    } catch {
+      // storage full or off: kept for this run only
+    }
+  }, 300);
+});
+
+/**
+ * the "Deck Editor" button (and the game menu's): one free editor, kept open across screens (and a disconnect) and
+ * in the browser's storage, so it opens as it was left, a reload too
+ */
 export function openFreeEditor(): void {
   void useCatalog.getState().load();
   if (!useEditors.getState().editors[FREE_EDITOR]) {
@@ -317,6 +371,7 @@ export function openFreeEditor(): void {
           main: [],
           side: [],
           hidden: [],
+          ...loadFreeDeck(),
           timeout: 0,
           timeoutAt: 0,
           submitAt: null,

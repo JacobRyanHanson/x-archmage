@@ -2,6 +2,7 @@ import * as RadixPopover from '@radix-ui/react-popover';
 import clsx from 'clsx';
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { fuzzyFilter } from '@/lib/fuzzy';
 import { ALL_SETS, type Format } from './formats';
 
 /**
@@ -23,7 +24,7 @@ export function SetPicker({
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const shown = (formats ?? []).filter((f) => f.name.toLowerCase().includes(query.toLowerCase()));
+  const shown = fuzzyFilter(formats ?? [], query, (f) => f.name);
   // the highlighted match: the first one whenever the search changes
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);

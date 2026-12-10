@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, MapPin, type LucideIcon } from 'lucide-react';
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
+import { hoverUnderline } from '@/components/ui/classes';
 import { Tooltip } from '@/components/ui/primitives';
 import { splitKeywords, symbolHelp } from './glossary';
 import { CardLink } from './CardLink';
@@ -111,9 +112,7 @@ export function HintTarget({ term, help, children }: TermHint & { children: Reac
 export function Term({ help, title, children }: { help: string; title?: ReactNode; children: ReactNode }) {
   return (
     <HintTarget term={title ?? children} help={help}>
-      <span className="cursor-help underline decoration-fg-muted/70 decoration-dotted underline-offset-[3px] hover:decoration-accent">
-        {children}
-      </span>
+      <span className={clsx('cursor-help', hoverUnderline)}>{children}</span>
     </HintTarget>
   );
 }
@@ -333,8 +332,14 @@ export function RichText({
 }) {
   const text = raw && self ? raw.replaceAll('{this}', self) : raw;
   if (!text) return null;
-  return <span className={className}>{render(text, glossary)}</span>;
+  return <span className={className}>{render(withoutShortIds(text), glossary)}</span>;
 }
+
+/**
+ * The game log's short id after a name ("Snapcaster Mage [1a2]", GameLog.getColoredObjectIdName) left off: the name
+ * shows its card on hover, which tells two of a name apart.
+ */
+const withoutShortIds = (text: string) => text.replace(/(<\/font>)\s*\[[0-9a-f]{3}\]/gi, '$1');
 
 /** Strips markup for plain-text contexts (titles, aria labels, search). */
 export function plainText(text: string | null | undefined): string {

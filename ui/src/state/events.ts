@@ -39,7 +39,13 @@ let readyAnnounced = false;
 
 /** on each (re)connect to the bridge; a database still being built is announced by its cardDatabaseReady event */
 async function refreshBridgeInfo(): Promise<void> {
-  const info = await bridgeApi<{ version: string; cardDatabaseReady: boolean }>('getInfo');
+  const info = await bridgeApi<{ version: string; cardDatabaseReady: boolean; lastUsername?: string }>(
+    'getInfo',
+  );
+  // the bridge remembers the last name used too: a browser that hasn't connected from this address before
+  // (another browser, the app's own address) starts with it filled in
+  if (info.lastUsername && !usePrefs.getState().username)
+    usePrefs.getState().patch({ username: info.lastUsername });
   useApp.setState({
     bridgeVersion: info.version,
     cardDatabaseReady: info.cardDatabaseReady || readyAnnounced,
@@ -102,12 +108,14 @@ function onDisconnected(askToReconnect: boolean, keepMySessionActive: boolean): 
   dropDrafts();
   dropOnlineEditors();
   useChats.getState().reset();
-  useApp.setState({
-    connection: 'offline',
+  useApp.setState((s) => ({
+    // a connect in progress first steps away from a session the bridge still holds (connectToServer); that
+    // disconnect is part of the attempt, which says itself how it ends
+    connection: s.connection === 'connecting' ? 'connecting' : 'offline',
     mainRoomId: null,
     route: { screen: 'home' },
     reconnectOffer: askToReconnect ? { keepMySessionActive } : null,
-  });
+  }));
 }
 
 function onCallback(payload: CallbackPayload): void {
@@ -118,7 +126,12 @@ function onCallback(payload: CallbackPayload): void {
       onChat(payload.objectId, payload.data);
       return;
     case 'SERVER_MESSAGE':
-      if (payload.data) app.showMessage('Server message', payload.data.message);
+      // in the log of each game you have open; with none, a box as before
+      if (!payload.data) return;
+      if (Object.keys(games.games).length)
+        for (const gameId of Object.keys(games.games))
+          games.appendNote(gameId, 'SERVER', payload.data.message);
+      else app.showMessage('Server message', payload.data.message);
       return;
     case 'SHOW_USERMESSAGE':
       if (payload.data.length === 2) app.showMessage(payload.data[0] ?? '', payload.data[1] ?? '');
@@ -147,10 +160,13 @@ function onCallback(payload: CallbackPayload): void {
       app.showMessage('Game error', withRecentLog(payload.objectId, payload.data ?? 'null'));
       return;
     case 'END_GAME_INFO': {
+      // the callback names its game (GameSessionPlayer.endGameInfo); an older game over is the fallback
       const { games: open, logs } = useGames.getState();
-      const ended = Object.values(open).find((g) => g.mode === 'play' && g.over);
-      const log = (ended && logs[ended.gameId]) || [];
-      app.showGameEnd({ view: payload.data, log });
+      const gameId = open[payload.objectId]
+        ? payload.objectId
+        : Object.values(open).find((g) => g.mode === 'play' && g.over)?.gameId;
+      const log = (gameId && logs[gameId]) || [];
+      app.showGameEnd({ view: payload.data, log, gameId });
       playSound(payload.data.won ? 'won' : 'lost'); // GameEndDialog
       if (usePrefs.getState().gameLogAutoSave && log.length)
         saveGameLog(payload.data, log, app.username).catch((err: unknown) =>

@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { bridgeApi, errorMessage, hostApi } from '@/bridge/client';
 import type { HostOptions, HostStatus } from '@/bridge/types';
+import { useApp } from '@/state/app';
 import { connectToServer } from '@/state/session';
 import { usePrefs, type ServerEntry } from '@/state/prefs';
 
@@ -165,17 +166,29 @@ export function myServerEntry(port: number): ServerEntry {
 }
 
 /**
- * "Play on my server": adds or updates "My server" in the server list and chooses it; with a username, connects
- * too. Returns the entry's id, and the connect's error when it failed.
+ * "Play on my server": chooses the server list's entry for this computer at the hosted port (Local server, say), or
+ * adds "My server" when there is none; with a username, connects too, unless a connect is already on its way (Connect
+ * on a server that wasn't running yet starts hosting, then goes on to connect). Returns the entry's id, and the
+ * connect's error when it failed.
  */
 export async function playOnMyServer(username: string): Promise<{ serverId: string; error: string | null }> {
   const status = useHost.getState().status;
-  const entry = myServerEntry(status?.port ?? useHost.getState().port);
+  const port = status?.port ?? useHost.getState().port;
   const prefs = usePrefs.getState();
-  prefs.upsertServer(entry);
+  const entry =
+    prefs.servers.find((s) => isThisComputer(s.host) && s.port === port) ??
+    prefs.servers.find((s) => s.id === MY_SERVER_ID) ??
+    myServerEntry(port);
+  if (entry.port !== port) prefs.upsertServer({ ...entry, port });
+  else if (!prefs.servers.some((s) => s.id === entry.id)) prefs.upsertServer(entry);
   prefs.patch({ lastServerId: entry.id });
   const name = username.trim();
   if (!name || useHost.getState().preview) return { serverId: entry.id, error: null };
+  if (useApp.getState().connection !== 'offline') {
+    // already connecting (or in): that takes you in
+    closeHostPanel();
+    return { serverId: entry.id, error: null };
+  }
   prefs.patch({ username: name });
   const result = await connectToServer(entry, name, '');
   if (result.ok) closeHostPanel();

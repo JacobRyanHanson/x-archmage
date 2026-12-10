@@ -181,78 +181,79 @@ const COMMANDER_DECKS = [
   'Variant Magic - Penny Dreadful Commander',
 ];
 
-/** NewTableDialog.checkMatchOptions: a deck type that needs its game type, and the other way round */
-export function checkTable(deckType: string, gameType: string): string | null {
-  const needs: [string[], string, string][] = [
-    [COMMANDER_DECKS, 'Commander', 'Deck type Commander needs also a Commander game type'],
-    [
-      ['Variant Magic - Freeform Commander'],
-      'Freeform Commander',
-      'Deck type Freeform Commander needs also a Freeform Commander game type',
-    ],
-    [
-      ['Variant Magic - Freeform Unlimited Commander'],
-      'Freeform Unlimited Commander',
-      'Deck type Freeform+ Commander needs also a Freeform Unlimited Commander game type',
-    ],
-    [
-      ['Variant Magic - Brawl', 'Variant Magic - Duel Brawl'],
-      'Brawl',
-      'Deck type Brawl needs also a Brawl game type',
-    ],
-    [
-      ['Variant Magic - Tiny Leaders'],
-      'Tiny Leaders',
-      'Deck type Tiny Leaders needs also a Tiny Leaders game type',
-    ],
-    [
-      ['Variant Magic - Momir Basic'],
-      'Momir Basic',
-      'Deck type Momir Basic needs also a Momir Basic game type',
-    ],
-    [
-      ['Variant Magic - Oathbreaker'],
-      'Oathbreaker',
-      'Deck type Oathbreaker needs also a Oathbreaker game type',
-    ],
-  ];
-  for (const [decks, game, error] of needs)
-    if (decks.includes(deckType) && !gameType.startsWith(game)) return error;
+/** a deck type as the messages name it ("Variant Magic - Duel Brawl" → "Duel Brawl") */
+const deckTypeName = (deckType: string) => deckType.replace(/^Variant Magic - /, '');
+const either = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : (names[0] ?? '');
 
-  const allows: [string[], string[], string][] = [
-    [
-      ['Commander Two Player Duel', 'Commander Free For All'],
-      [...COMMANDER_DECKS, 'Variant Magic - Freeform Commander'],
-      'Deck type Commander needs also a Commander game type',
-    ],
-    [
-      ['Freeform Commander Two Player Duel', 'Freeform Commander Free For All'],
-      ['Variant Magic - Freeform Commander'],
-      'Deck type Freeform Commander needs also a Freeform Commander game type',
-    ],
-    [
-      ['Freeform Unlimited Commander'],
-      ['Variant Magic - Freeform Unlimited Commander'],
-      'Deck type Freeform Unlimited Commander needs also a Freeform Unlimited Commander game type',
-    ],
-    [
-      ['Brawl Two Player Duel', 'Brawl Free For All'],
-      ['Variant Magic - Brawl', 'Variant Magic - Duel Brawl'],
-      'Deck type Brawl needs also a Brawl game type',
-    ],
-    [
-      ['Tiny Leaders Two Player Duel'],
-      ['Variant Magic - Tiny Leaders'],
-      'Deck type Tiny Leaders needs also a Tiny Leaders game type',
-    ],
-    [
-      ['Oathbreaker Two Player Duel', 'Oathbreaker Free For All'],
-      ['Variant Magic - Oathbreaker'],
-      'Deck type Oathbreaker needs also a Oathbreaker game type',
-    ],
-  ];
-  for (const [games, decks, error] of allows)
-    if (games.includes(gameType) && !decks.includes(deckType)) return error;
+/** the game types that take each variant's decks, and the deck types each variant's games take */
+const VARIANTS: { name: string; decks: string[]; games: string[]; gamePrefix: string; takes: string[] }[] = [
+  {
+    name: 'Commander',
+    decks: COMMANDER_DECKS,
+    gamePrefix: 'Commander',
+    games: ['Commander Two Player Duel', 'Commander Free For All'],
+    takes: [...COMMANDER_DECKS, 'Variant Magic - Freeform Commander'],
+  },
+  {
+    name: 'Freeform Commander',
+    decks: ['Variant Magic - Freeform Commander'],
+    gamePrefix: 'Freeform Commander',
+    games: ['Freeform Commander Two Player Duel', 'Freeform Commander Free For All'],
+    takes: ['Variant Magic - Freeform Commander'],
+  },
+  {
+    name: 'Freeform Unlimited Commander',
+    decks: ['Variant Magic - Freeform Unlimited Commander'],
+    gamePrefix: 'Freeform Unlimited Commander',
+    games: ['Freeform Unlimited Commander'],
+    takes: ['Variant Magic - Freeform Unlimited Commander'],
+  },
+  {
+    name: 'Brawl',
+    decks: ['Variant Magic - Brawl', 'Variant Magic - Duel Brawl'],
+    gamePrefix: 'Brawl',
+    games: ['Brawl Two Player Duel', 'Brawl Free For All'],
+    takes: ['Variant Magic - Brawl', 'Variant Magic - Duel Brawl'],
+  },
+  {
+    name: 'Tiny Leaders',
+    decks: ['Variant Magic - Tiny Leaders'],
+    gamePrefix: 'Tiny Leaders',
+    games: ['Tiny Leaders Two Player Duel'],
+    takes: ['Variant Magic - Tiny Leaders'],
+  },
+  {
+    name: 'Momir Basic',
+    decks: ['Variant Magic - Momir Basic'],
+    gamePrefix: 'Momir Basic',
+    games: [],
+    takes: [],
+  },
+  {
+    name: 'Oathbreaker',
+    decks: ['Variant Magic - Oathbreaker'],
+    gamePrefix: 'Oathbreaker',
+    games: ['Oathbreaker Two Player Duel', 'Oathbreaker Free For All'],
+    takes: ['Variant Magic - Oathbreaker'],
+  },
+];
+
+/**
+ * NewTableDialog.checkMatchOptions: a deck type that needs its game type, and the other way round (the same checks;
+ * the messages say what to change)
+ */
+export function checkTable(deckType: string, gameType: string): string | null {
+  for (const v of VARIANTS)
+    if (v.decks.includes(deckType) && !gameType.startsWith(v.gamePrefix))
+      return `${gameType} can't use ${deckTypeName(deckType)} decks. Set Game type to ${
+        v.games.length ? either(v.games) : `a ${v.name} game type`
+      }, or choose another deck type.`;
+  for (const v of VARIANTS)
+    if (v.games.includes(gameType) && !v.takes.includes(deckType))
+      return `${gameType} needs ${v.name} decks. Set Deck type to ${either(
+        v.takes.map(deckTypeName),
+      )}, or choose another game type.`;
   return null;
 }
 

@@ -6,6 +6,7 @@ import {
   CirclePause,
   Flag,
   Hand,
+  Layers,
   LogOut,
   Palette,
   Menu,
@@ -33,6 +34,8 @@ import {
 import { Button, ConfirmDialog, Tooltip } from '@/components/ui/primitives';
 import type { GameSession } from '@/state/games';
 import { openPreferences } from '@/features/settings/preferences-store';
+import { openFreeEditor } from '@/features/deckeditor/editor-store';
+import { shortcutOf, useHotkeysShown } from '@/state/hotkeys';
 import { usePrefs } from '@/state/prefs';
 import { rememberGamePref } from '@/state/session';
 import {
@@ -286,6 +289,7 @@ function PlayerMenu({
           })}
       </DropdownSub>
       <TableMenu />
+      <DeckEditorItem />
       <DropdownItem icon={<SlidersHorizontal />} onSelect={openPreferences}>
         Preferences…
       </DropdownItem>
@@ -343,6 +347,7 @@ function WatcherMenu({ session, others }: { session: GameSession; others: Player
       ))}
       {others.length ? <DropdownSeparator /> : null}
       <TableMenu />
+      <DeckEditorItem />
     </DropdownMenu>
   );
 }
@@ -395,6 +400,16 @@ function ReplayControls({ gameId, onStop }: { gameId: string; onStop: () => void
 }
 
 /** Table surface picker (a local look preference; nothing is sent to the server). */
+/** the free deck editor, as it was left; Exit (or the key again) comes back to the game */
+function DeckEditorItem() {
+  useHotkeysShown();
+  return (
+    <DropdownItem icon={<Layers />} shortcut={shortcutOf('deckEditor')} onSelect={openFreeEditor}>
+      Deck editor
+    </DropdownItem>
+  );
+}
+
 function TableMenu() {
   const current = usePrefs((s) => s.tableBackground);
   const set = usePrefs((s) => s.set);

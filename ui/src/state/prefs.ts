@@ -294,6 +294,9 @@ export function applyVisualPrefs(prefs: Pick<Prefs, 'uiScale' | 'reducedMotion'>
   root.dataset.reducedMotion = String(prefs.reducedMotion);
 }
 
+/** the longest user name the login and account forms take (Archmage's hosted server allows the same) */
+export const MAX_USERNAME = 30;
+
 /** the server chosen on the home screen (the one connected to, while online) */
 export const currentServer = (prefs: Pick<Prefs, 'servers' | 'lastServerId'>): ServerEntry | undefined =>
   prefs.servers.find((s) => s.id === prefs.lastServerId);

@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The hosted server's files, command and status: everything short of running it. */
@@ -28,6 +29,7 @@ class HostServerTest {
             + "            serverName=\"mage-server\"\n"
             + "            port=\"17171\"\n"
             + "            secondaryBindPort=\"-1\"\n"
+            + "            maxUserNameLength=\"14\"\n"
             + "            invalidUserNamePattern=\"[^a-z0-9_]\"\n"
             + "    />\n"
             + "    <playerTypes><playerType name=\"Human\" jar=\"mage-player-human-1.4.63.jar\"/></playerTypes>\n"
@@ -37,20 +39,21 @@ class HostServerTest {
     Path temp;
 
     @Test
-    void configChangesOnlyTheAddressAndPorts() throws IOException {
+    void configChangesOnlyTheAddressPortsAndNameLength() throws IOException {
         String config = ServerFiles.hostedConfig(TEMPLATE, 17271, 17279);
 
         assertThat(config).isEqualTo(TEMPLATE
                 .replace("serverAddress=\"192.168.1.5\"", "serverAddress=\"0.0.0.0\"")
                 .replace("port=\"17171\"", "port=\"17271\"")
-                .replace("secondaryBindPort=\"-1\"", "secondaryBindPort=\"17279\""));
+                .replace("secondaryBindPort=\"-1\"", "secondaryBindPort=\"17279\"")
+                .replace("maxUserNameLength=\"14\"", "maxUserNameLength=\"30\""));
     }
 
     @Test
     void missingAttributesAreAdded() throws IOException {
         assertThat(ServerFiles.hostedConfig("<config><server serverName=\"x\"/></config>", 2000, 2001))
                 .isEqualTo("<config><server serverName=\"x\" serverAddress=\"0.0.0.0\" port=\"2000\""
-                        + " secondaryBindPort=\"2001\"/></config>");
+                        + " secondaryBindPort=\"2001\" maxUserNameLength=\"30\"/></config>");
         assertThatThrownBy(() -> ServerFiles.hostedConfig("<config/>", 1, 2)).hasMessageContaining("no <server>");
     }
 
@@ -111,7 +114,7 @@ class HostServerTest {
     @Test
     void commandRunsTheServerJarWithTheOpensAndPlainIpCallbacks() {
         List<String> command = HostedServer.command(Path.of("/opt/archmage/runtime/bin/java"),
-                Path.of("/opt/archmage/server/lib/mage-server-1.4.63.jar"), 2048);
+                Path.of("/opt/archmage/server/lib/mage-server-1.4.63.jar"), 2048, null);
 
         assertThat(command.get(0)).isEqualTo("/opt/archmage/runtime/bin/java");
         assertThat(String.join(" ", command)).contains(
@@ -119,6 +122,50 @@ class HostServerTest {
                 "-Xmx2048m", "-Dfile.encoding=UTF-8", "-Dremoting.bind_by_host=false");
         assertThat(command.subList(command.size() - 2, command.size()))
                 .containsExactly("-jar", "/opt/archmage/server/lib/mage-server-1.4.63.jar");
+    }
+
+    @Test
+    void withSetsidTheServerGetsASessionOfItsOwn() {
+        List<String> command = HostedServer.command(Path.of("/opt/archmage/runtime/bin/java"),
+                Path.of("/opt/archmage/server/lib/mage-server-1.4.63.jar"), 2048, Path.of("/usr/bin/setsid"));
+
+        assertThat(command.subList(0, 2)).containsExactly("/usr/bin/setsid", "/opt/archmage/runtime/bin/java");
+    }
+
+    @Test
+    void aServerLeftRunningIsTakenOverWithItsPortsAndLog(@TempDir Path work) throws Exception {
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sleep")), "needs /bin/sleep");
+        Process stand = new ProcessBuilder("/bin/sleep", "30").start();
+        try {
+            long started = stand.toHandle().info().startInstant().orElseThrow().toEpochMilli();
+            Files.writeString(work.resolve("server.pid"), stand.pid() + "\n" + started + "\n17271\n17279\n");
+            Files.writeString(work.resolve("server.log"), "INFO Started MAGE server - listening on 0.0.0.0:17271\n");
+            HostedServer hosted = new HostedServer(work, List.of("unused"));
+
+            assertThat(hosted.leftoverPorts()).hasValueSatisfying(p -> assertThat(p).containsExactly(17271, 17279));
+            java.util.concurrent.CountDownLatch up = new java.util.concurrent.CountDownLatch(1);
+            assertThat(hosted.adopt(new HostedServer.Listener() {
+                @Override
+                public void preparingCards() {
+                }
+
+                @Override
+                public void started() {
+                    up.countDown();
+                }
+
+                @Override
+                public void ended(boolean failedToStart, int exitCode, String tail) {
+                }
+            })).isTrue();
+            assertThat(up.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(hosted.isAlive()).isTrue();
+
+            hosted.detach(); // the bridge ends, hosting doesn't
+            assertThat(stand.isAlive()).isTrue();
+        } finally {
+            stand.destroyForcibly();
+        }
     }
 
     @Test

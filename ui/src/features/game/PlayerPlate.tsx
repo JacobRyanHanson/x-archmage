@@ -8,10 +8,13 @@ import { animate, motion, useMotionValue, useTransform } from 'motion/react';
 import {
   Biohazard,
   BookOpen,
+  BookOpenText,
+  Castle,
   Circle,
   Crown,
   Eye,
   Flag,
+  Gauge,
   Hand,
   Layers,
   Radiation,
@@ -22,7 +25,7 @@ import {
   Timer,
   Zap,
 } from 'lucide-react';
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { GameView, PlayerView } from '@/bridge/types';
 import { COLORLESS, MANA_COLORS } from '@/components/mtg/manaColors';
 import { ManaSymbol } from '@/components/mtg/RichText';
@@ -112,16 +115,19 @@ export const PlayerPlate = memo(function PlayerPlate({
     </button>
   );
 
-  const zones = (
-    <div className="flex items-center gap-1">
+  // dense: the banner's two stacked rows (zones over mana), together no taller than its portrait
+  const zones = (dense?: boolean) => (
+    <div className={clsx('flex items-center', dense ? 'gap-0.5' : 'gap-1')}>
       <ZoneChip
+        dense={dense}
         icon={<BookOpen />}
         label="Library"
         count={player.libraryCount}
         onClick={player.topCard ? () => open('library') : undefined}
       />
-      <ZoneChip icon={<Hand />} label="Hand" count={player.handCount} />
+      <ZoneChip dense={dense} icon={<Hand />} label="Hand" count={player.handCount} />
       <ZoneChip
+        dense={dense}
         icon={<Skull />}
         label="Graveyard"
         count={Object.keys(player.graveyard ?? {}).length}
@@ -129,6 +135,7 @@ export const PlayerPlate = memo(function PlayerPlate({
         onClick={() => open('graveyard')}
       />
       <ZoneChip
+        dense={dense}
         icon={<Eye />}
         label="Exile"
         count={Object.keys(player.exile ?? {}).length}
@@ -137,6 +144,7 @@ export const PlayerPlate = memo(function PlayerPlate({
       />
       {(player.commandList ?? []).length ? (
         <ZoneChip
+          dense={dense}
           icon={<Layers />}
           label="Command zone"
           count={player.commandList.length}
@@ -146,6 +154,7 @@ export const PlayerPlate = memo(function PlayerPlate({
       ) : null}
       {isMe && Object.keys(player.sideboard ?? {}).length ? (
         <ZoneChip
+          dense={dense}
           icon={<Layers />}
           label="Sideboard"
           count={Object.keys(player.sideboard).length}
@@ -158,21 +167,16 @@ export const PlayerPlate = memo(function PlayerPlate({
   const designations = [
     ...(player.monarch ? [{ icon: <Crown />, label: 'Monarch' }] : []),
     ...(player.initiative ? [{ icon: <Flag />, label: 'Initiative' }] : []),
-    ...(player.designationNames ?? []).map((d) => ({ icon: <Sparkle />, label: d })),
+    ...(player.designationNames ?? []).map((d) => ({ icon: DESIGNATION_ICONS[d] ?? <Sparkle />, label: d })),
   ];
-  /* designations then counters, one tag each: the plate's last row, inline in a banner; wrapping onto a
-     second line when a player is crowded */
-  const status =
-    designations.length || (player.counters ?? []).length ? (
-      <div className="flex flex-wrap gap-1" aria-label="Player status">
-        {designations.map((d) => (
-          <Badge key={d.label} icon={d.icon} label={d.label} tag />
-        ))}
-        {(player.counters ?? []).map((c) => (
-          <PlayerCounter key={c.name} name={c.name} count={c.count} />
-        ))}
-      </div>
-    ) : null;
+  /* designations then counters, one tag each: the plate's last row; in a banner, beside the zones and mana */
+  const hasStatus = designations.length > 0 || (player.counters ?? []).length > 0;
+  const tags = (size?: TagSize): [ReactNode[], ReactNode[]] => [
+    designations.map((d) => <Badge key={d.label} icon={d.icon} label={d.label} tag size={size} />),
+    (player.counters ?? []).map((c) => (
+      <PlayerCounter key={c.name} name={c.name} count={c.count} size={size} />
+    )),
+  ];
 
   /** under the name, dot-separated: that the player has left, the match score as pips (one per win needed,
    filled per win), and the clock */
@@ -232,10 +236,15 @@ export const PlayerPlate = memo(function PlayerPlate({
             {meta}
           </div>
         </div>
-        {status}
-        <div className="-my-1.5 -ml-1.5 flex items-center gap-3">
-          {zones}
-          <ManaPool gameId={gameId} player={player} dense />
+        {/* zones over mana, two short rows that together stand no taller than the portrait; the player's
+          counters and designations to their right in the same two rows */}
+        {/* basis-0: stays beside the name while the zones and one tile fit; extra tiles wrap into more rows */}
+        <div className="flex min-w-0 grow basis-0 items-center gap-3">
+          <div className="-ml-1 flex shrink-0 flex-col">
+            {zones(true)}
+            <ManaPool gameId={gameId} player={player} dense />
+          </div>
+          {hasStatus ? <BannerStatus tags={tags} /> : null}
         </div>
       </div>
     );
@@ -260,14 +269,25 @@ export const PlayerPlate = memo(function PlayerPlate({
 
         {/* zone and mana buttons carry hover padding around their icons; pull it into the row gap so every
           row on the plate is the same visible distance apart */}
-        <div className="-mx-1.5 -my-1.5">{zones}</div>
+        <div className="-mx-1.5 -my-1.5">{zones()}</div>
         <ManaPool gameId={gameId} player={player} />
         {/* designations and counters, last on the plate */}
-        {status}
+        {hasStatus ? (
+          <div className="flex flex-wrap gap-1" aria-label="Player status">
+            {tags().flat()}
+          </div>
+        ) : null}
       </div>
     </div>
   );
 });
+
+/** the designations a player keeps (Designation.getName); one the table doesn't know shows a sparkle */
+const DESIGNATION_ICONS: Record<string, ReactNode> = {
+  "City's Blessing": <Castle />,
+  Speed: <Gauge />,
+  'Enduring Story': <BookOpenText />,
+};
 
 /** Tinted per counter so they never read as mana (mana chips are neutral pills). */
 const COUNTER_ICONS: Record<string, { icon: ReactNode; tint: string }> = {
@@ -278,8 +298,62 @@ const COUNTER_ICONS: Record<string, { icon: ReactNode; tint: string }> = {
   ticket: { icon: <Ticket />, tint: 'bg-info/15 text-info ring-info/40' },
 };
 
+/** a banner's tags: tiles as tall as the zone and mana rows beside them, or, when those don't fit, small tags
+ in the same two 20px rows as the zone and mana counts */
+type TagSize = 'tall' | 'small';
+
+/** A banner's designations and counters: tall tiles while they all fit on the line, else small two-row tags. An
+ unseen copy of the tall tiles is measured against the room, so they come back as soon as there is room again. */
+function BannerStatus({ tags }: { tags: (size: TagSize) => [ReactNode[], ReactNode[]] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const tall = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(false);
+  useLayoutEffect(() => {
+    const check = () => {
+      if (box.current && tall.current) setSmall(tall.current.scrollWidth > box.current.clientWidth);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    if (box.current) observer.observe(box.current);
+    if (tall.current) observer.observe(tall.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="relative min-w-0 flex-1" aria-label="Player status">
+      <div
+        ref={tall}
+        aria-hidden
+        inert
+        className="pointer-events-none invisible absolute top-0 left-0 flex gap-1"
+      >
+        {tags('tall').flat()}
+      </div>
+      {small ? <SmallRows tags={tags('small')} /> : <div className="flex gap-1">{tags('tall').flat()}</div>}
+    </div>
+  );
+}
+
+/** designations over counters, each row packed to the left; one kind alone splits evenly over both rows */
+function SmallRows({ tags: [designations, counters] }: { tags: [ReactNode[], ReactNode[]] }) {
+  let rows = [designations, counters];
+  if (!designations.length || !counters.length) {
+    const all = [...designations, ...counters];
+    const half = Math.ceil(all.length / 2);
+    rows = [all.slice(0, half), all.slice(half)];
+  }
+  return (
+    <div className="flex flex-col">
+      {rows.map((row, i) => (
+        <div key={i} className="flex gap-1">
+          {row}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Player counters are tinted status tags under the life total (poison also shows how close to 10 it is). */
-function PlayerCounter({ name, count }: { name: string; count: number }) {
+function PlayerCounter({ name, count, size }: { name: string; count: number; size?: TagSize }) {
   const known = COUNTER_ICONS[name.toLowerCase()];
   return (
     <Tooltip
@@ -288,30 +362,51 @@ function PlayerCounter({ name, count }: { name: string; count: number }) {
     >
       <span
         className={clsx(
-          'tabular flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-bold ring-1 [&_svg]:size-3.5',
+          'tabular flex items-center gap-1 rounded-md px-1.5 text-xs font-bold ring-1',
+          size === 'tall'
+            ? 'h-10 min-w-8 flex-col justify-center gap-1 px-1 leading-none [&_svg]:size-3.5'
+            : size === 'small'
+              ? 'my-0.5 h-4 ring-inset [&_svg]:size-3'
+              : 'h-6 [&_svg]:size-3.5',
           known?.tint ?? 'bg-white/6 text-fg-2 ring-line-strong',
         )}
         aria-label={`${count} ${name}`}
       >
         {known?.icon ?? <Circle />}
-        {count}
-        {name.toLowerCase() === 'poison' ? <span className="font-medium opacity-60">/10</span> : null}
+        <span>
+          {count}
+          {name.toLowerCase() === 'poison' ? <span className="font-medium opacity-60">/10</span> : null}
+        </span>
       </span>
     </Tooltip>
   );
 }
 
 /** A designation (Monarch, Initiative…): a small dot beside the name, or a status-row tag on full plates. */
-function Badge({ icon, label, tag }: { icon: ReactNode; label: string; tag?: boolean }) {
+function Badge({
+  icon,
+  label,
+  tag,
+  size,
+}: {
+  icon: ReactNode;
+  label: string;
+  tag?: boolean;
+  size?: TagSize;
+}) {
   return (
     <Tooltip title={label} content={DESIGNATIONS[label] ?? 'A designation this player currently holds.'}>
       <span
         aria-label={label}
         className={clsx(
           'flex items-center justify-center bg-accent/15 text-accent',
-          tag
-            ? 'size-6 rounded-md ring-1 ring-accent/40 [&>svg]:size-3.5'
-            : 'size-4.5 rounded-full [&>svg]:size-3',
+          !tag
+            ? 'size-4.5 rounded-full [&>svg]:size-3'
+            : size === 'tall'
+              ? 'h-10 w-8 rounded-md ring-1 ring-accent/40 [&>svg]:size-4'
+              : size === 'small'
+                ? 'my-0.5 size-4 rounded-[5px] ring-1 ring-accent/40 ring-inset [&>svg]:size-3'
+                : 'size-6 rounded-md ring-1 ring-accent/40 [&>svg]:size-3.5',
         )}
       >
         {icon}
@@ -326,12 +421,15 @@ function ZoneChip({
   count,
   onClick,
   active,
+  dense,
 }: {
   icon: ReactNode;
   label: string;
   count: number;
   onClick?: () => void;
   active?: boolean;
+  /** a size down, for the opponents' banners */
+  dense?: boolean;
 }) {
   return (
     <Tooltip title={`${label} · ${count}`} content={ZONES[label] ?? ''}>
@@ -341,7 +439,8 @@ function ZoneChip({
         disabled={!onClick}
         aria-label={`${label}: ${count}`}
         className={clsx(
-          'tabular flex h-7 items-center gap-1 rounded-sm px-1.5 text-xs transition-colors duration-150 disabled:cursor-default [&>svg]:size-3.5',
+          'tabular flex items-center gap-1 rounded-sm px-1.5 text-xs transition-colors duration-150 disabled:cursor-default [&>svg]:size-3.5',
+          dense ? 'h-5' : 'h-7',
           active
             ? 'bg-accent/15 text-accent ring-1 ring-accent/50'
             : 'text-fg-2 enabled:hover:bg-white/6 enabled:hover:text-fg',
@@ -390,7 +489,7 @@ function ManaPool({
               onClick={() => sendManaType(gameId, player.playerId, m.type)}
               className={clsx(
                 'tabular flex items-center justify-center gap-0.5 rounded-md px-1 font-semibold transition-colors',
-                dense ? 'h-6 text-[12px]' : 'h-8 text-[13px]',
+                dense ? 'h-5 text-xs' : 'h-8 text-[13px]',
                 amount > 0
                   ? 'text-fg hover:bg-white/10'
                   : 'cursor-default text-fg-muted/70 [&>i]:opacity-30 [&>i]:grayscale-[60%]',

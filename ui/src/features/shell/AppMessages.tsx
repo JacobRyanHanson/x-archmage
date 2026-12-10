@@ -6,7 +6,8 @@
  * - messages: SERVER_MESSAGE, SHOW_USERMESSAGE, GAME_ERROR and the bridge's own messages, one modal at a time
  *   (the old client's showMessageDialog);
  * - requests: USER_REQUEST_DIALOG (another player asks to roll back or to see your hand), answered with the
- *   button's PlayerAction exactly as UserRequestDialog / MageFrame.sendUserReplay did;
+ *   button's PlayerAction exactly as UserRequestDialog / MageFrame.sendUserReplay did; a request from the game on
+ *   screen is answered in its chat instead (the side panel's), so only the others come up here;
  * - the reconnect offer after the connection is lost ("Connection lost" in MageFrame.disconnected).
  */
 import clsx from 'clsx';
@@ -15,8 +16,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { UserRequestMessage } from '@/bridge/types';
 import { RichText } from '@/components/mtg/RichText';
 import { Button, Dialog, Tooltip } from '@/components/ui/primitives';
-import { playerAction } from '@/features/game/actions';
 import { useApp, type Notice } from '@/state/app';
+import { answerRequest, requestButtons } from './requests';
 import { reconnect } from '@/state/session';
 
 export function AppMessages() {
@@ -88,7 +89,7 @@ function Notices() {
  */
 function Requests() {
   const reconnectOffer = useApp((s) => s.reconnectOffer);
-  const request = useApp((s) => s.userRequests[0]);
+  const request = useApp((s) => s.userRequests.find((r) => r.gameId !== s.requestsInChat));
   const message = useApp((s) => s.messageDialogs[0]);
   const server = useApp((s) => s.serverLabel);
 
@@ -158,19 +159,8 @@ const requestKey = (r: UserRequestMessage) => `${r.gameId}:${r.relatedUserId}:${
 
 /** USER_REQUEST_DIALOG: up to three buttons, each answering with its PlayerAction (none for a plain "Reject"). */
 function RequestDialog({ request }: { request: UserRequestMessage }) {
-  const buttons = (
-    [
-      [request.button1Text, request.button1Action],
-      [request.button2Text, request.button2Action],
-      [request.button3Text, request.button3Action],
-    ] as const
-  ).filter(([text]) => text);
-  const answer = (action: UserRequestMessage['button1Action'] | null) => {
-    useApp.getState().shiftUserRequest();
-    // MageFrame.sendUserReplay: no action sends nothing; client-side actions never come from the server here
-    if (!action || action.startsWith('CLIENT_')) return;
-    playerAction(request.gameId, action, request.relatedUserId ? { uuid: request.relatedUserId } : null);
-  };
+  const buttons = requestButtons(request);
+  const answer = (action: UserRequestMessage['button1Action'] | null) => answerRequest(request, action);
   return (
     <Dialog
       open

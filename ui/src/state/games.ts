@@ -63,6 +63,8 @@ export interface LogEntry {
   color: string | null;
   /** the player a game line is about (see logActor); absent on chat */
   actor?: LogActor | null;
+  /** a note (appendNote) the user has closed: no longer pinned over the log, read in it in its place */
+  closed?: boolean;
 }
 
 export interface GameSession {
@@ -103,9 +105,36 @@ interface GamesActions {
   clearDialog: (gameId: string) => void;
   handle: (payload: CallbackPayload) => void;
   appendChat: (chatId: string, message: ChatMessage) => boolean;
+  /**
+   * a line of our own in a game's log: a message the server sent only you (GAME_INFORM_PERSONAL) or to everyone
+   * (SERVER_MESSAGE), read there instead of in a box; `turn` the game's turn when it came
+   */
+  appendNote: (gameId: string, type: NoteType, message: string, turn?: number | null) => void;
+  /** a note closed: it leaves the top of the log for its place in it */
+  closeNote: (gameId: string, id: number) => void;
 }
 
+/** the log's own lines (not the server's chat types): a game message for you alone, a server message */
+export type NoteType = 'PERSONAL' | 'SERVER';
+
 let logId = 1;
+
+/** a log's first line is the client's own: the hotkeys and chat commands (createChatStartMessage) */
+function startLine(log: LogEntry[] | undefined): LogEntry[] {
+  if (log) return [];
+  return [
+    {
+      id: logId++,
+      time: null,
+      turnInfo: null,
+      username: '',
+      message: chatStartMessage(),
+      type: 'USER_INFO',
+      color: 'BLUE',
+      actor: null,
+    },
+  ];
+}
 
 function newSession(gameId: string, init: Partial<GameSession> & Pick<GameSession, 'mode'>): GameSession {
   return {
@@ -310,21 +339,7 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
             ...state.logs,
             [gameId]: [
               ...(log ?? []).slice(-999),
-              // the first line is preceded by the client's own: the hotkeys and chat commands (createChatStartMessage)
-              ...(log
-                ? []
-                : [
-                    {
-                      id: logId++,
-                      time: null,
-                      turnInfo: null,
-                      username: '',
-                      message: chatStartMessage(),
-                      type: 'USER_INFO',
-                      color: 'BLUE',
-                      actor: null,
-                    },
-                  ]),
+              ...startLine(log),
               {
                 id: logId++,
                 time: message.time,
@@ -344,6 +359,39 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
       });
       return true;
     },
+    closeNote: (gameId, id) =>
+      set((state) => {
+        const log = state.logs[gameId];
+        if (!log) return state;
+        return {
+          logs: { ...state.logs, [gameId]: log.map((e) => (e.id === id ? { ...e, closed: true } : e)) },
+        };
+      }),
+    appendNote: (gameId, type, message, turn) =>
+      set((state) =>
+        // a game that is open (its log kept)
+        state.games[gameId] || state.logs[gameId]
+          ? {
+              logs: {
+                ...state.logs,
+                [gameId]: [
+                  ...(state.logs[gameId] ?? []).slice(-999),
+                  ...startLine(state.logs[gameId]),
+                  {
+                    id: logId++,
+                    time: new Date().toISOString(),
+                    turnInfo: turn ? `T${turn}` : null,
+                    username: null,
+                    message,
+                    type,
+                    color: null,
+                    actor: null,
+                  },
+                ],
+              },
+            }
+          : state,
+      ),
     handle: (payload) => {
       const id = payload.objectId;
       if (!get().games[id]) return;
@@ -372,9 +420,9 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
           return;
         }
         case 'GAME_INFORM_PERSONAL':
-          // its own modal box, as the old JOptionPane: it neither replaces a pending choice nor is wiped by the next
-          // prompt (§2.1, G23); the GameView is ignored
-          useApp.getState().showMessage('Game message', payload.data.message);
+          // a line in the game's log, marked as yours alone (the old client's JOptionPane box): it neither replaces a
+          // pending choice nor is wiped by the next prompt (§2.1, G23); the GameView only gives the turn
+          get().appendNote(id, 'PERSONAL', payload.data.message, payload.data.gameView?.turn);
           return;
         case 'GAME_ASK': {
           const m = payload.data;

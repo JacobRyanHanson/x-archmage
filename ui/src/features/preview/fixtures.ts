@@ -152,6 +152,23 @@ function player(name: string, extra: Partial<PlayerView>): PlayerView {
 /** a preview game: the session, and the log the store keeps beside it (useGames' `logs`) */
 export type PreviewSession = GameSession & { log: LogEntry[] };
 
+/** a card as the game log names it (GameLog.getColoredObjectIdName): in its colour, its id for the card on hover */
+function logName(card: { id: string; name: string; color: CardView['color'] }) {
+  const c = card.color;
+  const hex = c.white
+    ? '#e8e0c8'
+    : c.blue
+      ? '#5aa8f0'
+      : c.black
+        ? '#a48fb8'
+        : c.red
+          ? '#f26d6d'
+          : c.green
+            ? '#4db877'
+            : '#c8c3b8';
+  return `<font color="${hex}" object_id="${card.id}">${card.name}</font>`;
+}
+
 export function previewGame(): PreviewSession {
   seq = 0;
   // --- me (Selesnya) ---
@@ -327,9 +344,10 @@ export function previewGame(): PreviewSession {
     feedback: { mode: 'SELECT', message: 'Play instants and activated abilities', messageId: 42 },
     dialog: null,
     over: null,
+    // negative ids: the lines a live game adds (games.logId, from 1) are always newer
     log: attribute(game, [
       {
-        id: 1,
+        id: -1,
         time: now,
         turnInfo: 'T6',
         username: null,
@@ -338,7 +356,7 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 2,
+        id: -2,
         time: now,
         turnInfo: 'T7',
         username: null,
@@ -347,7 +365,7 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 3,
+        id: -3,
         time: now,
         turnInfo: 'T7',
         username: null,
@@ -356,7 +374,7 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 4,
+        id: -4,
         time: now,
         turnInfo: 'T7',
         username: 'Mizzix',
@@ -366,7 +384,7 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 41,
+        id: -41,
         time: now,
         turnInfo: 'T7',
         username: 'Archmage',
@@ -375,7 +393,7 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 42,
+        id: -42,
         time: now,
         turnInfo: null,
         username: null,
@@ -384,29 +402,29 @@ export function previewGame(): PreviewSession {
         color: null,
       },
       {
-        id: 5,
+        id: -5,
         time: now,
         turnInfo: 'T7',
         username: null,
-        message: 'Archmage attacks with Serra Angel and Tarmogoyf',
+        message: `Archmage attacks with ${logName(angel)} and ${logName(goyf)}`,
         type: 'GAME',
         color: null,
       },
       {
-        id: 6,
+        id: -6,
         time: now,
         turnInfo: 'T7',
         username: null,
-        message: 'Snapcaster Mage blocks Tarmogoyf',
+        message: `${logName(snap)} blocks ${logName(goyf)}`,
         type: 'GAME',
         color: null,
       },
       {
-        id: 7,
+        id: -7,
         time: now,
         turnInfo: 'T7',
         username: null,
-        message: 'Mizzix casts <font color="#f26d6d">Lightning Bolt</font> targeting Serra Angel',
+        message: `Mizzix casts ${logName(bolt)} targeting ${logName(angel)}`,
         type: 'GAME',
         color: null,
       },

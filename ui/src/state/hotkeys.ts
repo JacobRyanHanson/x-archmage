@@ -17,8 +17,9 @@ import { usePrefs } from './prefs';
 
 export { DEFAULT_ALT_HOTKEYS, DEFAULT_HOTKEYS, type HotkeyId, type HotkeyModifier, type KeyBinding };
 
-/** where a key works: a key can do one thing per place, and the same key may do different things in each */
-export type HotkeyScope = 'game' | 'draft' | 'editor';
+/** where a key works: a key can do one thing per place, and the same key may do different things in each ('app':
+ * everywhere, so its key is taken in every place) */
+export type HotkeyScope = 'app' | 'game' | 'draft' | 'editor';
 
 export interface HotkeyInfo {
   id: HotkeyId;
@@ -30,6 +31,7 @@ export interface HotkeyInfo {
 
 /** what each one does, in the Preferences list's order */
 export const HOTKEY_LABELS: HotkeyInfo[] = [
+  { id: 'deckEditor', label: 'Open the deck editor (again to go back)', scope: 'app' },
   { id: 'confirm', label: 'Confirm "OK", "Yes" or "Done"', scope: 'game' },
   { id: 'pass', label: "Pass priority, or answer the prompt's Pass / Done / Close", scope: 'game' },
   { id: 'undo', label: 'Undo (when the prompt offers it)', scope: 'game' },
@@ -53,6 +55,7 @@ export const HOTKEY_LABELS: HotkeyInfo[] = [
 ];
 
 export const SCOPE_LABELS: Record<HotkeyScope, string> = {
+  app: 'Anywhere',
   game: 'Game',
   draft: 'Draft',
   editor: 'Deck editor',
@@ -163,7 +166,8 @@ export function rebind(all: HotkeySet, id: HotkeyId, slot: HotkeySlot, next: Key
     for (const s of SLOTS)
       for (const other of Object.keys(out[s]) as HotkeyId[]) {
         if (other === id && s === slot) continue;
-        if (scopeOf(other) !== scopeOf(id)) continue;
+        const shared = scopeOf(other) === scopeOf(id) || scopeOf(other) === 'app' || scopeOf(id) === 'app';
+        if (!shared) continue;
         if (out[s][other]?.key === next.key && out[s][other]?.mod === next.mod) out[s][other] = null;
       }
   out[slot][id] = next;

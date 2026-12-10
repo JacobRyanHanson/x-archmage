@@ -96,7 +96,12 @@ export function Row({
 }) {
   const Tag = labelled ? 'label' : 'div';
   return (
-    <Tag className={clsx('flex min-h-14 items-center justify-between gap-6 px-4 py-2', labelled && 'cursor-pointer')}>
+    <Tag
+      className={clsx(
+        'flex min-h-14 items-center justify-between gap-6 px-4 py-2',
+        labelled && 'cursor-pointer',
+      )}
+    >
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm text-fg">{label}</span>
         {hint ? <span className="text-xs leading-snug text-fg-muted">{hint}</span> : null}

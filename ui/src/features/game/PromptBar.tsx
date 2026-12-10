@@ -50,7 +50,7 @@ import { useTable } from './table-store';
 
 const AUTO_CLOSE_MS = 8000;
 
-const AFFIRMATIVE = new Set(['Yes', 'OK', 'Done', 'Close game']);
+const AFFIRMATIVE = new Set(['Yes', 'OK', 'Done', 'Close game', 'Keep']);
 const ANSWER_ICONS: Record<string, LucideIcon> = {
   Yes: Check,
   OK: Check,
@@ -83,7 +83,7 @@ const ANSWER_SIZE =
   'flex h-8 w-32 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold transition-colors';
 /** the quiet buttons at the left of the answers (pass modes, undo) */
 const UTILITY =
-  'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors hover:bg-white/6 hover:text-fg';
+  'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors hover:bg-white/6';
 
 const NEGATIVE = new Set(['No', 'Cancel']);
 const passHint = () => shortcutOf('pass') ?? null;
@@ -164,7 +164,7 @@ export function PromptBar({
   const serverSecond = feedback ? secondaryText(session, feedback, me?.name ?? null) : null;
   const second = serverSecond ?? promptInfo(session, buttons, me);
 
-  // the obvious answer is gold; its alternative is quiet; two custom answers (Mulligan / Keep) stay equal
+  // the obvious answer is gold (Keep over Mulligan too); its alternative is quiet
   const leftPrimary = !!buttons?.left && (!buttons.right || AFFIRMATIVE.has(buttons.left));
   const rightPrimary =
     !!buttons?.right &&

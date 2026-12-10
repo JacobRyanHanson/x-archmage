@@ -14,6 +14,7 @@ import { HomeScreen } from '@/features/home/HomeScreen';
 import { LobbyScreen } from '@/features/lobby/LobbyScreen';
 import { DeckEditorScreen } from '@/features/deckeditor/DeckEditorScreen';
 import { FREE_EDITOR } from '@/features/deckeditor/editor-store';
+import { useDeckEditorKey } from '@/features/deckeditor/useDeckEditorKey';
 import { DraftScreen } from '@/features/draft/DraftScreen';
 import { PreviewScreen } from '@/features/preview/PreviewScreen';
 import { tournamentOfTable } from '@/features/tournament/tournament-store';
@@ -56,6 +57,7 @@ export function App() {
   useEffect(() => applyVisualPrefs(visual), [visual]);
   useEffect(() => startEventRouting(), []);
   useEffect(() => loadSubTypeNames(), []);
+  useDeckEditorKey();
 
   const preview = /^#\/preview\/?(.*)$/.exec(hash);
   return (

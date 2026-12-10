@@ -15,6 +15,9 @@ const item =
 const dangerItem =
   'text-danger data-[highlighted]:bg-danger/15 data-[highlighted]:text-danger [&_[data-slot=icon]]:text-danger';
 const icon = 'absolute left-2 flex size-4 items-center justify-center text-fg-2 [&>svg]:size-4';
+/** a count beside a label: the Zones tab's dropdown and its items */
+export const countChip =
+  'tabular rounded-[5px] bg-white/[0.08] px-1.5 text-[11px] leading-[18px] font-semibold text-fg-2';
 const separator = 'my-1 h-px bg-line';
 const label = 'px-2 pt-1.5 pb-1 text-2xs font-medium tracking-wide text-fg-muted uppercase';
 
@@ -22,6 +25,8 @@ interface ItemProps {
   children: ReactNode;
   icon?: ReactNode;
   shortcut?: string;
+  /** how many of something the row holds (a zone's cards), in the same chip as the row's trigger shows it */
+  count?: number;
   danger?: boolean;
   disabled?: boolean;
   onSelect?: () => void;
@@ -36,7 +41,12 @@ interface CheckProps {
   onCheckedChange: (checked: boolean) => void;
 }
 
-function ItemBody({ children, icon: glyph, shortcut }: Pick<ItemProps, 'children' | 'icon' | 'shortcut'>) {
+function ItemBody({
+  children,
+  icon: glyph,
+  shortcut,
+  count,
+}: Pick<ItemProps, 'children' | 'icon' | 'shortcut' | 'count'>) {
   return (
     <>
       {glyph ? (
@@ -45,6 +55,7 @@ function ItemBody({ children, icon: glyph, shortcut }: Pick<ItemProps, 'children
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
+      {count !== undefined ? <span className={clsx(countChip, 'ml-4')}>{count}</span> : null}
       {shortcut ? <Kbd className="ml-4">{shortcut}</Kbd> : null}
     </>
   );

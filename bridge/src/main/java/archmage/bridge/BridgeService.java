@@ -35,6 +35,11 @@ public final class BridgeService {
     private final BridgeClient client;
     private final CardService cards;
     private final Path deckDir;
+    /**
+     * The name last used to connect, kept in the data directory (the bridge's working directory) as well as in the
+     * browser, so the home screen fills it in whichever browser or address opens Archmage.
+     */
+    private static final Path LAST_USERNAME = Path.of("last-username.txt").toAbsolutePath();
     /** the card search's format list, built once the database is ready and again after it changes */
     private volatile List<Map<String, Object>> formats;
 
@@ -52,6 +57,7 @@ public final class BridgeService {
         info.put("deckDirectory", deckDir.toAbsolutePath().toString());
         // started by the release launcher (--app): the UI offers Quit, and the bridge exits once no tab is connected
         info.put("appMode", AppLifecycle.isAppMode());
+        info.put("lastUsername", lastUsername());
         return info;
     }
 
@@ -61,6 +67,26 @@ public final class BridgeService {
      */
     public boolean quit() {
         return AppLifecycle.quit();
+    }
+
+    private static String lastUsername() {
+        try {
+            return Files.isRegularFile(LAST_USERNAME) ? Files.readString(LAST_USERNAME, StandardCharsets.UTF_8).strip() : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private static void rememberUsername(String username) {
+        String name = username == null ? "" : username.strip();
+        if (name.isEmpty() || name.equals(lastUsername())) {
+            return;
+        }
+        try {
+            Files.writeString(LAST_USERNAME, name, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // only a convenience: the browser keeps the name too
+        }
     }
 
     public ClientSettings.GamePrefs getDefaultGamePrefs() {
@@ -73,6 +99,7 @@ public final class BridgeService {
 
     public Connection newConnection(String host, int port, String username, String password,
                                     String knownUsernames, ClientSettings.GamePrefs prefs) {
+        rememberUsername(username);
         return ClientSettings.connection(host, port, username, password, knownUsernames, prefs);
     }
 
@@ -198,6 +225,18 @@ public final class BridgeService {
         Path file = resolveDeck(path);
         Files.createDirectories(file.getParent());
         Files.writeString(file, cards.exportDeck("XMAGE", deck).get("content"), StandardCharsets.UTF_8);
+        return deckDir.relativize(file).toString();
+    }
+
+    /**
+     * Keeps an XMage .dck file exactly as it is (its name, layout and comments too), so a deck from another XMage
+     * client goes back to it unchanged; the caller has checked that the engine reads it.
+     */
+    public String saveDeckFile(String relativePath, String content) throws IOException {
+        String path = relativePath.endsWith(".dck") ? relativePath : relativePath + ".dck";
+        Path file = resolveDeck(path);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
         return deckDir.relativize(file).toString();
     }
 

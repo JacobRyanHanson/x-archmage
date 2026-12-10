@@ -1,7 +1,7 @@
 /**
  * End-of-game summary (END_GAME_INFO, §2.13), the old GameEndDialog: the result, the server's game / match /
  * additional lines, the match score, each player's life, and how long the game and match took. It lives at app
- * level because the table closes itself 8 s after the game ends. Nothing here is sent to the server. The game log
+ * level; closing it leaves the ended game's table (GameTable), in place of the prompt's Close. Nothing here is sent to the server. The game log
  * file is written on its own (state/gameLog.ts, when the preference is on); "Save log" downloads a plain-text copy.
  */
 import clsx from 'clsx';
@@ -37,6 +37,11 @@ const RESULT: Record<Outcome, { title: string; icon: typeof Trophy; tone: string
   draw: { title: 'Draw', icon: Handshake, tone: 'text-fg-2', glow: 'bg-white/8 ring-line-strong' },
 };
 
+/** the server's extra line (GameEndView): its "You run out of time." reads as past tense here */
+function additionalInfo(text: string | null | undefined): string {
+  return (text ?? '').replace(/\bYou run out of time\b/g, 'You ran out of time').trim();
+}
+
 /** the log as plain text, one line per entry: "T7 · Mizzix  casts Lightning Bolt" */
 function saveLog(end: GameEnd) {
   const strip = (html: string) =>
@@ -46,7 +51,9 @@ function saveLog(end: GameEnd) {
       ? `${[entry.turnInfo, entry.actor?.name].filter(Boolean).join(' · ')}  ${strip(entry.message)}`
       : `${entry.time ?? ''} ${entry.username ? `${entry.username}: ` : ''}${strip(entry.message)}`.trim(),
   );
-  const header = [end.view.gameInfo, end.view.matchInfo, end.view.additionalInfo].filter(Boolean).join('\n');
+  const header = [end.view.gameInfo, end.view.matchInfo, additionalInfo(end.view.additionalInfo)]
+    .filter(Boolean)
+    .join('\n');
   const stamp = new Date(toMillis(end.view.endTime) ?? Date.now())
     .toISOString()
     .replace(/[-:]/g, '')
@@ -145,9 +152,9 @@ export function GameEndDialog() {
           ))}
         </ul>
 
-        {view.additionalInfo?.trim() ? (
+        {additionalInfo(view.additionalInfo) ? (
           <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-            {view.additionalInfo.trim()}
+            {additionalInfo(view.additionalInfo)}
           </p>
         ) : null}
 

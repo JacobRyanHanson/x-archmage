@@ -1,11 +1,13 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
-import * as RadixSelect from '@radix-ui/react-select';
+import * as RadixPopover from '@radix-ui/react-popover';
 import * as RadixSwitch from '@radix-ui/react-switch';
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import clsx, { type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react';
 import {
+  useEffect,
+  useId,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -15,7 +17,8 @@ import {
   type Ref,
   type ThHTMLAttributes,
 } from 'react';
-import { sectionLabel } from './classes';
+import { fuzzyFilter } from '@/lib/fuzzy';
+import { keyCap, keyCapPlain, sectionLabel } from './classes';
 
 /* ------------------------------------------------------------------ Button */
 
@@ -135,8 +138,19 @@ export interface SelectOption<T extends string> {
   value: T;
   label: ReactNode;
   hint?: ReactNode;
+  /** what a search matches; by default the label and hint where they are text, else the value */
+  search?: string;
 }
 
+const searchTextOf = (o: SelectOption<string>) =>
+  o.search ??
+  [typeof o.label === 'string' ? o.label : o.value, typeof o.hint === 'string' ? o.hint : ''].join(' ');
+
+/**
+ * A dropdown you type into: the field itself is the search, fuzzy-matching the options (lib/fuzzy), best first, in
+ * the list that opens under it. Click or arrow keys open it; the arrows move through the matches, Enter chooses,
+ * Esc closes and puts the choice back.
+ */
 export function Select<T extends string>({
   value,
   onChange,
@@ -145,6 +159,7 @@ export function Select<T extends string>({
   className,
   disabled,
   ariaLabel,
+  side,
 }: {
   value: T | undefined;
   onChange: (value: T) => void;
@@ -153,49 +168,141 @@ export function Select<T extends string>({
   className?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  /** always open to this side (a field at the screen's foot opens upward), however long the list as you type */
+  side?: 'top' | 'bottom';
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const shown = fuzzyFilter(options, query, searchTextOf);
+  const current = options.find((o) => o.value === value);
+  const show = () => {
+    if (open) return;
+    setQuery('');
+    setActive(Math.max(0, options.indexOf(current!)));
+    setOpen(true);
+  };
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  const choose = (option: SelectOption<T>) => {
+    close();
+    if (option.value !== value) onChange(option.value);
+  };
+  useEffect(() => {
+    if (open) list.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, active, query]);
   return (
-    // always controlled: "" (nothing chosen yet, e.g. while the options load) shows the placeholder
-    <RadixSelect.Root value={value ?? ''} onValueChange={(v) => onChange(v as T)} disabled={disabled}>
-      <RadixSelect.Trigger
-        aria-label={ariaLabel}
-        className={cx(
-          fieldBase,
-          'flex h-9 items-center justify-between gap-2 text-left [&>span:first-child]:truncate',
-          className,
-        )}
-      >
-        <RadixSelect.Value placeholder={placeholder} />
-        <RadixSelect.Icon>
-          <ChevronDown className="size-4 text-fg-muted" />
-        </RadixSelect.Icon>
-      </RadixSelect.Trigger>
-      <RadixSelect.Portal>
-        <RadixSelect.Content
-          position="popper"
-          sideOffset={6}
-          className="z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] animate-fade-in overflow-hidden rounded-md bg-bg-2 shadow-pop"
+    <RadixPopover.Root open={open} onOpenChange={(next) => (next ? show() : close())}>
+      <RadixPopover.Anchor asChild>
+        <div
+          ref={field}
+          onClick={() => {
+            if (disabled) return;
+            input.current?.focus();
+            show();
+          }}
+          className={cx(
+            fieldBase,
+            'relative flex h-9 cursor-text items-center gap-2 focus-within:shadow-[inset_0_0_0_1px_var(--color-accent),0_0_0_3px_rgb(226_179_86/0.15)]',
+            disabled && 'pointer-events-none opacity-50',
+            className,
+          )}
         >
-          <RadixSelect.Viewport className="p-1">
-            {options.map((option) => (
-              <RadixSelect.Item
+          {/* the choice shows in the field until you type over it */}
+          {query ? null : (
+            <span
+              aria-hidden
+              className={clsx(
+                'pointer-events-none absolute inset-y-0 right-8 left-3 flex items-center truncate',
+                (!current || open) && 'text-fg-muted',
+              )}
+            >
+              <span className="truncate">{current ? current.label : placeholder}</span>
+            </span>
+          )}
+          <input
+            ref={input}
+            value={query}
+            disabled={disabled}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+              setOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!open) return show();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setActive((i) => Math.min(Math.max(i + step, 0), Math.max(shown.length - 1, 0)));
+              } else if (e.key === 'Enter' && open) {
+                e.preventDefault();
+                if (shown[active]) choose(shown[active]);
+              } else if (e.key === 'Tab') close();
+            }}
+            role="combobox"
+            aria-label={ariaLabel}
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            aria-autocomplete="list"
+            aria-activedescendant={open && shown[active] ? `${id}-${active}` : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none"
+          />
+          <ChevronDown
+            className={clsx('size-4 shrink-0 text-fg-muted transition-transform', open && 'rotate-180')}
+          />
+        </div>
+      </RadixPopover.Anchor>
+      <RadixPopover.Portal>
+        <RadixPopover.Content
+          align="start"
+          sideOffset={6}
+          side={side}
+          avoidCollisions={!side}
+          // the typing stays in the field
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (field.current?.contains(e.target as Node)) e.preventDefault();
+          }}
+          className="z-50 flex max-h-[min(24rem,var(--radix-popover-content-available-height))] max-w-[min(32rem,90vw)] min-w-[max(var(--radix-popover-trigger-width),12rem)] animate-fade-in flex-col overflow-hidden rounded-md bg-bg-2 shadow-pop"
+        >
+          <ul ref={list} id={`${id}-list`} role="listbox" className="min-h-0 flex-1 overflow-y-auto p-1">
+            {shown.length ? null : <li className="px-2.5 py-1.5 text-sm text-fg-muted">No matches</li>}
+            {shown.map((option, i) => (
+              <li
                 key={option.value}
-                value={option.value}
-                className="relative flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-8 pl-2.5 text-sm text-fg-2 outline-none data-[highlighted]:bg-white/6 data-[highlighted]:text-fg data-[state=checked]:text-fg"
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={option.value === value}
+                data-active={i === active ? '' : undefined}
+                // keeps the focus in the field
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(option)}
+                onMouseMove={() => setActive(i)}
+                className={clsx(
+                  'relative flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-8 pl-2.5 text-sm',
+                  i === active ? 'bg-white/6 text-fg' : option.value === value ? 'text-fg' : 'text-fg-2',
+                )}
               >
-                <span className="flex flex-col">
-                  <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{option.label}</span>
                   {option.hint ? <span className="text-xs text-fg-muted">{option.hint}</span> : null}
                 </span>
-                <RadixSelect.ItemIndicator className="absolute right-2">
-                  <Check className="size-4 text-accent" />
-                </RadixSelect.ItemIndicator>
-              </RadixSelect.Item>
+                {option.value === value ? <Check className="absolute right-2 size-4 text-accent" /> : null}
+              </li>
             ))}
-          </RadixSelect.Viewport>
-        </RadixSelect.Content>
-      </RadixSelect.Portal>
-    </RadixSelect.Root>
+          </ul>
+        </RadixPopover.Content>
+      </RadixPopover.Portal>
+    </RadixPopover.Root>
   );
 }
 
@@ -372,9 +479,15 @@ export function Tooltip({
   // typed as the trigger's button; with asChild it is whatever element the child renders
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // the trigger or any clipping element in it (a button's truncated label) with more text than it shows
   const truncated = () => {
     const el = trigger.current;
-    return !!el && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+    if (!el) return false;
+    const cut = (n: Element) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1;
+    return (
+      cut(el) ||
+      [...el.querySelectorAll('*')].some((n) => getComputedStyle(n).overflow !== 'visible' && cut(n))
+    );
   };
   return (
     <RadixTooltip.Root
@@ -389,12 +502,11 @@ export function Tooltip({
           sideOffset={6}
           className={clsx(
             'pointer-events-none z-50 animate-fade-in text-fg',
+            // both the card preview's panel: dark, a fine edge, a deep shadow
+            'rounded-lg bg-bg-1 shadow-[inset_0_0_0_1px_var(--color-line),0_12px_32px_rgb(0_0_0/0.55)]',
             title
-              ? clsx(
-                  wide ? 'w-[26rem]' : 'w-64',
-                  'rounded-lg bg-bg-1 p-3 shadow-[inset_0_0_0_1px_var(--color-line),0_12px_32px_rgb(0_0_0/0.55)]',
-                )
-              : 'flex max-w-xs items-center gap-2 rounded-sm bg-bg-3 px-2.5 py-1.5 text-xs shadow-pop',
+              ? clsx(wide ? 'w-[26rem]' : 'w-64', 'p-3')
+              : 'flex max-w-xs items-center gap-2 px-3 py-2 text-[12.5px] leading-snug',
           )}
         >
           {title ? (
@@ -403,7 +515,9 @@ export function Tooltip({
                 <span className="font-display text-[14px] leading-tight font-semibold">{title}</span>
                 {shortcut ? <Kbd>{shortcut}</Kbd> : null}
               </div>
-              <div className="mt-1.5 text-[12.5px] leading-snug text-fg-2">{content}</div>
+              {content == null || content === '' ? null : (
+                <div className="mt-1.5 text-[12.5px] leading-snug text-fg-2">{content}</div>
+              )}
             </>
           ) : (
             <>
@@ -430,10 +544,8 @@ export function TooltipProvider(props: ComponentProps<typeof RadixTooltip.Provid
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <kbd
-      className={clsx(
-        'inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] bg-bg-0/70 px-1 font-mono text-[10px] font-medium text-fg-2 shadow-[inset_0_-1px_0_var(--color-line-strong),inset_0_0_0_1px_var(--color-line)]',
-        className,
-      )}
+      // the same keycap as the buttons' (KeyHint)
+      className={clsx(keyCap, keyCapPlain, className)}
     >
       {children}
     </kbd>

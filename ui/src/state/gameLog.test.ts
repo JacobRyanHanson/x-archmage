@@ -49,4 +49,21 @@ describe('game log autosave (GameEndDialog.saveGameLog)', () => {
     expect(html).toContain('<font color="#FF7F50">them: </font><font color="Orange">hi</font>');
     expect(html).toContain('<br><font color="#FFCC33">Game started</font>');
   });
+
+  it("leaves out the log's own lines (a message for you alone, a server message): the old pane never had them", () => {
+    const html = gameLogHtml(
+      [
+        entry({ message: 'casts Shock' }),
+        entry({
+          message: 'The random card from your hand shown to Mizzix is Lightning Bolt',
+          type: 'PERSONAL',
+        }),
+        entry({ message: 'The server will restart', type: 'SERVER' }),
+      ],
+      'me',
+    );
+    expect(html).toContain('casts Shock');
+    expect(html).not.toContain('random card');
+    expect(html).not.toContain('server will restart');
+  });
 });

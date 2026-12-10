@@ -55,8 +55,12 @@ function samples(): Sample[] {
       label: 'Mulligan (custom button names)',
       session: with_({
         game: quiet,
-        feedback: { mode: 'QUESTION', message: 'Mulligan hand down to 6 cards?', messageId: ++id },
-        options: { 'UI.left.btn.text': 'Mulligan', 'UI.right.btn.text': 'Keep' },
+        feedback: {
+          mode: 'QUESTION',
+          message: 'Mulligan hand down to 6 cards?',
+          messageId: ++id,
+          options: { 'UI.left.btn.text': 'Mulligan', 'UI.right.btn.text': 'Keep' },
+        },
       }),
     },
     {

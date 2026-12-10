@@ -51,15 +51,18 @@ function clock(time: string | null): string | null {
 }
 
 export function gameLogHtml(log: LogEntry[], me: string | null): string {
-  const lines = log.map((entry) => {
-    const c = colors(entry, me);
-    const time = clock(entry.time);
-    const prefix = time
-      ? `<br><font color="${TIMESTAMP_COLOR}">${time}${entry.turnInfo ? `, ${entry.turnInfo}` : ''}: </font>`
-      : '<br>';
-    const name = entry.username ? `<font color="${c.name}">${entry.username}${c.separator}</font>` : '';
-    return `${prefix}${name}<font color="${c.text}">${entry.message}</font>`;
-  });
+  // the saved log is the old client's chat panel: our own lines (a message for you, a server message) were never in it
+  const lines = log
+    .filter((entry) => entry.type !== 'PERSONAL' && entry.type !== 'SERVER')
+    .map((entry) => {
+      const c = colors(entry, me);
+      const time = clock(entry.time);
+      const prefix = time
+        ? `<br><font color="${TIMESTAMP_COLOR}">${time}${entry.turnInfo ? `, ${entry.turnInfo}` : ''}: </font>`
+        : '<br>';
+      const name = entry.username ? `<font color="${c.name}">${entry.username}${c.separator}</font>` : '';
+      return `${prefix}${name}<font color="${c.text}">${entry.message}</font>`;
+    });
   return `<html>\n<head>\n</head>\n<body style="background-color:black">\n${lines.join('\n')}\n</body>\n</html>\n`;
 }
 

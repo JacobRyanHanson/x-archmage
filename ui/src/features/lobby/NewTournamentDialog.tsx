@@ -149,7 +149,8 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
       },
     );
     if (problem) {
-      setError(problem);
+      // a toast each time, so a second try that still fails shows again
+      useApp.getState().notify({ tone: 'danger', title: problem });
       return;
     }
     if (pool.note) useApp.getState().showMessage('Information', pool.note);

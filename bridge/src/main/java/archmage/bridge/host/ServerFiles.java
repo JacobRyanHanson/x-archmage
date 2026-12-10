@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 /**
  * The XMage server distribution Archmage ships ({@code <archmage.home>/server}, or {@code archmage.serverDist} in
  * development) and the hosted server's own working directory made from it ({@code <data dir>/server}): its
- * {@code config/config.xml} is the distribution's with only {@code serverAddress}, {@code port} and
- * {@code secondaryBindPort} changed, and a copy of its {@code plugins/} (the server loads them from its working
+ * {@code config/config.xml} is the distribution's with only {@code serverAddress}, {@code port},
+ * {@code secondaryBindPort} and {@code maxUserNameLength} changed, and a copy of its {@code plugins/} (the server loads them from its working
  * directory: PluginUtil's {@code new File("plugins")}).
  */
 public final class ServerFiles {
@@ -106,8 +106,12 @@ public final class ServerFiles {
 
     /**
      * The distribution's config.xml with the {@code <server>} element's {@code serverAddress} set to 0.0.0.0 (every
-     * interface) and its {@code port} and {@code secondaryBindPort} set; everything else as it was.
+     * interface), its {@code port} and {@code secondaryBindPort} set, and user names allowed up to
+     * {@value #MAX_USER_NAME_LENGTH} characters (the distribution's 14 cuts off ordinary names); everything else as
+     * it was.
      */
+    static final int MAX_USER_NAME_LENGTH = 30;
+
     static String hostedConfig(String template, int port, int secondaryPort) throws IOException {
         Matcher element = SERVER_ELEMENT.matcher(template);
         List<int[]> comments = COMMENT.matcher(template).results()
@@ -121,6 +125,7 @@ public final class ServerFiles {
             tag = withAttribute(tag, "serverAddress", "0.0.0.0");
             tag = withAttribute(tag, "port", String.valueOf(port));
             tag = withAttribute(tag, "secondaryBindPort", String.valueOf(secondaryPort));
+            tag = withAttribute(tag, "maxUserNameLength", String.valueOf(MAX_USER_NAME_LENGTH));
             return template.substring(0, element.start()) + tag + template.substring(element.end());
         }
         throw new IOException("The server's config.xml has no <server> element.");

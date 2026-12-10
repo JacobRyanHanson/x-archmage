@@ -20,15 +20,19 @@ export async function deckAt(path: string | null): Promise<DeckCardLists> {
   }
 }
 
-/** imports a deck file from disk (any format the engine reads) into the library; returns its path */
+/**
+ * Imports a deck file from disk (any format the engine reads) into the library; returns its path. An XMage .dck file
+ * is kept as it is (its layout and comments too, so it goes back to XMage unchanged); any other format is saved as
+ * a .dck.
+ */
 export async function importDeckFile(file: File): Promise<string> {
-  const result = await cards<{ deck: DeckCardLists; errors: string }>(
-    'importDeck',
-    file.name,
-    await file.text(),
-  );
+  const text = await file.text();
+  const result = await cards<{ deck: DeckCardLists; errors: string }>('importDeck', file.name, text);
   if (!result.deck?.cards?.length && result.errors) throw new Error(result.errors);
-  return bridgeApi<string>('saveDeck', file.name.replace(/\.[^.]+$/, ''), result.deck);
+  const name = file.name.replace(/\.[^.]+$/, '');
+  return /\.dck$/i.test(file.name)
+    ? bridgeApi<string>('saveDeckFile', name, text)
+    : bridgeApi<string>('saveDeck', name, result.deck);
 }
 
 let cache: string[] | null = null;

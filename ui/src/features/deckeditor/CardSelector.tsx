@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { bridgeApi, errorMessage } from '@/bridge/client';
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { CARD_ROUNDED } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
@@ -27,10 +28,13 @@ import { MANA_BY_LETTER } from '@/components/mtg/manaColors';
 import { ManaCost } from '@/components/mtg/RichText';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
+import { CARD_TYPE_ICONS } from '@/components/mtg/cardTypeIconPaths';
+import { TypeIcon } from '@/components/mtg/TypeIcon';
 import { toolbarSelect } from '@/components/ui/classes';
 import { Button, Select, Switch, Tooltip } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
 import { lookupPrinting, setNumberKey, useCatalog, type CatalogCard } from '@/state/catalog';
+import { useKeptScroll } from '@/lib/useKeptScroll';
 import { usePrefs } from '@/state/prefs';
 import {
   ALL_FILTERS,
@@ -62,6 +66,46 @@ const useBoosters = create<{ pool: CatalogCard[] | null; opening: boolean }>(() 
   pool: null,
   opening: false,
 }));
+
+/** the search's filters, text and layout: kept while the editor is away, a reload too, so it opens as it was left */
+interface SearchState {
+  colors: ColorKey[];
+  types: TypeKey[];
+  rarities: RarityKey[];
+  chosen: string[];
+  text: string;
+  sortBy: SortBy;
+  piles: boolean;
+  descending: boolean;
+}
+const useSearch = create<SearchState>()(
+  persist(
+    (): SearchState => ({
+      colors: [...COLORS],
+      types: [...TYPES],
+      rarities: [...RARITIES],
+      chosen: [ALL_SETS],
+      text: '',
+      sortBy: 'Color',
+      piles: true,
+      descending: false,
+    }),
+    { name: 'archmage.deckSearch' },
+  ),
+);
+const keep =
+  <K extends keyof SearchState>(key: K) =>
+  (value: SearchState[K]) =>
+    useSearch.setState({ [key]: value });
+const setColors = keep('colors');
+const setTypes = keep('types');
+const setRarities = keep('rarities');
+const setChosen = keep('chosen');
+const setText = keep('text');
+const setSortBy = keep('sortBy');
+const setPiles = keep('piles');
+const setDescending = keep('descending');
+
 const poolKeys = new WeakMap<CatalogCard, string>();
 let poolSeq = 0;
 
@@ -128,23 +172,17 @@ export function CardSelector({
   );
   const pool = useBoosters((s) => s.pool);
   const opening = useBoosters((s) => s.opening);
-  const [colors, setColors] = useState<ColorKey[]>([...COLORS]);
-  const [types, setTypes] = useState<TypeKey[]>([...TYPES]);
-  const [rarities, setRarities] = useState<RarityKey[]>([...RARITIES]);
+  const { colors, types, rarities, chosen, text, sortBy, piles, descending } = useSearch();
   const formats = useFormats();
-  const [chosen, setChosen] = useState<string[]>([ALL_SETS]);
   const [penny, setPenny] = useState(false);
   const [pennyNames, setPennyNames] = useState<Set<string> | null>(pennyCache);
-  const [text, setText] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const pick = (card: CatalogCard | null) => {
     setSelected(card ? keyOf(card) : null);
     onPick(card);
   };
-  const [sortBy, setSortBy] = useState<SortBy>('Color');
-  const [piles, setPiles] = useState(true);
-  const [descending, setDescending] = useState(false);
   const [search] = useState(typingSearch);
+  const cardsScroll = useKeptScroll<HTMLDivElement>('search:cards');
 
   useEffect(() => {
     if (!penny || pennyCache) return;
@@ -213,7 +251,7 @@ export function CardSelector({
           all={TYPES}
           on={types}
           set={setTypes}
-          render={(t) => <i aria-hidden className={`ms ms-${t.toLowerCase()} text-[15px]`} />}
+          render={(t) => <TypeIcon paths={CARD_TYPE_ICONS[t]!} />}
           names={TYPE_NAMES}
         />
         {/* the opened boosters ignore rarity and Penny Dreadful, as the old limited mode did */}
@@ -335,6 +373,8 @@ export function CardSelector({
         />
       ) : (
         <div
+          ref={cardsScroll.ref}
+          onScroll={cardsScroll.onScroll}
           className="min-h-0 flex-1 overflow-auto px-4 pb-4"
           onMouseLeave={() => onHover(null)}
           onClick={(e) => {
@@ -389,7 +429,7 @@ export function CardSelector({
 
 /* ------------------------------------------------------------------ toggles */
 
-/** the type filters' names, beside their symbols (mana-font's type icons) */
+/** the type filters' names, beside their icons (cardTypeIconPaths, as a choice of card type shows them) */
 const TYPE_NAMES: Record<TypeKey, string> = {
   Land: 'Lands',
   Creature: 'Creatures',
@@ -467,6 +507,7 @@ function ResultList({
   onHover: (card: CatalogCard | null) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const { onScroll: keepScroll } = useKeptScroll('search:list', box);
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(400);
   useEffect(() => {
@@ -478,9 +519,11 @@ function ResultList({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // a new search starts at the top; the scroll event this fires (if it moved) updates `top`
+  // a new search starts at the top (not the one it opens with: that comes back where it was left); the scroll event
+  // this fires (if it moved) updates `top`
+  const opened = useRef(rowsOf);
   useEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
+    if (box.current && rowsOf !== opened.current) box.current.scrollTop = 0;
   }, [rowsOf]);
   const first = Math.max(0, Math.floor(top / ROW) - 5);
   const last = Math.min(count, Math.ceil((top + height) / ROW) + 5);
@@ -490,7 +533,10 @@ function ResultList({
       <div
         ref={box}
         className="min-h-0 flex-1 overflow-y-auto"
-        onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+        onScroll={(e) => {
+          setTop(e.currentTarget.scrollTop);
+          keepScroll(e);
+        }}
         onMouseLeave={() => onHover(null)}
         onClick={(e) => {
           if (!(e.target as Element).closest('[role=row]')) onSelect(null);

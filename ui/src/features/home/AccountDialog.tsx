@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { bridgeApi, session, errorMessage } from '@/bridge/client';
 import { Button, Dialog, ErrorLine, Field, Input } from '@/components/ui/primitives';
 import { gamePrefs } from '@/state/session';
-import type { ServerEntry } from '@/state/prefs';
+import { MAX_USERNAME, type ServerEntry } from '@/state/prefs';
 
 /**
  * Register / reset password against servers with authentication enabled
@@ -107,7 +107,7 @@ export function AccountDialog({
       <div className="flex flex-col gap-4">
         {mode === 'register' ? (
           <Field label="Username">
-            <Input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={14} />
+            <Input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={MAX_USERNAME} />
           </Field>
         ) : null}
         <Field label="Email">

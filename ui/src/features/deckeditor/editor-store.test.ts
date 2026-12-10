@@ -259,6 +259,16 @@ describe('moves', () => {
 
 describe('free building', () => {
   const free = () => useEditors.getState().editors[FREE_EDITOR]!;
+
+  it('Exit keeps the deck for next time, and goes back to where it was opened from', () => {
+    useApp.setState({ route: { screen: 'game', gameId: 'G' }, history: [] });
+    openFreeEditor();
+    addPrinting(FREE_EDITOR, 'BLB', '1', 'main');
+    closeEditor(FREE_EDITOR);
+    expect(useApp.getState().route).toEqual({ screen: 'game', gameId: 'G' });
+    openFreeEditor();
+    expect(free().main).toHaveLength(1);
+  });
   const printings = (list: { setCode: string; cardNumber: string }[]) =>
     list.map((c) => `${c.setCode}-${c.cardNumber}`);
 

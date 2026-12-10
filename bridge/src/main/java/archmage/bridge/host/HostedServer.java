@@ -17,11 +17,13 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /**
  * The XMage server process: started with the bridge's own java from the hosted working directory, its console output
- * in {@code server.log} (watched for the startup milestones), its pid in {@code server.pid} so a server left behind by
- * a crashed bridge is stopped before the next start.
+ * in {@code server.log} (watched for the startup milestones), its pid and ports in {@code server.pid}. It runs in a
+ * session of its own (where the system has {@code setsid}), so it outlives the bridge: a restarted bridge takes it
+ * over ({@link #adopt}) with its games, rather than starting another.
  */
 public final class HostedServer {
 
@@ -57,7 +59,9 @@ public final class HostedServer {
 
     private final Path work;
     private final List<String> command;
-    private Process process;
+    /** the server; the {@link Process} too when this bridge started it (it has the exit code) */
+    private ProcessHandle process;
+    private Process spawned;
     private volatile boolean stopping;
 
     public HostedServer(Path work, List<String> command) {
@@ -65,9 +69,20 @@ public final class HostedServer {
         this.command = command;
     }
 
-    /** {@code java <opens> -Xmx… -Dfile.encoding=UTF-8 -Dremoting.bind_by_host=false -jar <dist>/lib/mage-server-*.jar} */
+    /**
+     * {@code [setsid] java <opens> -Xmx… -Dfile.encoding=UTF-8 -Dremoting.bind_by_host=false -jar
+     * <dist>/lib/mage-server-*.jar}; setsid (Linux) puts it in its own session, out of reach of a signal meant for the
+     * bridge's (a terminal's Ctrl+C). Windows and macOS keep a child running when its parent ends anyway.
+     */
     public static List<String> command(Path java, Path serverJar, long maxHeapMb) {
+        return command(java, serverJar, maxHeapMb, SETSID);
+    }
+
+    static List<String> command(Path java, Path serverJar, long maxHeapMb, Path setsid) {
         List<String> command = new ArrayList<>();
+        if (setsid != null) {
+            command.add(setsid.toString());
+        }
         command.add(java.toString());
         for (String open : ADD_OPENS) {
             command.add("--add-opens");
@@ -83,6 +98,9 @@ public final class HostedServer {
         command.add(serverJar.toString());
         return command;
     }
+
+    private static final Path SETSID = Stream.of("/usr/bin/setsid", "/bin/setsid")
+            .map(Path::of).filter(Files::isExecutable).findFirst().orElse(null);
 
     /** The bridge's own java (a bundled runtime in releases; javaw.exe stays javaw.exe, so no console window opens). */
     public static Path java() {
@@ -111,6 +129,38 @@ public final class HostedServer {
 
     private Path pidFile() {
         return work.resolve("server.pid");
+    }
+
+    /** The ports of the server a previous bridge left running, if one is still there and its pid file says. */
+    public Optional<int[]> leftoverPorts() {
+        if (leftover().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            List<String> lines = Files.readAllLines(pidFile(), StandardCharsets.UTF_8);
+            return lines.size() > 3
+                    ? Optional.of(new int[]{Integer.parseInt(lines.get(2).trim()), Integer.parseInt(lines.get(3).trim())})
+                    : Optional.empty();
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Takes over the server a previous bridge left running ({@link #leftoverPorts} said it is there): its log is read
+     * from the start, so the listener hears it started (or is still starting) as on a start of our own.
+     */
+    public synchronized boolean adopt(Listener listener) {
+        Optional<ProcessHandle> leftover = leftover();
+        if (leftover.isEmpty()) {
+            return false;
+        }
+        stopping = false;
+        process = leftover.get();
+        spawned = null;
+        LOGGER.info("Took over the hosted server an earlier run left (pid " + process.pid() + ")");
+        watchLog(process, null, listener);
+        return true;
     }
 
     /** Stops a server a previous bridge left running (its pid file names it, with its start time). */
@@ -151,8 +201,8 @@ public final class HostedServer {
         return process.info().commandLine().map(c -> c.contains("mage-server")).orElse(false);
     }
 
-    /** Starts the server and watches its log on a daemon thread. */
-    public synchronized void start(Listener listener) throws IOException {
+    /** Starts the server on these ports (for the pid file) and watches its log on a daemon thread. */
+    public synchronized void start(Listener listener, int port, int secondaryPort) throws IOException {
         Files.createDirectories(work);
         Path log = logFile();
         ProcessBuilder builder = new ProcessBuilder(command)
@@ -161,13 +211,18 @@ public final class HostedServer {
                 .redirectOutput(ProcessBuilder.Redirect.to(log.toFile()))
                 .redirectInput(ProcessBuilder.Redirect.PIPE);
         stopping = false;
-        process = builder.start();
-        process.getOutputStream().close();
+        spawned = builder.start();
+        spawned.getOutputStream().close();
+        process = spawned.toHandle();
         String startInstant = process.info().startInstant().map(i -> String.valueOf(i.toEpochMilli())).orElse("");
-        Files.writeString(pidFile(), process.pid() + "\n" + startInstant + "\n", StandardCharsets.UTF_8);
+        Files.writeString(pidFile(), process.pid() + "\n" + startInstant + "\n" + port + "\n" + secondaryPort + "\n",
+                StandardCharsets.UTF_8);
         LOGGER.info("Hosted server started (pid " + process.pid() + "): " + String.join(" ", command));
-        Process watched = process;
-        Thread watcher = new Thread(() -> watch(watched, log, listener), "archmage-host-log");
+        watchLog(process, spawned, listener);
+    }
+
+    private void watchLog(ProcessHandle watched, Process exitCode, Listener listener) {
+        Thread watcher = new Thread(() -> watch(watched, exitCode, logFile(), listener), "archmage-host-log");
         watcher.setDaemon(true);
         watcher.start();
     }
@@ -176,16 +231,24 @@ public final class HostedServer {
         return process != null && process.isAlive();
     }
 
+    /** Leaves the server running (the bridge is ending, not hosting): the next bridge takes it over. */
+    public synchronized void detach() {
+        stopping = true;
+        process = null;
+        spawned = null;
+    }
+
     /** Stops the server and everything it started, waiting a little for a clean exit. */
     public void stop() {
-        Process running;
+        ProcessHandle running;
         synchronized (this) {
             stopping = true;
             running = process;
             process = null;
+            spawned = null;
         }
         if (running != null) {
-            destroyTree(running.toHandle());
+            destroyTree(running);
         }
         try {
             Files.deleteIfExists(pidFile());
@@ -209,7 +272,7 @@ public final class HostedServer {
     }
 
     /** Follows the log as the process writes it, line by line, until the process has ended and the log is read. */
-    private void watch(Process watched, Path log, Listener listener) {
+    private void watch(ProcessHandle watched, Process exitCode, Path log, Listener listener) {
         Deque<String> tail = new ArrayDeque<>();
         boolean started = false;
         boolean failed = false;
@@ -265,10 +328,16 @@ public final class HostedServer {
         int exit = -1;
         if (!failed) {
             try {
-                exit = watched.waitFor();
+                if (exitCode != null) {
+                    exit = exitCode.waitFor();
+                } else {
+                    watched.onExit().get();
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
+            } catch (java.util.concurrent.ExecutionException e) {
+                // ended all the same
             }
         }
         if (!stopping) {

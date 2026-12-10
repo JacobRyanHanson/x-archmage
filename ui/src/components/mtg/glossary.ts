@@ -173,4 +173,10 @@ export const DESIGNATIONS: Record<string, string> = {
   Monarch: 'Draws an extra card at the beginning of their end step. Deal combat damage to them to take it.',
   Initiative:
     'Ventures into the Undercity when gained and at their upkeep. Deal combat damage to them to take it.',
+  "City's Blessing":
+    'From ascend: with ten or more permanents they got it, and they keep it for the rest of the game.',
+  Speed:
+    'Goes up by 1 (to at most 4) the first time each turn an opponent loses life during their turn. Some abilities work only at max speed.',
+  'Enduring Story':
+    'From storied: with three or more artifacts, legendaries and/or Sagas they got it, and they keep it for the rest of the game.',
 };

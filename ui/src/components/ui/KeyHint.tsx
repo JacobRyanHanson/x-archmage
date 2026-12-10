@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { CornerDownLeft } from 'lucide-react';
+import { keyCap, keyCapPlain } from './classes';
 
 const GOLD = 'border-[#9c7226]/60 bg-[#f4d48d]/60 text-[#5a3f0c]';
 const GOLD_ON_HOVER =
@@ -7,17 +8,19 @@ const GOLD_ON_HOVER =
 
 /**
  * A tiny keycap naming the shortcut for a button (on a gold button, `onGold`; on one that turns gold when hovered,
- * `'hover'`, with `group` on the button); Enter is drawn as ↵.
+ * `'hover'`, with `group` on the button; on a gold-tinted one, a chosen option, `'tint'`); Enter is drawn as ↵.
  */
-export function KeyHint({ keyName, onGold }: { keyName: string; onGold: boolean | 'hover' }) {
+export function KeyHint({ keyName, onGold }: { keyName: string; onGold: boolean | 'hover' | 'tint' }) {
   return (
     <kbd
       aria-label={`Shortcut ${keyName}`}
       className={clsx(
-        'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border border-b-2 px-1 font-sans text-[10px] leading-none font-semibold tracking-wide',
+        keyCap,
         onGold === true
           ? GOLD
-          : 'border-white/15 border-b-white/25 bg-white/[0.06] text-fg-2 transition-colors',
+          : onGold === 'tint'
+            ? 'border-accent/45 bg-accent/15 text-accent'
+            : clsx(keyCapPlain, 'transition-colors'),
         onGold === 'hover' && GOLD_ON_HOVER,
       )}
     >

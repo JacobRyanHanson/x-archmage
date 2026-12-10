@@ -6,14 +6,12 @@ import { PlayerAvatar } from '@/components/mtg/PlayerAvatar';
 import { SectionTitle, Tooltip } from '@/components/ui/primitives';
 import { plural, sentenceCase } from '@/lib/text';
 import { useApp } from '@/state/app';
-import { usePrefs } from '@/state/prefs';
 import { useLobby } from './lobby-store';
 import { flagEmoji } from './flags';
 
 export function PlayersList() {
   const room = useLobby((s) => s.users);
   const me = useApp((s) => s.username);
-  const mine = usePrefs((s) => s.myColor);
   const users = [...(room?.usersView ?? [])].sort((a, b) =>
     a.userName.localeCompare(b.userName, undefined, { sensitivity: 'base' }),
   );
@@ -54,8 +52,7 @@ export function PlayersList() {
                   />
                 </span>
                 <span
-                  className={user.userName === me ? 'truncate font-medium' : 'truncate text-fg-2'}
-                  style={user.userName === me ? { color: mine } : undefined}
+                  className={user.userName === me ? 'truncate font-medium text-fg' : 'truncate text-fg-2'}
                 >
                   {user.userName}
                 </span>

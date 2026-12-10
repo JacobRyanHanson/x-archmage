@@ -44,6 +44,14 @@ public final class AppLifecycle {
     private AppLifecycle() {
     }
 
+    /**
+     * True once the app is ending on purpose (Quit, or the idle exit): a hosted server ends with it. Any other end (a
+     * signal, a restart, an update) leaves the server running for the next bridge to take over.
+     */
+    public static boolean isQuitting() {
+        return QUITTING.get();
+    }
+
     /** True when the bridge runs as the desktop app (started with {@code --app}). */
     public static boolean isAppMode() {
         return appMode;

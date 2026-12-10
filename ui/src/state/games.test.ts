@@ -207,6 +207,26 @@ describe('games store: LastGameData contract (§1.3, §2)', () => {
     expect(useGames.getState().logs[GAME]!.map((e) => e.type)).toEqual(['USER_INFO', 'TALK', 'TALK']);
     expect(useGames.getState().appendChat('other-chat', line as never)).toBe(false);
   });
+
+  it('a message for you alone is a line in the log, pinned until closed, not a box', () => {
+    useGames
+      .getState()
+      .handle(
+        cb(
+          'GAME_INFORM_PERSONAL',
+          { gameView: { ...gv(), turn: 7 }, message: 'You have no cards outside the game.' },
+          2,
+        ),
+      );
+    const log = useGames.getState().logs[GAME]!;
+    expect(log.map((e) => e.type)).toEqual(['USER_INFO', 'PERSONAL']);
+    expect(log[1]).toMatchObject({ message: 'You have no cards outside the game.', turnInfo: 'T7' });
+    expect(useApp.getState().messageDialogs.map((m) => m.message)).not.toContain(
+      'You have no cards outside the game.',
+    );
+    useGames.getState().closeNote(GAME, log[1]!.id);
+    expect(useGames.getState().logs[GAME]![1]!.closed).toBe(true);
+  });
 });
 
 describe('shareEqual', () => {

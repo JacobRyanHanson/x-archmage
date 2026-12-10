@@ -5,7 +5,7 @@
  */
 import clsx from 'clsx';
 import { Send } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type Ref, type UIEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type UIEvent } from 'react';
 import { RichText } from '@/components/mtg/RichText';
 import { sectionLabel } from '@/components/ui/classes';
 import { cx, Tooltip } from '@/components/ui/primitives';
@@ -31,6 +31,7 @@ export function ChatLine({
   color,
   className,
   text,
+  children,
 }: {
   /** the caption's parts, joined by dots; empty parts are left out */
   caption: (string | null | undefined | false)[];
@@ -38,6 +39,8 @@ export function ChatLine({
   /** the message's own style */
   className: string;
   text: string;
+  /** under the message (a request's answers) */
+  children?: ReactNode;
 }) {
   const parts = caption.filter(Boolean);
   return (
@@ -58,6 +61,7 @@ export function ChatLine({
       <p className={className}>
         <RichText text={text.replace(EDGE_BREAKS, '')} />
       </p>
+      {children}
     </div>
   );
 }

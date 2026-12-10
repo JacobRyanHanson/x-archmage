@@ -87,7 +87,7 @@
 }
 
 /* reduced motion, from the OS or the in-app preference (App sets data-reduced-motion): moves shorten, and every CSS
-   animation (pulses, pings, the home screen's drifting art) runs once at once, see the end of this file */
+   animation (pulses, pings) runs once at once, see the end of this file */
 :root[data-reduced-motion='true'] {
   --dur-move: 150ms;
 }
@@ -189,25 +189,6 @@
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-
-/* the home screen's backdrop: columns of art drifting up and down */
-@keyframes drift-up {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-50%);
-  }
-}
-
-@keyframes drift-down {
-  from {
-    transform: translateY(-50%);
-  }
-  to {
-    transform: translateY(0);
   }
 }
 

@@ -16,7 +16,16 @@ function report(error: unknown): void {
   });
 }
 
-const send = (method: string, ...args: unknown[]) => void session(method, ...args).catch(report);
+/** previews only (setPreviewSink): answers go to the preview's walk-through, not to a server; never set in a game */
+let previewSink: ((method: string, args: unknown[]) => void) | null = null;
+export const setPreviewSink = (sink: typeof previewSink) => {
+  previewSink = sink;
+};
+
+const send = (method: string, ...args: unknown[]) => {
+  if (previewSink) previewSink(method, args);
+  else void session(method, ...args).catch(report);
+};
 
 /** A card, permanent, stack object, player or ability id (or null, which makes the server re-ask). */
 export const sendUUID = (gameId: string, id: string | null) => send('sendPlayerUUID', gameId, id);

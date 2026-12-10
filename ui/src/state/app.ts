@@ -25,6 +25,8 @@ export interface Notice {
 /** END_GAME_INFO, kept app-wide: the summary outlives the game table, which closes itself 8 s after the end. */
 export interface GameEnd {
   view: GameEndView;
+  /** the game that ended (the one you played that is over): closing this leaves its table */
+  gameId?: string;
   /** the game's log as it stood at the end, for "Save log" */
   log: LogEntry[];
 }
@@ -49,6 +51,8 @@ interface AppState {
   messageDialogs: MessageDialog[];
   gameEnd: GameEnd | null;
   userRequests: UserRequestMessage[];
+  /** the game whose chat shows its requests (the side panel's), so they don't also come up as a dialog */
+  requestsInChat: string | null;
   reconnectOffer: { keepMySessionActive: boolean } | null;
 }
 
@@ -62,7 +66,8 @@ interface AppActions {
   showGameEnd: (end: GameEnd) => void;
   closeGameEnd: () => void;
   pushUserRequest: (request: UserRequestMessage) => void;
-  shiftUserRequest: () => void;
+  /** a request answered: gone from the queue */
+  dropUserRequest: (request: UserRequestMessage) => void;
 }
 
 let nextId = 1;
@@ -81,6 +86,7 @@ export const useApp = create<AppState & AppActions>()((set) => ({
   messageDialogs: [],
   gameEnd: null,
   userRequests: [],
+  requestsInChat: null,
   reconnectOffer: null,
   navigate: (route) =>
     set((state) =>
@@ -105,7 +111,8 @@ export const useApp = create<AppState & AppActions>()((set) => ({
   showGameEnd: (gameEnd) => set({ gameEnd }),
   closeGameEnd: () => set({ gameEnd: null }),
   pushUserRequest: (request) => set((state) => ({ userRequests: [...state.userRequests, request] })),
-  shiftUserRequest: () => set((state) => ({ userRequests: state.userRequests.slice(1) })),
+  dropUserRequest: (request) =>
+    set((state) => ({ userRequests: state.userRequests.filter((r) => r !== request) })),
 }));
 
 function sameRoute(a: Route, b: Route): boolean {

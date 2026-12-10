@@ -70,11 +70,12 @@ public final class ArchmageBridge {
         rpc.register("cards", CardService.class, cards);
         rpc.register("bridge", BridgeService.class, service);
         rpc.registerPerSocket("feeds", Feeds.class, feeds);
-        // "Host a server": its status goes out as hostStatus events; exiting removes the router forwards and ends it
+        // "Host a server": its status goes out as hostStatus events; quitting removes the router forwards and ends it
         archmage.bridge.host.HostService host = new archmage.bridge.host.HostService(status -> hub.emit("hostStatus", status));
         rpc.register("host", archmage.bridge.host.HostRpc.class, host);
         Runtime.getRuntime().addShutdownHook(new Thread(host::shutdown, "archmage-host-shutdown"));
         AppLifecycle.keepAlive(host::isRunning);
+        host.resumeLeftover(); // a server the last bridge left running (restarted, not quit) carries on
         rpc.require(NeedsCardDatabase.class, cards::awaitReady);
         rpc.readArgument(TournamentOptions.class, BridgeService::tournamentOptions);
         // players' own avatar pictures, on servers hosted with Archmage (the key lives beside the decks)

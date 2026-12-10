@@ -359,7 +359,7 @@ export const PRINTINGS = {
     toughness: '0',
     loyalty: null,
   },
-  // a transforming double-faced card, both sides (the right-click menu and the preview flip between them)
+  // a transforming double-faced card, both sides (the flip key and the preview turn between them)
   'Twists and Turns': {
     set: 'LCI',
     number: '217',
@@ -370,6 +370,21 @@ export const PRINTINGS = {
       'If a creature you control would explore, instead you scry 1, then that creature explores.',
       'When Twists and Turns enters, target creature you control explores.',
       'When a land you control enters, if you control seven or more lands, transform Twists and Turns.',
+    ],
+    power: '0',
+    toughness: '0',
+    loyalty: null,
+  },
+  'Cavern of Souls': {
+    set: 'AVR',
+    number: '226',
+    cost: '',
+    types: ['LAND'],
+    subtypes: [],
+    rules: [
+      'As Cavern of Souls enters, choose a creature type.',
+      '{T}: Add {C}.',
+      "{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
     ],
     power: '0',
     toughness: '0',

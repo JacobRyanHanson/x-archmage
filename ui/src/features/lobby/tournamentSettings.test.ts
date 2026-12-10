@@ -90,10 +90,10 @@ describe('tournament settings', () => {
     expect(randomPool(type({ reshuffled: true }), sets, 2).codes).toEqual(sets);
   });
 
-  it('checks the pool, single-game size and cube deck with the old messages', () => {
+  it('checks the pool, single-game size and cube deck with messages that say what to change', () => {
     const t = type({ draft: true, limited: true, random: true });
     expect(checkTournament(t, DEFAULT_TOURNAMENT, { codes: [], playerTypes: ['HUMAN'], cubeCards: 0 })).toBe(
-      'Warning, you must select at least one set for the pool',
+      'Choose at least one set for the pool on the Boosters page.',
     );
     const seven = Array.from({ length: 7 }, () => 'COMPUTER_MAD' as const);
     expect(
@@ -106,7 +106,9 @@ describe('tournament settings', () => {
           cubeCards: 0,
         },
       ),
-    ).toBe('Warning, in single game mode you can choose 6 human/ai players but selected 8');
+    ).toBe(
+      'One game, everyone seats at most 6 people and computer players, and this tournament has 8. Remove seats on the Seats page, or turn off One game, everyone on the Matches page.',
+    );
     expect(
       checkTournament(
         type({ draft: true, limited: true, cubeBooster: true }),
@@ -116,7 +118,9 @@ describe('tournament settings', () => {
         },
         { codes: [], playerTypes: ['HUMAN'], cubeCards: 0 },
       ),
-    ).toBe('Found empty cube. You must choose Cube From Deck again and select existing deck file.');
+    ).toBe(
+      'The cube from a deck has no cards. On the Cube page, choose Cube From Deck again and pick a deck file with cards in it.',
+    );
     // a set draft with the cube setting left over from a cube draft
     expect(
       checkTournament(

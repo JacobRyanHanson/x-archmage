@@ -30,11 +30,14 @@ vi.mock('@/bridge/client', () => ({
 describe('table settings', () => {
   it('needs the matching game type for commander-like decks, both ways', () => {
     expect(checkTable('Variant Magic - Commander', 'Two Player Duel')).toBe(
-      'Deck type Commander needs also a Commander game type',
+      "Two Player Duel can't use Commander decks. Set Game type to Commander Two Player Duel or Commander Free For All, or choose another deck type.",
     );
     expect(checkTable('Variant Magic - Commander', 'Commander Free For All')).toBeNull();
     expect(checkTable('Constructed - Modern', 'Brawl Two Player Duel')).toBe(
-      'Deck type Brawl needs also a Brawl game type',
+      'Brawl Two Player Duel needs Brawl decks. Set Deck type to Brawl or Duel Brawl, or choose another game type.',
+    );
+    expect(checkTable('Variant Magic - Momir Basic', 'Two Player Duel')).toBe(
+      "Two Player Duel can't use Momir Basic decks. Set Game type to a Momir Basic game type, or choose another deck type.",
     );
     expect(checkTable('Constructed - Modern', 'Two Player Duel')).toBeNull();
   });

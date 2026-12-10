@@ -1,10 +1,8 @@
 import clsx from 'clsx';
 import { KeyRound, Layers, Plus, Power, Server, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { cards } from '@/bridge/client';
-import { imageUrl } from '@/components/mtg/CardImage';
 import { Button, ConfirmDialog, Dialog, Field, Input, Spinner } from '@/components/ui/primitives';
 import { openPreferences } from '@/features/settings/preferences-store';
 import { openFreeEditor } from '@/features/deckeditor/editor-store';
@@ -21,14 +19,9 @@ import {
 } from '@/features/host/host-store';
 import { connectToServer, lastNoticeId, replaceNoticesSince, reportConnectFailure } from '@/state/session';
 import { useApp } from '@/state/app';
-import { usePrefs, type ServerEntry } from '@/state/prefs';
+import { MAX_USERNAME, usePrefs, type ServerEntry } from '@/state/prefs';
 import { AccountDialog } from './AccountDialog';
-
-interface ShowcaseCard {
-  name: string;
-  set: string;
-  number: string;
-}
+import { ArtBackdrop } from './ArtBackdrop';
 
 /** Landing screen: a quiet, art-forward backdrop and a single focused connect form. */
 
@@ -44,7 +37,10 @@ export function HomeScreen() {
   const connection = useApp((s) => s.connection);
   const dbReady = useApp((s) => s.cardDatabaseReady);
   const version = useApp((s) => s.bridgeVersion);
-  const [username, setUsername] = useState(() => usePrefs.getState().username);
+  // the last name used (this browser's, else the bridge's) until something is typed
+  const savedName = usePrefs((s) => s.username);
+  const [typedName, setUsername] = useState<string | null>(null);
+  const username = typedName ?? savedName;
   const [password, setPassword] = useState('');
   const [serverId, setServerId] = useState(() => usePrefs.getState().lastServerId);
   const [editing, setEditing] = useState<ServerEntry | null>(null);
@@ -134,7 +130,7 @@ export function HomeScreen() {
                     autoComplete="username"
                     className="pl-9"
                     placeholder="Planeswalker"
-                    maxLength={14}
+                    maxLength={MAX_USERNAME}
                   />
                 </div>
               </Field>
@@ -409,48 +405,5 @@ function ServerDialog({
         </div>
       </div>
     </Dialog>
-  );
-}
-
-/** Slowly drifting columns of art crops, in full colour on the right and faded to dark behind the form. */
-function ArtBackdrop() {
-  const dbReady = useApp((s) => s.cardDatabaseReady);
-  const [art, setArt] = useState<ShowcaseCard[]>([]);
-  useEffect(() => {
-    if (!dbReady) return;
-    cards<ShowcaseCard[]>('getShowcase', 18)
-      .then(setArt)
-      .catch(() => setArt([]));
-  }, [dbReady]);
-  const columns = [0, 1, 2].map((c) => art.filter((_, i) => i % 3 === c));
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden bg-bg-0">
-      <div className="absolute inset-y-0 right-0 flex w-[62%] [transform-origin:center] rotate-[-8deg] gap-4 max-lg:w-full max-lg:opacity-25">
-        {columns.map((column, c) => (
-          <div
-            key={c}
-            className="flex flex-1 flex-col gap-4"
-            // the drift keyframes live in index.css, which also stills them for reduced motion
-            style={{
-              animation: `drift-${c % 2 ? 'down' : 'up'} 90s linear infinite`,
-              marginTop: c === 1 ? '-12rem' : '-4rem',
-            }}
-          >
-            {[...column, ...column].map((card, i) => (
-              <img
-                key={`${card.set}-${card.number}-${i}`}
-                src={imageUrl({ ...card, imageNumber: 0 }, 'art_crop')}
-                alt=""
-                className="aspect-[4/3] w-full rounded-md object-cover opacity-0 shadow-card transition-opacity duration-1000"
-                onLoad={(e) => (e.currentTarget.style.opacity = '1')}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      {/* dark behind the form (it ends 480px in), clear soon after it, however wide the window */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--color-bg-0)_500px,rgb(12_13_16/0.6)_560px,rgb(12_13_16/0)_660px)]" />
-      <div className="absolute inset-0 bg-gradient-to-t from-bg-0/70 via-transparent via-25% to-bg-0/30 [mask-image:linear-gradient(to_right,black_500px,transparent_660px)]" />
-    </div>
   );
 }

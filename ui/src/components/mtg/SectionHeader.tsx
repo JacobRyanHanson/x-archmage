@@ -2,6 +2,8 @@
  * A group of cards' heading, the same wherever cards are sorted into groups (search results, deck, sideboard, draft
  * picks): the category and its count followed by a line across, the division between one group and the next.
  */
+import clsx from 'clsx';
+import { paneBg } from '@/components/ui/classes';
 import { Tooltip } from '@/components/ui/primitives';
 import { RichText } from './RichText';
 
@@ -25,11 +27,11 @@ const Category = ({ text }: { text: string }) => (
 
 /**
  * Pinned to the top of the scrolling area while its section scrolls by, the next section's heading pushing it out
- * (it sticks within its section). Its background hides the cards passing under it: the pane's `--pane-bg`, opaque.
+ * (it sticks within its section). Its background hides the cards passing under it: the pane's (paneBg), opaque.
  */
 export function SectionHeader({ category, count }: { category: string; count: number }) {
   return (
-    <div className="sticky top-0 z-10 bg-[var(--pane-bg,var(--color-bg-0))] pb-2.5">
+    <div className={clsx('sticky top-0 z-10 pb-2.5', paneBg)}>
       <div className="flex h-6 items-center gap-2">
         <Category text={category || 'Cards'} />
         <Count n={count} />

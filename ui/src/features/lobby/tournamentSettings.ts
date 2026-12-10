@@ -184,23 +184,23 @@ export function randomPool(
 
 export const isCubeFromDeck = (cube: string | null) => Boolean(cube?.startsWith(CUBE_FROM_DECK));
 
-/** btnOkActionPerformed's checks, with the old messages */
+/** btnOkActionPerformed's checks (the same ones; the messages say what to change, and where) */
 export function checkTournament(
   type: TournamentTypeView,
   s: TournamentSettings,
   extras: { codes: string[]; playerTypes: PlayerType[]; cubeCards: number },
 ): string | null {
   if ((type.random || type.richMan || type.reshuffled) && extras.codes.length < 1)
-    return 'Warning, you must select at least one set for the pool';
+    return 'Choose at least one set for the pool on the Boosters page.';
   if (s.singleGame) {
     const workable = extras.playerTypes.filter((p) => WORKABLE.includes(p)).length;
     if (workable > MAX_WORKABLE_PLAYERS)
-      return `Warning, in single game mode you can choose ${MAX_WORKABLE_PLAYERS} human/ai players but selected ${workable}`;
+      return `One game, everyone seats at most ${MAX_WORKABLE_PLAYERS} people and computer players, and this tournament has ${workable}. Remove seats on the Seats page, or turn off One game, everyone on the Matches page.`;
   }
   // the cube name only goes into the options for a cube type (getTournamentOptions); a cube left chosen from an
   // earlier cube draft never stops a set draft
   if (type.draft && type.cubeBooster && s.draftCube?.includes(CUBE_FROM_DECK) && extras.cubeCards === 0)
-    return 'Found empty cube. You must choose Cube From Deck again and select existing deck file.';
+    return 'The cube from a deck has no cards. On the Cube page, choose Cube From Deck again and pick a deck file with cards in it.';
   return null;
 }
 

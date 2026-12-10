@@ -11,7 +11,7 @@ import { CARD_ASPECT, CARD_ROUNDED, cardHeight as heightOf } from '@/components/
 import { cardFromSimple } from '@/components/mtg/simpleCard';
 import { useCatalogReady } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
-import { clickHandler, menuHandler, HandCard, useInspectHover } from './cards';
+import { clickHandler, pinHandler, HandCard, useInspectHover } from './cards';
 import { handsOf, type Highlighting } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';
@@ -177,7 +177,8 @@ export function Hand({
         <div
           role="tablist"
           aria-label="Visible hands"
-          className="absolute -top-[46px] left-4 z-10 flex gap-0.5 rounded-full bg-bg-1/90 p-0.5 shadow-pop ring-1 ring-line"
+          // at the hand's right, clear of the prompt above it
+          className="absolute top-3 right-4 z-10 flex flex-col gap-0.5 rounded-2xl bg-bg-1/90 p-0.5 shadow-pop ring-1 ring-line"
         >
           {hands.map((h) => (
             <button
@@ -186,7 +187,7 @@ export function Hand({
               aria-selected={h.key === hand.key}
               onClick={() => setHandKey(h.key)}
               className={clsx(
-                'h-7 rounded-full px-3 text-xs font-medium transition-colors duration-150',
+                'flex h-7 items-center justify-between gap-3 rounded-full px-3 text-xs font-medium transition-colors duration-150',
                 h.key === hand.key ? 'bg-bg-3 text-fg' : 'text-fg-muted hover:text-fg',
               )}
             >
@@ -360,7 +361,7 @@ function HandHit({
       onHover(false);
     },
     onClick: clickHandler(gameId, card),
-    onContextMenu: (e: React.MouseEvent) => menuHandler(card, raised)(e),
+    onAuxClick: (e: React.MouseEvent) => pinHandler(card, raised)(e),
   };
   const raisedTop = top + cardHeight - lift - cardHeight * LIFT_SCALE;
   // one `display: contents` parent, so moving between the strip and the raised zone is not a leave + enter

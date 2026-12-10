@@ -27,10 +27,17 @@ export function DeckPicker({
   const [busy, setBusy] = useState(false);
   const options = [
     ...(noneLabel ? [{ value: NONE, label: noneLabel }] : []),
-    ...(decks ?? []).map((path) => ({
-      value: path,
-      label: path.replace(/\.dck$/i, ''),
-    })),
+    // the deck's name, its folder under it; a search matches either (folder/name)
+    ...(decks ?? []).map((path) => {
+      const name = path.replace(/\.dck$/i, '');
+      const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+      return {
+        value: path,
+        label: name.slice(slash + 1),
+        hint: slash >= 0 ? name.slice(0, slash) : undefined,
+        search: name,
+      };
+    }),
   ];
   const onFile = async (chosen: File | undefined) => {
     if (!chosen) return;

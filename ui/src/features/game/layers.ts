@@ -36,7 +36,7 @@ export function useDialogEscape(onEscape: () => void) {
  * the table's hotkeys, only when this returns false.
  */
 export function escapeLayers(e: KeyboardEvent): boolean {
-  // a menu (a card's right-click menu over its pinned preview, a tooltip, an app dialog) has already closed itself
+  // a menu (a tooltip, an app dialog) has already closed itself
   // on this key: the next Esc goes on down
   if (e.defaultPrevented) return true;
   const table = useTable.getState();
