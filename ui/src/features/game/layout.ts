@@ -109,6 +109,18 @@ function rowHeight(segments: PermanentGroup[][], width: number, available: numbe
   return total + lineHeight;
 }
 
+/** whether the segments fit on one line at `width`, without wrapping (rowHeight's arithmetic) */
+function oneLine(segments: PermanentGroup[][], width: number, available: number): boolean {
+  let lineWidth = 0;
+  segments.forEach((segment, s) =>
+    segment.forEach((group, i) => {
+      const gap = lineWidth === 0 ? 0 : i === 0 && s > 0 ? GROUP_GAP : ITEM_GAP;
+      lineWidth += gap + footprint(group, width).w;
+    }),
+  );
+  return lineWidth <= available - 4;
+}
+
 function layoutHeight(rows: BattlefieldRows, width: number, availableWidth: number, merged = false): number {
   if (merged) return rowHeight([rows.creatures, rows.lands, rows.other], width, availableWidth);
   const creatures = rowHeight([rows.creatures], width, availableWidth);
@@ -138,8 +150,9 @@ export function neededHeight(rows: BattlefieldRows, availableWidth: number, min 
 }
 
 /**
- * The biggest cards that fit: creatures and lands on separate rows (a duel's usual look) whenever that fits at a
- * readable size, otherwise one shared wrapping row (short multiplayer panes). The table always grants at least
+ * The biggest cards that fit: every card on one line when they all fit on it; else creatures and lands on separate
+ * rows (a duel's usual look) whenever that fits at a readable size, otherwise one shared wrapping row (short
+ * multiplayer panes). The table always grants at least
  * neededHeight, so one of them fits at READABLE_WIDTH.
  */
 export function fitLayout(
@@ -159,6 +172,12 @@ export function fitLayout(
     return 0;
   };
   const split = largest(false);
+  // every card on one line, as big as split rows would make them: no line of their own for the creatures
+  if (canMerge(rows)) {
+    const together = largest(true);
+    if (together >= split && oneLine([rows.creatures, rows.lands, rows.other], together, availableWidth))
+      return { width: together, merged: true };
+  }
   if (split) return { width: split, merged: false };
   const merged = canMerge(rows) ? largest(true) : 0;
   if (merged) return { width: merged, merged: true };

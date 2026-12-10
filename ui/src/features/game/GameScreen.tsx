@@ -129,7 +129,6 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
   const focus = useTable((s) => s.opponentFocus);
   const setFocus = useTable((s) => s.setOpponentFocus);
   const focused = focus ? others.find((p) => p.playerId === focus) : undefined;
-  const everyone = [me, ...others].flatMap((p) => (p ? [p.playerId] : []));
   const shown = focused ? [focused] : others;
   const columns = shown.length <= 3 ? shown.length : Math.ceil(shown.length / 2);
   const paneRows = Array.from({ length: Math.ceil(shown.length / Math.max(columns, 1)) }, (_, r) =>
@@ -165,7 +164,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
       attacked={attackedIds.has(player.playerId)}
       left={player.hasLeft}
       menu={
-        <PlayerMenu playerId={player.playerId} whose={`${player.name}'s`} everyone={everyone}>
+        <PlayerMenu playerId={player.playerId} whose={`${player.name}'s`}>
           {/* right-click a player's banner: show them alone (Esc: everyone again) */}
           {others.length > 1 ? (
             focused?.playerId === player.playerId ? (
@@ -342,7 +341,6 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
                     <PlayerMenu
                       playerId={me.playerId}
                       whose={me.playerId === session.playerId ? 'your' : `${me.name}'s`}
-                      everyone={everyone}
                     />
                   </ContextMenu>
                 ) : null}

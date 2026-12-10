@@ -1,32 +1,31 @@
 /**
- * What right-clicking a player's banner offers: hiding kinds of permanent on their board or on every board (a view
- * choice only; a "+N" tile stands for what is hidden), after any items of the caller's own (show them alone).
+ * What right-clicking a player's banner offers: hiding kinds of permanent on their board (a view choice only; a "+N"
+ * tile stands for what is hidden; Preferences hides kinds on every board), after any items of the caller's own.
  */
-import { Eye, EyeOff, Layers } from 'lucide-react';
+import { Coins, Eye, EyeOff } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { CARD_TYPE_ICONS } from '@/components/mtg/cardTypeIconPaths';
+import { TypeIcon } from '@/components/mtg/TypeIcon';
 import { ContextCheck, ContextItem, ContextSeparator, ContextSub } from '@/components/ui/menu';
-import { BOARD_KINDS } from './model';
+import { usePrefs } from '@/state/prefs';
+import { BOARD_KINDS, type BoardKind } from './model';
 import { hiddenOn, useTable } from './table-store';
 
 export function PlayerMenu({
   playerId,
   whose,
-  everyone,
   children,
 }: {
   playerId: string;
   /** whose board it is, as the rows say it: "your", "Lyra's" */
   whose: string;
-  /** every player at the table, by id */
-  everyone: string[];
   children?: ReactNode;
 }) {
   const filters = useTable((s) => s.boardFilters);
   const setFilter = useTable((s) => s.setBoardFilter);
-  const clear = useTable((s) => s.clearBoardFilters);
-  const others = everyone.filter((id) => id !== playerId);
-  const here = hiddenOn(filters, playerId);
-  const anywhere = filters.all.length > 0 || Object.values(filters.players).some((kinds) => kinds.length);
+  const showAllOn = useTable((s) => s.showAllOn);
+  const everywhere = usePrefs((s) => s.hiddenOnBoards);
+  const here = hiddenOn(filters, playerId, everywhere);
   return (
     <>
       {children}
@@ -35,37 +34,25 @@ export function PlayerMenu({
         {BOARD_KINDS.map(({ kind, label }) => (
           <ContextCheck
             key={kind}
+            icon={<KindIcon kind={kind} />}
             checked={here.includes(kind)}
-            onCheckedChange={(hide) => setFilter(playerId, kind, hide, others)}
+            onCheckedChange={(hide) => setFilter(playerId, kind, hide)}
           >
             {label}
           </ContextCheck>
         ))}
-      </ContextSub>
-      <ContextSub icon={<Layers />} label="Hide on every board">
-        {BOARD_KINDS.map(({ kind, label }) => (
-          <ContextCheck
-            key={kind}
-            checked={filters.all.includes(kind)}
-            onCheckedChange={(hide) => setFilter(null, kind, hide, everyone)}
-          >
-            {label}
-          </ContextCheck>
-        ))}
-        {anywhere ? (
-          <>
-            <ContextSeparator />
-            <ContextItem icon={<Eye />} onSelect={() => clear(null, everyone)}>
-              Show every card on every board
-            </ContextItem>
-          </>
-        ) : null}
       </ContextSub>
       {here.length ? (
-        <ContextItem icon={<Eye />} onSelect={() => clear(playerId, others)}>
+        <ContextItem icon={<Eye />} onSelect={() => showAllOn(playerId, here)}>
           Show every card on {whose} board
         </ContextItem>
       ) : null}
     </>
   );
+}
+
+/** each kind's symbol, as the deck editor's type filters show it (tokens have none there) */
+export function KindIcon({ kind }: { kind: BoardKind }) {
+  if (kind === 'TOKEN') return <Coins />;
+  return <TypeIcon paths={CARD_TYPE_ICONS[kind[0] + kind.slice(1).toLowerCase()]!} />;
 }

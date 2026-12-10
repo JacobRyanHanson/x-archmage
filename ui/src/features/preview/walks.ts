@@ -56,7 +56,17 @@ function landSearch(method: string, value: unknown) {
     advance(3, value);
 }
 
+/** the lands of stop "game-tap": a click taps one, or untaps it again (picks: the tapped ones) */
+export const TAP_PREFIX = 'walk-tap-';
+function tapLands(method: string, value: unknown) {
+  if (method !== 'sendPlayerUUID' || typeof value !== 'string' || !value.startsWith(TAP_PREFIX)) return;
+  usePreviewWalk.setState(({ picks }) => ({
+    picks: picks.includes(value) ? picks.filter((p) => p !== value) : [...picks, value],
+  }));
+}
+
 const WALKS: Record<string, (method: string, value: unknown) => void> = {
+  'game-tap': tapLands,
   'dlg-type': cavern,
   'game-long': landSearch,
 };

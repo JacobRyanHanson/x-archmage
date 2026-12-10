@@ -129,6 +129,21 @@ describe('battlefieldRows', () => {
     expect(rows.other.map((g) => g.top.name)).toEqual(['Sol Ring']);
   });
 
+  it("puts a land's tapped copies just after its untapped ones", () => {
+    const s = base();
+    const me = s.game!.players[0]!;
+    // the tapped Forests first in the server's order
+    const all = Object.values(me.battlefield).sort((a, b) => Number(b.tapped) - Number(a.tapped));
+    const rows = battlefieldRows(
+      Object.fromEntries(all.map((p) => [p.id, p])),
+      highlighting({ ...s, showPlayable: false }).marks,
+      new Set(),
+    );
+    const order = rows.lands.filter((g) => g.top.name === 'Forest').map((g) => rows.lands.indexOf(g));
+    expect(rows.lands.filter((g) => g.top.name === 'Forest').map((g) => g.top.tapped)).toEqual([false, true]);
+    expect(order[1]).toBe(order[0]! + 1);
+  });
+
   it('never stacks a land that is a target', () => {
     const s = base();
     const me = s.game!.players[0]!;

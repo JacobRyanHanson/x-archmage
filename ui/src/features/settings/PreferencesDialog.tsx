@@ -47,6 +47,8 @@ import {
 } from 'react';
 import { AVATAR_IDS, avatarUrl } from '@/components/mtg/avatars';
 import { Button, Dialog, Segmented, Spinner, Tooltip } from '@/components/ui/primitives';
+import { BOARD_KINDS } from '@/features/game/model';
+import { KindIcon } from '@/features/game/PlayerMenu';
 import { useTableSurfaces, type TableSurface } from '@/features/game/table-backgrounds';
 import { customTableId, removePicture, useCustomImages } from '@/state/customImages';
 import { AddPictureTile, DeleteMenu } from './PictureUpload';
@@ -152,7 +154,14 @@ const SECTIONS: {
     label: 'Display',
     icon: Monitor,
     about: 'Sizes, cards and motion.',
-    client: ['uiScale', 'battlefieldCardSize', 'handScroll', 'hoverDelayMs', 'reducedMotion'],
+    client: [
+      'uiScale',
+      'battlefieldCardSize',
+      'hiddenOnBoards',
+      'handScroll',
+      'hoverDelayMs',
+      'reducedMotion',
+    ],
   },
   {
     id: 'sound',
@@ -496,7 +505,6 @@ function GameSection({ edit }: { edit: Edit }) {
           changed={edit.changedS('autoTargetLevel')}
           control={
             <Segmented<'0' | '1' | '2'>
-              size="sm"
               value={level}
               onChange={(v) => edit.setS('autoTargetLevel', Number(v))}
               options={TARGET_LEVELS.map((t) => ({ value: t.value, label: t.label }))}
@@ -731,7 +739,6 @@ function DisplaySection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
         changed={edit.changedC('uiScale')}
         control={
           <Segmented
-            size="sm"
             value={scale}
             onChange={(v) => edit.setC('uiScale', Number(v))}
             options={SCALES.map((s) => ({ value: s, label: `${Math.round(Number(s) * 100)}%` }))}
@@ -744,11 +751,48 @@ function DisplaySection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
         changed={edit.changedC('battlefieldCardSize')}
         control={
           <Segmented
-            size="sm"
             value={prefs.battlefieldCardSize}
             onChange={(v) => edit.setC('battlefieldCardSize', v)}
             options={CARD_SIZES}
           />
+        }
+      />
+      <Row
+        label="Hide on every board"
+        hint="Kinds of permanent left off every battlefield; a +N tile stands for them. Right-click a player to show them on their board."
+        search="Hide on every board lands creatures artifacts enchantments planeswalkers battles tokens"
+        changed={edit.changedC('hiddenOnBoards')}
+        control={
+          <div role="group" aria-label="Hide on every board" className="flex gap-1">
+            {BOARD_KINDS.map(({ kind, label }) => {
+              const on = prefs.hiddenOnBoards.includes(kind);
+              return (
+                <Tooltip key={kind} content={on ? `${label}: hidden` : label}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={label}
+                    onClick={() =>
+                      edit.setC(
+                        'hiddenOnBoards',
+                        BOARD_KINDS.map((k) => k.kind).filter((k) =>
+                          k === kind ? !on : prefs.hiddenOnBoards.includes(k),
+                        ),
+                      )
+                    }
+                    className={clsx(
+                      'grid size-9 cursor-pointer place-items-center rounded-md transition-colors [&>svg]:size-4',
+                      on
+                        ? 'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_rgb(226_179_86/0.6)]'
+                        : 'bg-bg-3 text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:bg-bg-4 hover:text-fg',
+                    )}
+                  >
+                    <KindIcon kind={kind} />
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
         }
       />
       <SwitchRow
@@ -966,7 +1010,6 @@ function ChatSection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
           changed={edit.changedC('profanityFilter')}
           control={
             <Segmented
-              size="sm"
               value={prefs.profanityFilter}
               onChange={(v) => edit.setC('profanityFilter', v)}
               options={PROFANITY}

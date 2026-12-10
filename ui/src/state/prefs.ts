@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { TableProfile, TableSettings } from '@/features/lobby/tableSettings';
 import type { TournamentSettings } from '@/features/lobby/tournamentSettings';
+import type { BoardKind } from '@/features/game/model';
 
 /** A server the user can connect to. */
 export interface SoundGroups {
@@ -139,6 +140,8 @@ export interface Prefs {
   reducedMotion: boolean;
   hoverDelayMs: number;
   battlefieldCardSize: CardSize;
+  /** the kinds of permanent left off every battlefield (a "+N" tile stands for them); a board may show them still */
+  hiddenOnBoards: BoardKind[];
   tableBackground: TableBackground;
   /** the id of your own uploaded picture (customImages) shown on your plate instead of your built-in avatar; only
    * you see it. null: the built-in one */
@@ -221,6 +224,7 @@ export const PREFERENCE_DEFAULTS = {
   reducedMotion: false,
   hoverDelayMs: 300,
   battlefieldCardSize: 'md',
+  hiddenOnBoards: [] as BoardKind[],
   tableBackground: 'walnut',
   handScroll: false,
   sounds: { game: true, draft: true, skip: true, other: true },

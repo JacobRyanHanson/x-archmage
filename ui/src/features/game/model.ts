@@ -234,7 +234,8 @@ export function battlefieldRows(
       const existing = landStacks.get(key);
       if (existing) existing.members.push(permanent);
       else {
-        const group = { ...single, key: `stack:${permanent.id}` };
+        // keyed by what it stacks, so the stack stays the same one as its cards come and go (tapping its front card)
+        const group = { ...single, key: `stack:${key}` };
         landStacks.set(key, group);
         rows.lands.push(group);
       }
@@ -242,6 +243,12 @@ export function battlefieldRows(
       rows.other.push(single);
     }
   }
+  // a land's tapped and untapped copies side by side, the untapped first: tapping one puts it just to the right
+  const names = [...new Set(rows.lands.map((g) => g.top.name))];
+  rows.lands.sort(
+    (a, b) =>
+      names.indexOf(a.top.name) - names.indexOf(b.top.name) || Number(a.top.tapped) - Number(b.top.tapped),
+  );
   return rows;
 }
 

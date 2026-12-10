@@ -21,6 +21,11 @@ describe('fitLayout', () => {
     expect(fitLayout(rows, width, lineWidth, 2 * height + ITEM_GAP, width)).toEqual({ width, merged: false });
   });
 
+  it('keeps every card on one line when they all fit, even with room for two', () => {
+    const rows: BattlefieldRows = { lands: cards('land', 2), other: [], creatures: cards('creature', 2) };
+    expect(fitLayout(rows, width, 2 * lineWidth, 3 * height, width)).toEqual({ width, merged: true });
+  });
+
   it('shares a line when separate lines would need more height', () => {
     const rows: BattlefieldRows = { lands: cards('land', 2), other: [], creatures: cards('creature', 2) };
     expect(fitLayout(rows, width, lineWidth, height, width)).toEqual({ width, merged: true });

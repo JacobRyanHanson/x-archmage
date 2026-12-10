@@ -21,6 +21,7 @@ export const MATCH_TOUR: { group: string; stops: [key: string, label: string][] 
   {
     group: 'Casting',
     stops: [
+      ['game-tap', 'Tap your lands (click them): a tapped land goes beside its stack'],
       ['game-choice', 'Choose ability (activated abilities)'],
       ['pop-adventure', 'Adventure: cast the creature or the Adventure'],
       ['pop-mdfc', 'Modal double-faced card: choose a face'],

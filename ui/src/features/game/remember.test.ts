@@ -3,6 +3,7 @@ import type { CallbackPayload } from '@/bridge/types';
 import { previewGame } from '@/features/preview/fixtures';
 import { useGames } from '@/state/games';
 import { sendBoolean, sendInteger, sendString, sendUUID, setPreviewSink } from './actions';
+import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from './model';
 import { keepOrder, promptKey, useRemember } from './remember';
 
 const GAME = 'g-remember';
@@ -155,6 +156,28 @@ describe('remembered answers', () => {
     sent = [];
     modes('m2');
     expect(sent).toEqual([['sendPlayerUUID', GAME, 'm2']]);
+  });
+
+  it('a modal spell with one mode left and no Done chooses it without asking', () => {
+    const ask = (choices: Record<string, string>) =>
+      handle('GAME_CHOOSE_ABILITY', {
+        gameView: gv(),
+        message: "Choose mode (selected 1 of 2, min 2)<br>Kolaghan's Command",
+        choices,
+      });
+    ask({ m3: '3. destroy target artifact', [CHOOSE_OPTION_CANCEL_ID]: 'Cancel' });
+    expect(sent).toEqual([['sendPlayerUUID', GAME, 'm3']]);
+    expect(state().dialog).toBeNull();
+    expect(state().feedback?.message).toBe('Only mode left: Destroy target artifact');
+    // asked the same again straight after: shown, never a loop
+    sent = [];
+    ask({ m3: '3. destroy target artifact', [CHOOSE_OPTION_CANCEL_ID]: 'Cancel' });
+    expect(sent).toEqual([]);
+    // with Done to stop at, or two modes, it asks
+    useGames.getState().answeredFor(GAME, '');
+    ask({ m3: '3. destroy target artifact', [CHOOSE_OPTION_DONE_ID]: 'Done' });
+    ask({ m3: '3. destroy target artifact', m4: '4. deal 2 damage' });
+    expect(sent).toEqual([]);
   });
 
   it('the order of replacement effects is remembered by the app, listed, and found again by its text', () => {

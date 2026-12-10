@@ -18,7 +18,7 @@ import { PromptSheet } from './PromptSheet';
 import { ErrorBoundary } from '@/features/shell/ErrorBoundary';
 import { MatchTour, MatchTourIndex, TourConfirm, TourCrash } from './MatchTour';
 import { usePreviewPopups } from './tourStops';
-import { CAVERN_ANY, CAVERN_COLORLESS, CAVERN_ID, previewAnswer, usePreviewWalk } from './walks';
+import { CAVERN_ANY, CAVERN_COLORLESS, CAVERN_ID, previewAnswer, TAP_PREFIX, usePreviewWalk } from './walks';
 import { setPreviewSink } from '@/features/game/actions';
 import { PopupWall } from './PopupWall';
 import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from '@/features/game/model';
@@ -107,6 +107,7 @@ const SCREENS: Record<string, string> = {
   'game-main': 'Phase bar — your first main phase',
   'game-opp': "Phase bar — opponent's upkeep",
   'game-long': 'Prompt — a long question over the hand',
+  'game-tap': 'Game table — tap your lands (click them)',
   'game-zone': "Zone window — a fourteen-card graveyard (click Mizzix's graveyard)",
   'game-stack': 'Stack — twelve spells and abilities',
   'game-status': 'Game table — every player status at once',
@@ -222,6 +223,40 @@ export function PreviewScreen({ screen }: { screen: string }) {
       const cards = Array.from({ length: 14 }, (_, i) => fixtureCard(names[i % names.length]!));
       const big = { ...opp, graveyard: byId(cards) };
       return { ...s, game: { ...s.game!, players: [s.game!.players[0]!, big] } };
+    }
+    if (screen === 'game-tap') {
+      // your lands, untapped in stacks: a click taps one (and untaps a tapped one), as paying for a spell would
+      const me = s.game!.players[0]!;
+      const keep = Object.values(me.battlefield).filter((p) => !p.cardTypes.includes('LAND'));
+      const lands = (
+        [
+          'Forest',
+          'Forest',
+          'Forest',
+          'Forest',
+          'Island',
+          'Island',
+          'Island',
+          'Mountain',
+          'Mountain',
+        ] as const
+      ).map((name, i) =>
+        permanent(name, {
+          id: `${TAP_PREFIX}${i}`,
+          tapped: (picks ?? []).includes(`${TAP_PREFIX}${i}`),
+        } as never),
+      );
+      return {
+        ...s,
+        game: {
+          ...s.game!,
+          step: 'PRECOMBAT_MAIN',
+          phase: 'PRECOMBAT_MAIN',
+          combat: [],
+          stack: {},
+          players: [{ ...me, battlefield: byId([...keep, ...lands]) }, ...s.game!.players.slice(1)],
+        },
+      } as PreviewSession;
     }
     if (screen === 'game-long') {
       const main = {

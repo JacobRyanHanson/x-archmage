@@ -11,10 +11,11 @@
 import { create } from 'zustand';
 import type { PlayerView } from '@/bridge/types';
 import { plainText } from '@/components/mtg/markup';
+import { sentenceCase } from '@/lib/text';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
 import { playerAction, sendBoolean, sendInteger, sendString, sendUUID } from './actions';
 import { findCard, promptButtons } from './model';
-import { parseOption } from './modePicks';
+import { loneMode, notePick, parseOption } from './modePicks';
 
 export type RememberKind =
   'yesno' | 'triggerOrder' | 'order' | 'target' | 'ability' | 'choice' | 'amount' | 'split';
@@ -414,6 +415,18 @@ const lastAuto: Record<string, string> = {};
 export function autoAnswer(gameId: string): void {
   const s = useGames.getState().games[gameId];
   if (!s) return;
+  // a modal spell's one mode left to choose (no Done to stop at): chosen without asking
+  const lone = loneMode(s.dialog);
+  if (lone) {
+    // the same choice asked again straight after: the pick did nothing, so it is shown instead (never a loop)
+    const signature = `mode#${lone.about}#${lone.selected}#${lone.id}`;
+    if (lastAuto[gameId] === signature) return;
+    lastAuto[gameId] = signature;
+    notePick(lone.selected, lone.about, lone.mode);
+    useGames.getState().answeredFor(gameId, `Only mode left: ${sentenceCase(lone.mode.text)}`);
+    sendUUID(gameId, lone.id);
+    return;
+  }
   const k = promptKey(s);
   const armed = useRemember.getState().armed[gameId];
   // "Remember" stays on for the prompts that follow straight after (the next pick of the same spell's targets)

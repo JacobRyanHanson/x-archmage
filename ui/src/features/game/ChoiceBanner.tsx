@@ -36,7 +36,8 @@ import { Select, Tooltip } from '@/components/ui/primitives';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
 import { sendBoolean, sendInteger, sendString, sendUUID } from './actions';
 import { useDialogEscape } from './layers';
-import { parseOption, useModePicks, type ModePick } from './modePicks';
+import { splitMessage, plainNames } from './dialogText';
+import { chosenModes, MODES, notePick, parseOption, useModePicks } from './modePicks';
 import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from './model';
 import { isServerRemember, keepOrder, promptKey, rememberServer, useRemember } from './remember';
 
@@ -49,12 +50,6 @@ const MANA_CHOICE: Record<string, string> = Object.fromEntries(
 );
 
 /* ------------------------------------------------------------ the shell */
-
-/** "Choose ability to cast<br>Bonecrusher Giant": the question, and what it is about on the line under it */
-function splitMessage(message: string): [string, string | null] {
-  const [first, ...rest] = plainNames(message).split(/<br\s*\/?>/i);
-  return [first ?? '', rest.length ? rest.join(' ') : null];
-}
 
 export interface BannerAction {
   label: string;
@@ -359,18 +354,13 @@ function AbilityBanner({
   const modes = MODES.exec(title);
   const picked = useModePicks((s) => s.picks);
   // the modes already chosen for this spell: the server leaves them out of the list; we remember our own clicks
-  const chosen: ModePick[] =
-    modes && Number(modes[1]) > 0 && picked?.of === about ? picked.modes.slice(-Number(modes[1])) : [];
+  const chosen = modes ? chosenModes(picked, Number(modes[1]), about) : [];
   const pick = (id: string | null) => {
     if (id) sendUUID(gameId, id);
     else sendBoolean(gameId, false);
     if (modes) {
       const option = id ? numbered.find((o) => o.id === id) : undefined;
-      useModePicks.setState({
-        picks: option
-          ? { of: about, modes: [...chosen, { number: option.number, text: option.text }] }
-          : null,
-      });
+      notePick(Number(modes[1]), about, option ? { number: option.number, text: option.text } : null);
     }
     close();
   };
@@ -640,9 +630,6 @@ function Options({
     </div>
   );
 }
-
-/** "Choose mode (selected 1 of 2, min 2)": a modal spell's modes, one at a time, with how many are chosen so far */
-const MODES = /^Choose mode \(selected (\d+) of/;
 
 /**
  * §2.8, one click to answer: the options beside the answers, or one dropdown to type into when the list is long; the
@@ -920,8 +907,6 @@ function AmountBanner({
   );
 }
 
-/** a log-style name in the banner's text in the text's own colour (RichText leaves off its short id); its card on hover stays */
-const plainNames = (text: string) => text.replace(/ color=(['"])[^'"]*\1/g, '');
 /**
  * A split's rows name what they are about the way HumanPlayer does when a spell divides damage or counters among its
  * targets (and CombatGroup among blockers): a creature by its log name and ", P/T: 2/1", a player by name and
