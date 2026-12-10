@@ -29,8 +29,15 @@ export function useGameHotkeys(
     const modalOpen = () => isModal(session.dialog) || !!document.querySelector('[data-modal-dialog]');
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // Esc first goes to whatever lies over the prompt (a pinned preview, a menu, a dialog); see layers.ts
-      if (e.key === 'Escape' && escapeLayers(e)) return;
+      if (e.key === 'Escape') {
+        // a button clicked before Esc would draw its keyboard focus ring now: Esc lets go of it (a box being typed
+        // in keeps its focus)
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused !== document.body && !isTypingTarget(focused))
+          focused.blur();
+        // Esc first goes to whatever lies over the prompt (a pinned preview, a menu, a dialog); see layers.ts
+        if (escapeLayers(e)) return;
+      }
       if (matches('switchChat', e)) {
         e.preventDefault();
         if (usePrefs.getState().sidePanelCollapsed) {

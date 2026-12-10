@@ -1,6 +1,7 @@
 /**
  * What lies over the table, and where Esc goes. Esc closes or answers one layer only, the topmost that is open:
- * a menu, then a pinned card preview, then a game dialog, then the prompt's No/Cancel. Menus, tooltips and app
+ * a menu, then a pinned card preview, then a game dialog, then one opponent shown alone (back to everyone), then the
+ * prompt's No/Cancel. Menus, tooltips and app
  * dialogs (Radix layers) close themselves on Esc before it reaches the table and mark it handled, which is how a menu
  * keeps the dialog and the prompt below it from seeing the same key.
  */
@@ -47,6 +48,12 @@ export function escapeLayers(e: KeyboardEvent): boolean {
   }
   if (dialogEscape) {
     dialogEscape();
+    return true;
+  }
+  // Archmage: one opponent shown alone goes back to the whole table
+  if (table.opponentFocus) {
+    e.preventDefault();
+    table.setOpponentFocus(null);
     return true;
   }
   return false;

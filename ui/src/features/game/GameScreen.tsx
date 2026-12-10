@@ -4,7 +4,8 @@
  * along the bottom edge. Rendering only; all game decisions come from the server.
  */
 import clsx from 'clsx';
-import { ChevronsDown, ChevronsUp, ZoomIn } from 'lucide-react';
+import { ChevronsDown, ChevronsUp, Focus, LayoutGrid, ZoomIn } from 'lucide-react';
+import { ContextItem, ContextMenu } from '@/components/ui/menu';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardView, PlayerView } from '@/bridge/types';
 import { CardLinkContext, type CardLinkHost } from '@/components/mtg/cardLinks';
@@ -37,7 +38,6 @@ import { ChoiceBanner } from './ChoiceBanner';
 import { SidePanel } from './SidePanel';
 import { tableSurface } from './table-backgrounds';
 import { useTable } from './table-store';
-import type { OpponentView } from './OpponentSwitch';
 import { observeSize } from './resize';
 import { ZoneWindows } from './ZoneWindows';
 
@@ -121,8 +121,12 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
   // a pane is its banner over its board
   const paneNeed = (playerId: string) =>
     (needs[`plate:${playerId}`] ?? 0) + Math.max(MIN_BOARD_HEIGHT, needs[`board:${playerId}`] ?? 0);
-  /** multiplayer: whose board fills the opponents' area — everyone, or one opponent alone (a view choice only) */
-  const [focus, setFocus] = useState<string | null>(null);
+  /**
+   * multiplayer: whose board fills the opponents' area — everyone, or one opponent alone (a view choice only, from the
+   * right-click menu on their banner; Esc goes back to everyone)
+   */
+  const focus = useTable((s) => s.opponentFocus);
+  const setFocus = useTable((s) => s.setOpponentFocus);
   const focused = focus ? others.find((p) => p.playerId === focus) : undefined;
   const shown = focused ? [focused] : others;
   const columns = shown.length <= 3 ? shown.length : Math.ceil(shown.length / 2);
@@ -158,6 +162,20 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
       priority={player.hasPriority}
       attacked={attackedIds.has(player.playerId)}
       left={player.hasLeft}
+      menu={
+        // right-click a player's banner: show them alone, as the top bar's switch does (Esc: everyone again)
+        others.length > 1 ? (
+          focused?.playerId === player.playerId ? (
+            <ContextItem icon={<LayoutGrid />} shortcut="Esc" onSelect={() => setFocus(null)}>
+              Show every opponent
+            </ContextItem>
+          ) : (
+            <ContextItem icon={<Focus />} onSelect={() => setFocus(player.playerId)}>
+              Show only {player.name}
+            </ContextItem>
+          )
+        ) : null
+      }
       header={
         <PlayerPlate gameId={session.gameId} game={game} player={player} isMe={false} hl={hl} compact />
       }
@@ -237,12 +255,6 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     </>
   );
 
-  const opponentView: OpponentView = {
-    focus: focused ? focus : null,
-    attacked: attackedIds,
-    onFocus: setFocus,
-  };
-
   return (
     <CardLinkContext.Provider value={cardLinks}>
       <div className="h-full">
@@ -257,14 +269,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
             }
           }}
         >
-          <GameTopBar
-            session={session}
-            me={me}
-            others={others}
-            view={others.length > 1 ? opponentView : undefined}
-            controls={viewControls}
-            onClose={close}
-          />
+          <GameTopBar session={session} me={me} others={others} controls={viewControls} onClose={close} />
           <div ref={setArrowsRoot} className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -376,9 +381,12 @@ function OpponentPane({
   priority,
   attacked,
   left,
+  menu,
   onPlateHeight,
 }: {
   header: ReactNode;
+  /** what right-clicking the banner offers (none: the browser's own menu) */
+  menu?: ReactNode;
   children: ReactNode;
   active: boolean;
   priority: boolean;
@@ -400,9 +408,18 @@ function OpponentPane({
         left && 'opacity-45 grayscale',
       )}
     >
-      <Measured className="shrink-0 border-b border-line/60 px-3 py-2" onHeight={onPlateHeight}>
-        {header}
-      </Measured>
+      <ContextMenu
+        disabled={!menu}
+        trigger={
+          <div className="shrink-0">
+            <Measured className="border-b border-line/60 px-3 py-2" onHeight={onPlateHeight}>
+              {header}
+            </Measured>
+          </div>
+        }
+      >
+        {menu}
+      </ContextMenu>
       {children}
     </section>
   );

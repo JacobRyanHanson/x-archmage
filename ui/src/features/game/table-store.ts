@@ -38,6 +38,9 @@ interface TableState {
   pendingSkip: SkipMode | null | 'cancel';
   holdingPriority: boolean;
   handKey: string;
+  /** multiplayer: the opponent whose board fills the opponents' area alone, or null for everyone (a view choice) */
+  opponentFocus: string | null;
+  setOpponentFocus: (playerId: string | null) => void;
   /** the side panel's tab, and which zone its Zones tab shows */
   sideTab: SidePanelTab;
   zoneView: string | null;
@@ -72,6 +75,7 @@ const initial = {
   handKey: 'Your hand',
   sideTab: 'game' as SidePanelTab,
   zoneView: null as string | null,
+  opponentFocus: null as string | null,
 };
 
 export const useTable = create<TableState>()((set, get) => ({
@@ -100,6 +104,7 @@ export const useTable = create<TableState>()((set, get) => ({
   },
   setZoomed: (zoomed) => set({ zoomed }),
   setSideTab: (sideTab) => set({ sideTab }),
+  setOpponentFocus: (opponentFocus) => set({ opponentFocus }),
   showZone: (zoneView) => {
     // a choice among cards keeps its tab: what comes up then is your own choice's doing (Cultivate reveals the lands
     // you just picked, for the others to see), so it is only selected in the Zones tab

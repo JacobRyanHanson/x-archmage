@@ -51,7 +51,7 @@ import {
 import { showDefeat } from './earlyEnd';
 import { turnText } from './model';
 import { useRemember } from './remember';
-import { OpponentSwitch, type OpponentView } from './OpponentSwitch';
+import { PlayersTitle } from './PlayersTitle';
 import { PhaseStrip } from './PhaseStrip';
 import { useTableSurfaces } from './table-backgrounds';
 import { useTable } from './table-store';
@@ -62,15 +62,12 @@ export function GameTopBar({
   session,
   me,
   others,
-  view,
   controls,
   onClose,
 }: {
   session: GameSession;
   me: PlayerView | null;
   others: PlayerView[];
-  /** multiplayer: the switch choosing whose board the table shows, in place of the "A vs B vs C" title */
-  view?: OpponentView;
   /** the table's view controls (fold hand / board, zoom), shown just left of the game menu */
   controls?: React.ReactNode;
   onClose: () => void;
@@ -84,16 +81,7 @@ export function GameTopBar({
   return (
     <header className="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-line bg-bg-1/80 px-3 backdrop-blur">
       <div className="flex min-w-0 items-center gap-3">
-        {view ? (
-          <OpponentSwitch others={others} view={view} />
-        ) : (
-          <span className="truncate font-display text-sm font-semibold tracking-wide text-fg">
-            {[me, ...others]
-              .filter(Boolean)
-              .map((p) => p!.name)
-              .join(' vs ')}
-          </span>
-        )}
+        <PlayersTitle players={[me, ...others].filter((p): p is PlayerView => !!p)} />
         <span className="h-4 w-px shrink-0 bg-line-strong" />
         <span className="shrink-0 text-xs whitespace-nowrap text-fg-2">
           Turn <span className="tabular text-fg">{game.turn}</span>
