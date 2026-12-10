@@ -15,6 +15,7 @@ import type {
 } from '@/bridge/types';
 import { bridgeApi } from '@/bridge/client';
 import { useApp } from './app';
+import { tidyServerText } from './serverText';
 import { gameSounds } from './gameSounds';
 import { hotkeyText, type HotkeyId } from './hotkeys';
 import { playSound } from './sounds';
@@ -72,7 +73,7 @@ export interface LogEntry {
   color: string | null;
   /** the player a game line is about (see logActor); absent on chat */
   actor?: LogActor | null;
-  /** a note (appendNote) the user has closed: no longer pinned over the log, read in it in its place */
+  /** a note (appendNote) the user has dismissed from the notifications: read in the log only */
   closed?: boolean;
 }
 
@@ -123,12 +124,41 @@ interface GamesActions {
    * (SERVER_MESSAGE), read there instead of in a box; `turn` the game's turn when it came
    */
   appendNote: (gameId: string, type: NoteType, message: string, turn?: number | null) => void;
-  /** a note closed: it leaves the top of the log for its place in it */
+  /** a note dismissed: it leaves the notifications (it stays in the log) */
   closeNote: (gameId: string, id: number) => void;
 }
 
 /** the log's own lines (not the server's chat types): a game message for you alone, a server message */
 export type NoteType = 'PERSONAL' | 'SERVER';
+
+/** SHOW_USERMESSAGE titles that answer your request to see a hand (GameController.requestPermissionToSeeHandCards) */
+const HAND_REQUEST_TITLE = 'Request to show hand cards';
+
+/**
+ * Archmage: a message box from the server (SHOW_USERMESSAGE). An answer to your request to see a hand ("does not
+ * allow", "can already see") goes to the notifications of the game on screen, where the request was made, marked
+ * with the game's turn as the game's own messages for you are; anything else, or with no game on screen, is a box as
+ * before.
+ */
+export function showUserMessage(title: string, message: string): void {
+  const app = useApp.getState();
+  const gameId = app.requestsInChat;
+  const games = useGames.getState();
+  const text = tidyServerText(message);
+  if (title === HAND_REQUEST_TITLE && gameId && (games.games[gameId] || games.logs[gameId])) {
+    // the game's turn, else the log's latest (a table whose view hasn't come yet)
+    const latest = games.logs[gameId]?.findLast((e) => e.turnInfo)?.turnInfo;
+    const turn = games.games[gameId]?.game?.turn ?? (latest ? Number(latest.replace(/^T/, '')) : null);
+    games.appendNote(gameId, 'PERSONAL', text, turn);
+  } else app.showMessage(tidyServerText(title), text);
+}
+
+/**
+ * Archmage: the note when another player's hand starts coming with the game (GameView.watchedHands): they accepted your
+ * request to see it (an AI always does). The server says nothing of it; the old client only showed the hand.
+ */
+export const handShownNote = (name: string) =>
+  `<b>${name}</b> let you see their hand: it is in the Zones tab.`;
 
 let logId = 1;
 
@@ -314,6 +344,11 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
           );
       controlsOtherHand = now;
     }
+    // another player's hand you may now see: they accepted your request (a note for you, in the notifications)
+    if (before?.game && game)
+      for (const name of Object.keys(game.watchedHands ?? {}))
+        if (!before.game.watchedHands?.[name])
+          get().appendNote(gameId, 'PERSONAL', handShownNote(name), game.turn);
     // the panels' sounds as they redrew: combat, taps, permanents entering and creatures leaving
     if (before && game) for (const sound of gameSounds(before.game, game)) playSound(sound);
     patch(gameId, (current) => ({

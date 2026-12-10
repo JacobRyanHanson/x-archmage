@@ -284,7 +284,7 @@ function PlayerMenu({
       <TableMenu />
       <DeckEditorItem />
       <DropdownItem icon={<SlidersHorizontal />} onSelect={openPreferences}>
-        Preferences…
+        Preferences
       </DropdownItem>
       <DropdownSeparator />
       <DropdownItem

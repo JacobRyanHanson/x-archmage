@@ -15,7 +15,7 @@ import { lastServer } from './session';
 import { useChats } from './chats';
 import { saveGameLog } from './gameLog';
 import { CHAT_SOUNDS, playSound } from './sounds';
-import { useGames } from './games';
+import { showUserMessage, useGames } from './games';
 import { currentHost, currentServer, usePrefs } from './prefs';
 import { filterLine, levelFromSelfWhisper } from './profanity';
 
@@ -140,7 +140,7 @@ function onCallback(payload: CallbackPayload): void {
       else app.showMessage('Server message', payload.data.message);
       return;
     case 'SHOW_USERMESSAGE':
-      if (payload.data.length === 2) app.showMessage(payload.data[0] ?? '', payload.data[1] ?? '');
+      if (payload.data.length === 2) showUserMessage(payload.data[0] ?? '', payload.data[1] ?? '');
       return;
     case 'USER_REQUEST_DIALOG':
       app.pushUserRequest(payload.data);

@@ -5,6 +5,13 @@
 import type { UserRequestMessage } from '@/bridge/types';
 import { playerAction } from '@/features/game/actions';
 import { useApp } from '@/state/app';
+import { tidyServerText } from '@/state/serverText';
+
+/** a request's title and message as shown (the server's words tidied) */
+export const requestText = (request: UserRequestMessage) => ({
+  title: tidyServerText(request.title || 'Request'),
+  message: tidyServerText(request.message),
+});
 
 /** a request's buttons (up to three), each with the PlayerAction it answers with (none for a plain "Reject") */
 export function requestButtons(request: UserRequestMessage) {

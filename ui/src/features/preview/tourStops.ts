@@ -112,6 +112,8 @@ export const MATCH_TOUR: { group: string; stops: [key: string, label: string][] 
     stops: [
       ['msg-request', 'Another player asks to see your hand'],
       ['msg-rollback', 'Another player asks to roll back a turn'],
+      ['msg-hand-shown', 'Another player lets you see their hand'],
+      ['msg-notifications', 'Every kind of notification, sent when you click'],
       ['msg-personal', 'A game message for you alone (in the log)'],
       ['msg-server', 'A server message (in the log)'],
       ['msg-notices', 'Toasts'],

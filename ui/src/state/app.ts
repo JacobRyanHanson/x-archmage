@@ -77,6 +77,10 @@ interface AppActions {
 
 let nextId = 1;
 
+/** when each request came (Date.now()), to place it among the game's messages in the notifications */
+const requestTimes = new WeakMap<UserRequestMessage, number>();
+export const requestTime = (request: UserRequestMessage) => requestTimes.get(request) ?? 0;
+
 export const useApp = create<AppState & AppActions>()((set) => ({
   bridgeVersion: null,
   cardDatabaseReady: false,
@@ -123,7 +127,10 @@ export const useApp = create<AppState & AppActions>()((set) => ({
           : s.endedEarly,
     })),
   closeGameEnd: () => set({ gameEnd: null }),
-  pushUserRequest: (request) => set((state) => ({ userRequests: [...state.userRequests, request] })),
+  pushUserRequest: (request) => {
+    requestTimes.set(request, Date.now());
+    set((state) => ({ userRequests: [...state.userRequests, request] }));
+  },
   dropUserRequest: (request) =>
     set((state) => ({ userRequests: state.userRequests.filter((r) => r !== request) })),
 }));

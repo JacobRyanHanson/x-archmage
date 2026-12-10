@@ -1,12 +1,15 @@
 /**
- * Right rail: the stack (top first, §2.2 step 6), zones, game log, chat and card hints as tabs, and while the game
- * asks you to pick among cards a temporary tab for them (ChoiceCards) that opens itself. New stack items bring
+ * Right rail: the stack (top first, §2.2 step 6), zones, game log, chat, card hints and notifications as tabs, and
+ * while the game asks you to pick among cards a temporary tab for them (ChoiceCards) that opens itself. Notifications
+ * hold what waits on you: other players' requests (answered there) and messages for you alone or from the server
+ * (dismissed there, read in the log either way). New stack items bring
  * the Stack tab forward; the log is one feed with game events and chat distinguished by weight, not boxes. The whole
  * rail can be minimised to a strip of icons (stack count, unread chat).
  */
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Bell,
   Layers,
   LayoutGrid,
   Lightbulb,
@@ -23,8 +26,8 @@ import type { UserRequestMessage } from '@/bridge/types';
 import { ChatComposer, ChatLine } from '@/components/chat/Chat';
 import { actorColor, useFeed } from '@/components/chat/feed';
 import { Button, Tooltip } from '@/components/ui/primitives';
-import { answerRequest, requestButtons } from '@/features/shell/requests';
-import { useApp } from '@/state/app';
+import { answerRequest, requestButtons, requestText } from '@/features/shell/requests';
+import { requestTime, useApp } from '@/state/app';
 import { clockTime } from '@/lib/time';
 import { useCatalogReady } from '@/state/catalog';
 import { useGameLog, useGames, type GameSession, type LogEntry } from '@/state/games';
@@ -46,16 +49,17 @@ const TABS: { key: Tab; label: string; Icon: LucideIcon }[] = [
   { key: 'zones', label: 'Zones', Icon: LayoutGrid },
   { key: 'game', label: 'Log', Icon: ScrollText },
   { key: 'chat', label: 'Chat', Icon: MessageSquare },
+  { key: 'alerts', label: 'Notifications', Icon: Bell },
   { key: 'hints', label: 'Card hints', Icon: Lightbulb },
 ];
 /** the minimised rail's order */
-const RAIL: Tab[] = ['stack', 'zones', 'hints', 'game', 'chat'];
+const RAIL: Tab[] = ['stack', 'zones', 'hints', 'game', 'chat', 'alerts'];
 
 /** a message the server sent you alone, or a server message: read in the log, among the game's lines */
 const isNote = (e: LogEntry) => e.type === 'PERSONAL' || e.type === 'SERVER';
 const inLog = (e: LogEntry) => e.type === 'GAME' || isNote(e);
-/** a note pinned over the log until closed */
-const isPinned = (e: LogEntry) => isNote(e) && !e.closed;
+/** a note still in the notifications (until dismissed) */
+const isAlert = (e: LogEntry) => isNote(e) && !e.closed;
 const isChat = (e: LogEntry) => !inLog(e) && e.type !== 'STATUS' && e.type !== 'USER_INFO';
 /** a chat line you sent (or a local command's answer to you, which has no name) */
 const isOwn = (e: LogEntry, me: string | null) => e.username === '' || (!!me && e.username === me);
@@ -123,42 +127,41 @@ export function SidePanel({
     log.filter((e) => isChat(e) && !isOwn(e, me)).length,
     !collapsed && tab === 'chat',
   );
-  // and the log's own messages (for you, from the server) that came while it was out of view
-  const unreadNotes = useUnseen(log.filter(isNote).length, !collapsed && tab === 'game') || null;
 
   const open = (next: Tab) => {
     setTab(next);
     setPref('sidePanelCollapsed', false);
   };
 
-  // another player's request in this game (to see your hand, to roll back): answered in the chat, which comes
-  // forward (the panel too, if minimised) unless a choice is open, when the chat tab counts it instead
+  // another player's request in this game (to see your hand, to roll back): answered in the notifications, which
+  // come forward (the panel too, if minimised) unless a choice is open, when their tab counts it instead
   const requests = useApp(useShallow((s) => s.userRequests.filter((r) => r.gameId === session.gameId)));
   useEffect(() => {
     useApp.setState({ requestsInChat: session.gameId });
     return () => useApp.setState({ requestsInChat: null });
   }, [session.gameId]);
-  // as a choice's tab does: the panel as it was comes back once every request is answered (the tab only if the chat
-  // still shows)
+  // as a choice's tab does: the panel as it was comes back once every request is answered (the tab only if the
+  // notifications still show)
   const seenRequests = useRef(0);
   const beforeRequest = useRef<{ tab: Tab; collapsed: boolean } | null>(null);
   useLayoutEffect(() => {
     const current = useTable.getState().sideTab;
     if (requests.length > seenRequests.current && current !== 'choose') {
       beforeRequest.current ??= { tab: current, collapsed: usePrefs.getState().sidePanelCollapsed };
-      setTab('chat');
+      setTab('alerts');
       setPref('sidePanelCollapsed', false);
     } else if (!requests.length && beforeRequest.current) {
       const { tab: back, collapsed: wasCollapsed } = beforeRequest.current;
       beforeRequest.current = null;
-      if (current === 'chat') setTab(back);
+      if (current === 'alerts') setTab(back);
       if (wasCollapsed) setPref('sidePanelCollapsed', true);
     }
     seenRequests.current = requests.length;
   }, [requests.length, setTab, setPref]);
-  const chatBadge = unread + requests.length || null;
-  /** what came in a tab while it was out of view: the log's messages for you, chat and requests */
-  const unreadOf = (key: Tab) => (key === 'game' ? unreadNotes : key === 'chat' ? chatBadge : null);
+  const alerts = log.filter(isAlert);
+  const alertCount = requests.length + alerts.length || null;
+  /** what waits in a tab: chat that came while it was out of view, the notifications not yet dealt with */
+  const unreadOf = (key: Tab) => (key === 'chat' ? unread || null : key === 'alerts' ? alertCount : null);
 
   const windows = useTable((s) => s.windows);
   // other players' hands and looked-at cards come as set and number only: the card database names them
@@ -167,8 +170,7 @@ export function SidePanel({
   );
   const zoneView = useTable((s) => s.zoneView);
   const feed = tab === 'game' || tab === 'chat';
-  const entries = feed ? log.filter((e) => (tab === 'game' ? inLog(e) && !isPinned(e) : !inLog(e))) : [];
-  const pinnedNotes = tab === 'game' ? log.filter(isPinned) : [];
+  const entries = feed ? log.filter((e) => (tab === 'game' ? inLog(e) : !inLog(e))) : [];
   // the lines you have seen in each feed (all there were when the table opened, then each as its feed shows it): as a
   // feed comes into view the ones you haven't seen rise in, one after another, and any that come while it shows rise
   // in as they arrive
@@ -179,12 +181,7 @@ export function SidePanel({
   }));
   const seenHere = tab === 'game' || tab === 'chat' ? seen[tab] : null;
   const [opened, setOpened] = useState(() => openedFeed(tab, entries, seenHere));
-  // messages closed just now, which rise into their place in the log
-  const [closedNow, setClosedNow] = useState<ReadonlySet<number>>(new Set());
-  if (opened.tab !== tab) {
-    setOpened(openedFeed(tab, entries, seenHere));
-    if (closedNow.size) setClosedNow(new Set());
-  }
+  if (opened.tab !== tab) setOpened(openedFeed(tab, entries, seenHere));
   const { old, intro } = opened.tab === tab ? opened : openedFeed(tab, entries, seenHere);
   useEffect(() => {
     if (seenHere && !collapsed) for (const e of entries) seenHere.add(e.id);
@@ -192,7 +189,9 @@ export function SidePanel({
     for (const e of log) if (isChat(e) && isOwn(e, me)) seen.chat.add(e.id);
   });
   const scroller = useFeed(entries, tab, feed);
-  const count = (key: Tab) => (key === 'stack' ? stack.length || null : key === tab ? null : unreadOf(key));
+  // the notifications' count stays while you look at them: it is what is left to deal with
+  const count = (key: Tab) =>
+    key === 'stack' ? stack.length || null : key === tab && key !== 'alerts' ? null : unreadOf(key);
 
   // minimised: a slim column of icons down the right edge
   const rail = (
@@ -213,7 +212,7 @@ export function SidePanel({
             label={key === 'stack' ? `Stack · ${stack.length}` : badge ? `${label} · ${badge} new` : label}
             onClick={() => open(key)}
             badge={badge}
-            hot={key === 'stack'}
+            hot={key === 'stack' || key === 'alerts'}
           >
             <Icon />
           </RailButton>
@@ -249,13 +248,13 @@ export function SidePanel({
                 )}
               >
                 <Icon className="size-4" />
-                {/* a count beside the icon: the stack's in gold, what is new in the log or chat in blue */}
+                {/* a count beside the icon: the stack's and the notifications' in gold, new chat in blue */}
                 {n ? (
                   <span
                     aria-label={key === 'stack' ? undefined : `${n} new`}
                     className={clsx(
                       'tabular flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold',
-                      key === 'stack' ? 'bg-accent text-on-accent' : 'bg-info text-bg-0',
+                      key === 'stack' || key === 'alerts' ? 'bg-accent text-on-accent' : 'bg-info text-bg-0',
                     )}
                   >
                     {n}
@@ -281,38 +280,6 @@ export function SidePanel({
             </button>
           </Tooltip>
         </header>
-        {/* what waits on you, pinned over the feed until answered or closed (never scrolled away): another player's
-            requests over the chat; messages for you alone and the server's over the log, read in it once closed */}
-        <Pinned
-          items={
-            tab === 'chat'
-              ? requests.map((r) => ({
-                  key: `${r.relatedUserId}:${r.message}`,
-                  node: <RequestLine request={r} />,
-                }))
-              : pinnedNotes.map((entry) => ({
-                  key: String(entry.id),
-                  node: (
-                    <div className="relative pr-7">
-                      <LogLine entry={entry} me={me} mine={mine} />
-                      <Tooltip content="Close">
-                        <button
-                          type="button"
-                          aria-label="Close"
-                          onClick={() => {
-                            setClosedNow((ids) => new Set(ids).add(entry.id));
-                            useGames.getState().closeNote(session.gameId, entry.id);
-                          }}
-                          className="absolute top-1 right-0 flex size-6 items-center justify-center rounded-sm text-fg-muted transition-colors hover:bg-white/6 hover:text-fg"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      </Tooltip>
-                    </div>
-                  ),
-                }))
-          }
-        />
         <div
           ref={scroller.ref}
           onScroll={scroller.onScroll}
@@ -345,7 +312,7 @@ export function SidePanel({
                 </AnimatePresence>
               </ol>
             ) : (
-              <p className="px-1 py-6 text-center text-xs text-fg-muted">The stack is empty.</p>
+              <EmptyTab icon={<Layers />} text="The stack is empty." />
             )
           ) : tab === 'choose' ? (
             <ChoiceCardsView key={choiceId ?? ''} session={session} />
@@ -357,18 +324,30 @@ export function SidePanel({
               selected={zoneView}
               onSelect={(id) => useTable.setState({ zoneView: id })}
             />
+          ) : tab === 'alerts' ? (
+            <Notifications
+              requests={requests}
+              notes={alerts}
+              me={me}
+              mine={mine}
+              onDismiss={(id) => useGames.getState().closeNote(session.gameId, id)}
+            />
           ) : tab === 'hints' ? (
             session.game ? (
               <CardHintsView game={session.game} />
             ) : null
+          ) : tab === 'game' && !entries.length ? (
+            <EmptyTab icon={<ScrollText />} text="Nothing has happened yet." />
+          ) : tab === 'chat' && !entries.length ? (
+            <EmptyTab icon={<MessageSquare />} text="No messages yet." />
           ) : (
             <>
               {scroller.earlier}
               {scroller.shown.map((entry) => (
-                // a line that comes while the feed is open rises in (a closed message too, into its place)
+                // a line that comes while the feed is open rises in
                 <div
                   key={entry.id}
-                  className={!old.has(entry.id) || closedNow.has(entry.id) ? 'animate-rise-in' : undefined}
+                  className={!old.has(entry.id) ? 'animate-rise-in' : undefined}
                   style={riseDelay(intro.indexOf(entry.id))}
                 >
                   <LogLine entry={entry} me={me} mine={mine} />
@@ -392,8 +371,8 @@ export function SidePanel({
 }
 
 /**
- * A request in the chat (USER_REQUEST_DIALOG): its message over its buttons, each answering with its PlayerAction as
- * the old client's dialog did; the rule gold, pinned over the chat until it is answered.
+ * A request in the notifications (USER_REQUEST_DIALOG): its message over its buttons, each answering with its
+ * PlayerAction as the old client's dialog did; the rule gold, kept until it is answered.
  */
 function RequestLine({ request }: { request: UserRequestMessage }) {
   return (
@@ -401,7 +380,7 @@ function RequestLine({ request }: { request: UserRequestMessage }) {
       caption={['Request', request.relatedUserName]}
       color="var(--color-accent)"
       className="text-fg [&_b]:font-semibold"
-      text={request.message}
+      text={requestText(request).message}
     >
       <div className="mt-1.5 mb-0.5 flex gap-1.5">
         {requestButtons(request).map(([text, action], i) => (
@@ -409,7 +388,8 @@ function RequestLine({ request }: { request: UserRequestMessage }) {
             key={text}
             size="sm"
             variant={i === 0 ? 'primary' : 'secondary'}
-            className="flex-1"
+            // the first button (Accept) is the main one, on the right, as in every dialog
+            className={clsx('flex-1', i === 0 && 'order-last')}
             onClick={() => answerRequest(request, action)}
           >
             {text}
@@ -417,6 +397,16 @@ function RequestLine({ request }: { request: UserRequestMessage }) {
         ))}
       </div>
     </ChatLine>
+  );
+}
+
+/** a tab with nothing in it: its icon, faint, over a word on it */
+function EmptyTab({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-xs text-fg-muted [&>svg]:size-5 [&>svg]:opacity-60">
+      {icon}
+      <p>{text}</p>
+    </div>
   );
 }
 
@@ -437,30 +427,90 @@ const MAX_INTRO = 6;
 const riseDelay = (n: number) =>
   n > 0 ? { animationDelay: `${n * 60}ms`, animationFillMode: 'backwards' as const } : undefined;
 
-/** pinned items over a feed: the box opens and closes with them, each one grows in and folds away */
-function Pinned({ items }: { items: { key: string; node: ReactNode }[] }) {
+/**
+ * The notifications, oldest first and the newest at the bottom (the tab scrolls to each as it comes): requests waiting
+ * on your answer and messages for you alone and the server's, each message dismissed with its ×; each grows in and
+ * folds away.
+ */
+function Notifications({
+  requests,
+  notes,
+  me,
+  mine,
+  onDismiss,
+}: {
+  requests: UserRequestMessage[];
+  notes: LogEntry[];
+  me: string | null;
+  mine: string;
+  onDismiss: (id: number) => void;
+}) {
+  const end = useRef<HTMLSpanElement>(null);
+  const total = requests.length + notes.length;
+  const shown = useRef(total);
+  useEffect(() => {
+    const grew = total > shown.current;
+    shown.current = total;
+    if (!grew) return;
+    // once the new one has grown in (fold), so the scroll reaches its foot
+    const later = window.setTimeout(
+      () => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }),
+      260,
+    );
+    return () => window.clearTimeout(later);
+  }, [total]);
   const fold = {
     initial: { height: 0, opacity: 0 },
     animate: { height: 'auto', opacity: 1 },
     exit: { height: 0, opacity: 0 },
     transition: { duration: 0.24, ease: [0.2, 0, 0, 1] as const },
   };
+  if (!total) return <EmptyTab icon={<Bell />} text="Nothing waiting." />;
+  // in the order they came (a message's time is when it reached the log)
+  const items = [
+    ...requests.map((r) => ({ at: requestTime(r), request: r, note: null })),
+    ...notes.map((e) => ({ at: e.time ? Date.parse(e.time) : 0, request: null, note: e })),
+  ].sort((a, b) => a.at - b.at);
   return (
-    <AnimatePresence initial={false}>
-      {items.length ? (
-        <motion.div key="pinned" {...fold} className="shrink-0 overflow-hidden border-b border-line">
-          <div className="flex max-h-[45vh] flex-col overflow-y-auto px-2.5 py-1.5 text-[12.5px] leading-relaxed">
-            <AnimatePresence initial={false}>
-              {items.map((item) => (
-                <motion.div key={item.key} {...fold} className="shrink-0 overflow-hidden">
-                  {item.node}
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </motion.div>
+    <div className="flex flex-col px-0.5 text-[12.5px] leading-relaxed">
+      {notes.length > 1 ? (
+        <div className="flex justify-end pb-1">
+          <Button size="sm" variant="ghost" onClick={() => notes.forEach((n) => onDismiss(n.id))}>
+            Dismiss all
+          </Button>
+        </div>
       ) : null}
-    </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {items.map(({ request, note }) =>
+          request ? (
+            <motion.div
+              key={`r:${request.relatedUserId}:${request.message}`}
+              {...fold}
+              className="shrink-0 overflow-hidden"
+            >
+              <RequestLine request={request} />
+            </motion.div>
+          ) : (
+            <motion.div key={note!.id} {...fold} className="shrink-0 overflow-hidden">
+              <div className="relative pr-7">
+                <LogLine entry={note!} me={me} mine={mine} />
+                <Tooltip content="Dismiss">
+                  <button
+                    type="button"
+                    aria-label="Dismiss"
+                    onClick={() => onDismiss(note!.id)}
+                    className="absolute top-1 right-0 flex size-6 items-center justify-center rounded-sm text-fg-muted transition-colors hover:bg-white/6 hover:text-fg"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </Tooltip>
+              </div>
+            </motion.div>
+          ),
+        )}
+      </AnimatePresence>
+      <span ref={end} />
+    </div>
   );
 }
 

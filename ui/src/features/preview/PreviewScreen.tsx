@@ -1,7 +1,7 @@
 /**
  * Fixture-driven previews of key screens. Game actions in a preview go nowhere (no game on the server).
  */
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { GameTable } from '@/features/game/GameScreen';
 import { HomeScreen } from '@/features/home/HomeScreen';
 import { PreviewLobby } from './lobbyFixtures';
@@ -11,7 +11,8 @@ import { PreviewTournament } from './tournamentFixtures';
 import { HOST_FIXTURES } from './hostFixtureData';
 import { PreviewHost } from './hostFixtures';
 import { useApp } from '@/state/app';
-import { useGames, type GameSession, type NoteType } from '@/state/games';
+import { usePrefs } from '@/state/prefs';
+import { handShownNote, showUserMessage, useGames, type GameSession, type NoteType } from '@/state/games';
 import { PermanentSheet } from './PermanentSheet';
 import { PromptSheet } from './PromptSheet';
 import { ErrorBoundary } from '@/features/shell/ErrorBoundary';
@@ -33,7 +34,9 @@ import {
   type PreviewSession,
 } from './fixtures';
 import { PRINTINGS, type PrintingName } from './printings';
-import type { PermanentView, PlayerView } from '@/bridge/types';
+import type { PermanentView, PlayerView, UserRequestMessage } from '@/bridge/types';
+import { Button } from '@/components/ui/primitives';
+import { useTable } from '@/features/game/table-store';
 
 const logIdName = (p: PermanentView) => logName(p, true);
 
@@ -149,6 +152,9 @@ const SCREENS: Record<string, string> = {
   'msg-personal': 'Messages — a game message for you',
   'msg-error': 'Messages — a game error with its log',
   'msg-request': 'Messages — another player asks to see your hand',
+  'msg-hand-shown': 'Messages — another player lets you see their hand (Notifications)',
+  'game-start': 'Game table — just begun: the empty stack, log, chat and notifications',
+  'msg-notifications': 'Messages — every kind of notification, sent when you click (interactive)',
   'msg-rollback': 'Messages — another player asks to roll back a turn',
   'msg-reconnect': 'Messages — connection lost, reconnect?',
   ...Object.fromEntries(Object.entries(HOST_FIXTURES).map(([key, { label }]) => [key, label])),
@@ -170,6 +176,8 @@ export function PreviewScreen({ screen }: { screen: string }) {
     }
     const s = previewGame();
     if (screen === 'game-busy') return busy(quiet(s));
+    // a game just begun: nothing on the stack, in the log, in the chat or waiting in the notifications
+    if (screen === 'game-start') return { ...quiet(s), log: [] };
     const opp = s.game!.players[1]!;
     if (screen === 'game-target') {
       const dragon = Object.values(opp.battlefield).find((p) => p.name === 'Shivan Dragon')!;
@@ -1152,24 +1160,162 @@ function usePreviewGameEnd(screen: string, session: PreviewSession | null) {
   }, [screen, session]);
 }
 
+/** another player's request, from Mizzix at the preview table (answered in its notifications) */
+const PREVIEW_REQUEST = {
+  windowSizeRatio: 1,
+  relatedUserId: '6a0c2f8e-1b7d-4c35-9a51-3f2e8d4b7c10',
+  relatedUserName: 'Mizzix',
+  matchId: '',
+  tournamentId: '',
+  gameId: 'preview-game',
+  roomId: '',
+  tableId: '',
+  button3Text: '',
+  button3Action: null as never,
+};
+
+/** USER_REQUEST_DIALOG's two requests, as GameSessionPlayer words them */
+const handRequest = (name: string, id: string): UserRequestMessage => ({
+  ...PREVIEW_REQUEST,
+  relatedUserId: id,
+  relatedUserName: name,
+  title: 'User request',
+  message: `Allow user <b>${name}</b> for this match to see your hand cards?<br>(You can revoke this every time using related popup menu item of your battlefield.)`,
+  button1Text: 'Accept',
+  button1Action: 'ADD_PERMISSION_TO_SEE_HAND_CARDS',
+  button2Text: 'Reject',
+  button2Action: null as never,
+});
+const rollbackRequest = (name: string, id: string): UserRequestMessage => ({
+  ...PREVIEW_REQUEST,
+  relatedUserId: id,
+  relatedUserName: name,
+  title: `Request by ${name}`,
+  message: 'Allow rollback to the start of the previous turn?',
+  button1Text: 'Accept',
+  button1Action: 'ADD_PERMISSION_TO_ROLLBACK_TURN',
+  button2Text: 'Deny',
+  button2Action: 'DENY_PERMISSION_TO_ROLLBACK_TURN',
+});
+
+/** the players the senders take turns at being, so each request is a new one */
+const SENDERS = [
+  ['Mizzix', '6a0c2f8e-1b7d-4c35-9a51-3f2e8d4b7c10'],
+  ['Lyra', '0b8f4c1e-6a2d-4e9f-8c37-5d1a2b3c4e5f'],
+  ['Urza', '9d3e7a5b-2c4f-4b8a-9e61-7f0a1b2c3d4e'],
+] as const;
+
+/**
+ * The interactive notifications preview: a button for each kind of notification a game can bring, each sent the way
+ * the real one comes (a request through the request queue, an answer from the server through showUserMessage, a note
+ * through the log), into the bell tab, which shows.
+ */
+function NotificationSender({ gameId }: { gameId: string }) {
+  const [n, setN] = useState(0);
+  useLayoutEffect(() => {
+    useTable.setState({ sideTab: 'alerts' });
+    usePrefs.getState().set('sidePanelCollapsed', false);
+    return () => useApp.setState({ userRequests: [] });
+  }, []);
+  const sender = SENDERS[n % SENDERS.length]!;
+  const send = (go: (name: string, id: string) => void) => {
+    go(sender[0], sender[1]);
+    setN((x) => x + 1);
+  };
+  const turn = useGames.getState().games[gameId]?.game?.turn ?? 7;
+  const note = (type: NoteType, message: string) =>
+    useGames.getState().appendNote(gameId, type, message, turn);
+  const kinds: [string, string, () => void][] = [
+    [
+      'Asks to see your hand',
+      'A request: Accept or Reject',
+      () => send((name, id) => useApp.getState().pushUserRequest(handRequest(name, id))),
+    ],
+    [
+      'Asks to roll back a turn',
+      'A request: Accept or Deny',
+      () => send((name, id) => useApp.getState().pushUserRequest(rollbackRequest(name, id))),
+    ],
+    [
+      'Lets you see their hand',
+      'Your request was accepted',
+      () => send((name) => note('PERSONAL', handShownNote(name))),
+    ],
+    [
+      'Won’t take hand requests',
+      'Your request was refused',
+      () =>
+        send((name) =>
+          showUserMessage(
+            'Request to show hand cards',
+            `Player ${name} does not allow to request to show hand cards!`,
+          ),
+        ),
+    ],
+    [
+      'You can already see it',
+      'You asked for a hand you can see',
+      () =>
+        send((name) =>
+          showUserMessage(
+            'Request to show hand cards',
+            `You can see already the hand cards of player ${name}!`,
+          ),
+        ),
+    ],
+    [
+      'A game message for you',
+      'Only you see it (informPlayer)',
+      () => note('PERSONAL', 'The random card from your hand shown to Mizzix is Lightning Bolt'),
+    ],
+    [
+      'A server message',
+      'To everyone on the server',
+      () =>
+        note(
+          'SERVER',
+          'The server will restart in <b>10 minutes</b> for maintenance. Finish your games; tables in progress will be lost.',
+        ),
+    ],
+  ];
+  return (
+    <div className="fixed bottom-24 left-4 z-30 flex w-64 flex-col gap-1 rounded-xl bg-bg-2/95 p-3 shadow-pop ring-1 ring-line-strong backdrop-blur">
+      <span className="px-1 pb-1 text-[11px] font-semibold tracking-[0.12em] text-fg-muted uppercase">
+        Send a notification
+      </span>
+      {kinds.map(([label, hint, go]) => (
+        <button
+          key={label}
+          type="button"
+          onClick={go}
+          className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 text-left hover:bg-white/6"
+        >
+          <span className="text-sm text-fg">{label}</span>
+          <span className="text-xs text-fg-muted">{hint}</span>
+        </button>
+      ))}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="mt-1"
+        onClick={() => {
+          useApp.setState((a) => ({ userRequests: a.userRequests.filter((r) => r.gameId !== gameId) }));
+          for (const e of useGames.getState().logs[gameId] ?? [])
+            if ((e.type === 'PERSONAL' || e.type === 'SERVER') && !e.closed)
+              useGames.getState().closeNote(gameId, e.id);
+        }}
+      >
+        Clear all
+      </Button>
+    </div>
+  );
+}
+
 /** app-level messages are store state too; the previews fill it over a quiet duel */
 function usePreviewMessages(screen: string) {
   useEffect(() => {
     if (!screen.startsWith('msg-')) return;
     const app = useApp.getState();
-    const request = {
-      windowSizeRatio: 1,
-      relatedUserId: '6a0c2f8e-1b7d-4c35-9a51-3f2e8d4b7c10',
-      relatedUserName: 'Mizzix',
-      matchId: '',
-      tournamentId: '',
-      // the preview table's game: answered in its chat
-      gameId: 'preview-game',
-      roomId: '',
-      tableId: '',
-      button3Text: '',
-      button3Action: null as never,
-    };
     switch (screen) {
       case 'msg-notices':
         app.notify({
@@ -1198,27 +1344,10 @@ function usePreviewMessages(screen: string) {
         );
         break;
       case 'msg-request':
-        app.pushUserRequest({
-          ...request,
-          title: 'User request',
-          message:
-            'Allow user <b>Mizzix</b> for this match to see your hand cards?<br>(You can revoke this every time using related popup menu item of your battlefield.)',
-          button1Text: 'Accept',
-          button1Action: 'ADD_PERMISSION_TO_SEE_HAND_CARDS',
-          button2Text: 'Reject',
-          button2Action: null as never,
-        });
+        app.pushUserRequest(handRequest('Mizzix', PREVIEW_REQUEST.relatedUserId));
         break;
       case 'msg-rollback':
-        app.pushUserRequest({
-          ...request,
-          title: 'Request by Mizzix',
-          message: 'Allow rollback to the start of the previous turn?',
-          button1Text: 'Accept',
-          button1Action: 'ADD_PERMISSION_TO_ROLLBACK_TURN',
-          button2Text: 'Deny',
-          button2Action: 'DENY_PERMISSION_TO_ROLLBACK_TURN',
-        });
+        app.pushUserRequest(rollbackRequest('Mizzix', PREVIEW_REQUEST.relatedUserId));
         break;
       case 'msg-reconnect':
         useApp.setState({ reconnectOffer: { keepMySessionActive: true }, serverLabel: 'XMage.de' });
@@ -1238,6 +1367,8 @@ function usePreviewMessages(screen: string) {
 const PREVIEW_NOTES: Record<string, [NoteType, string, number?]> = {
   // one the server sends only you (game.informPlayer, as Urza's Bauble's reveal)
   'msg-personal': ['PERSONAL', 'The random card from your hand shown to Mizzix is Lightning Bolt', 7],
+  // Archmage: another player accepted your request to see their hand
+  'msg-hand-shown': ['PERSONAL', handShownNote('Mizzix'), 7],
   'msg-server': [
     'SERVER',
     'The server will restart in <b>10 minutes</b> for maintenance. Finish your games; tables in progress will be lost.',
@@ -1341,6 +1472,7 @@ function PreviewPage({
     return logged ? (
       <>
         <GameTable session={session} onClose={() => (location.hash = '#/preview')} />
+        {screen === 'msg-notifications' ? <NotificationSender gameId={session.gameId} /> : null}
         {screen === 'pop-concede' || screen === 'pop-concede-match' ? <TourConfirm screen={screen} /> : null}
       </>
     ) : null;

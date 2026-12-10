@@ -21,7 +21,7 @@ export interface StaleWindow {
   cards: CardsView;
 }
 
-export type SidePanelTab = 'stack' | 'game' | 'chat' | 'zones' | 'hints' | 'choose';
+export type SidePanelTab = 'stack' | 'game' | 'chat' | 'zones' | 'hints' | 'alerts' | 'choose';
 
 export type SkipMode = 'nextTurn' | 'endStep' | 'main' | 'yourTurn' | 'stack' | 'endBeforeYourTurn';
 

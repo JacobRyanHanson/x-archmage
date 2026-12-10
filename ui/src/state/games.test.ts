@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CallbackPayload } from '@/bridge/types';
 import { previewGame } from '@/features/preview/fixtures';
 import { useApp } from './app';
-import { shareEqual, useGames } from './games';
+import { handShownNote, shareEqual, showUserMessage, useGames } from './games';
 
 const GAME = 'g-1';
 const gv = () => previewGame().game!;
@@ -234,7 +234,7 @@ describe('games store: LastGameData contract (§1.3, §2)', () => {
     expect(useGames.getState().appendChat('other-chat', line as never)).toBe(false);
   });
 
-  it('a message for you alone is a line in the log, pinned until closed, not a box', () => {
+  it('a message for you alone is a line in the log, in the notifications until dismissed, not a box', () => {
     useGames
       .getState()
       .handle(
@@ -252,6 +252,40 @@ describe('games store: LastGameData contract (§1.3, §2)', () => {
     );
     useGames.getState().closeNote(GAME, log[1]!.id);
     expect(useGames.getState().logs[GAME]![1]!.closed).toBe(true);
+  });
+
+  it("another player's hand coming with the game (a request accepted) is a note for you, once", () => {
+    const hand = { cards: {} };
+    const notes = () => useGames.getState().logs[GAME]?.filter((e) => e.type === 'PERSONAL') ?? [];
+    // a hand already shown when the table opens is no news
+    useGames.getState().handle(cb('GAME_INIT', { ...gv(), watchedHands: { Lyra: hand } }));
+    useGames.getState().handle(cb('GAME_UPDATE', { ...gv(), watchedHands: { Lyra: hand } }, 2));
+    expect(notes()).toEqual([]);
+    useGames.getState().handle(cb('GAME_UPDATE', { ...gv(), watchedHands: { Lyra: hand, Mizzix: hand } }, 3));
+    useGames.getState().handle(cb('GAME_UPDATE', { ...gv(), watchedHands: { Lyra: hand, Mizzix: hand } }, 4));
+    expect(notes().map((e) => e.message)).toEqual([handShownNote('Mizzix')]);
+  });
+
+  it('an answer to your hand request goes to the notifications of the game on screen, with its turn', () => {
+    useGames.getState().handle(cb('GAME_UPDATE', { ...gv(), turn: 7 }));
+    useApp.setState({ requestsInChat: GAME, messageDialogs: [] });
+    showUserMessage('Request to show hand cards', 'You can see already the hand cards of player Lyra!');
+    const note = useGames.getState().logs[GAME]!.at(-1)!;
+    expect(note).toMatchObject({
+      type: 'PERSONAL',
+      turnInfo: 'T7',
+      message: 'You can already see the hand of player Lyra!',
+    });
+    // with no game on screen, a box as before
+    useApp.setState({ requestsInChat: null });
+    showUserMessage(
+      'Request to show hand cards',
+      'Player Lyra does not allow to request to show hand cards!',
+    );
+    expect(useApp.getState().messageDialogs.at(-1)).toMatchObject({
+      title: 'Request to show hand',
+      message: 'Player Lyra does not allow requests to see their hand!',
+    });
   });
 });
 

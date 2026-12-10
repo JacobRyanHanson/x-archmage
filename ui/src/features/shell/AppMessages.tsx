@@ -17,7 +17,7 @@ import type { UserRequestMessage } from '@/bridge/types';
 import { RichText } from '@/components/mtg/RichText';
 import { Button, Dialog, Tooltip } from '@/components/ui/primitives';
 import { useApp, type Notice } from '@/state/app';
-import { answerRequest, requestButtons } from './requests';
+import { answerRequest, requestButtons, requestText } from './requests';
 import { reconnect } from '@/state/session';
 
 export function AppMessages() {
@@ -166,7 +166,7 @@ function RequestDialog({ request }: { request: UserRequestMessage }) {
       open
       onOpenChange={() => undefined}
       dismissible={false}
-      title={request.title || 'Request'}
+      title={requestText(request).title}
       width="sm"
       footer={buttons.map(([text, action], i) => (
         // the first button (Accept) is the main one, on the right; the others are quieter, to its left
@@ -182,7 +182,7 @@ function RequestDialog({ request }: { request: UserRequestMessage }) {
       ))}
     >
       <div className="text-sm leading-relaxed text-fg-2 [&_b]:font-semibold [&_b]:text-fg">
-        <RichText text={request.message} />
+        <RichText text={requestText(request).message} />
       </div>
     </Dialog>
   );
