@@ -42,13 +42,13 @@ export function PlayersList() {
                 (user.infoPing ? ` Ping ${user.infoPing}.` : '')
               }
             >
-              <div className="flex h-7 items-center gap-2 rounded-sm px-2 text-[13px] hover:bg-white/[0.04]">
-                <span className="flex w-5 shrink-0 justify-center text-sm leading-none" aria-hidden>
+              <div className="flex h-9 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-white/[0.04]">
+                <span className="flex w-6 shrink-0 justify-center text-base leading-none" aria-hidden>
                   <PlayerAvatar
                     name={user.userName}
                     isMe={user.userName === me}
                     fallback={flagEmoji(user.flagName)}
-                    className="size-5"
+                    className="size-6"
                   />
                 </span>
                 <span
@@ -57,7 +57,7 @@ export function PlayersList() {
                   {user.userName}
                 </span>
                 {user.infoGames ? (
-                  <span className="ml-auto truncate pl-2 text-2xs text-fg-muted">
+                  <span className="ml-auto truncate pl-2 text-xs text-fg-muted">
                     {sentenceCase(user.infoGames)}
                   </span>
                 ) : null}
