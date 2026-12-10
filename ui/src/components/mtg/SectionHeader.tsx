@@ -28,11 +28,14 @@ const Category = ({ text }: { text: string }) => (
 /**
  * Pinned to the top of the scrolling area while its section scrolls by, the next section's heading pushing it out
  * (it sticks within its section). Its background hides the cards passing under it: the pane's (paneBg), opaque.
+ * Below a pinned row above the cards (the deck editor's column headings), --pinned-top is that row's height.
  */
 export function SectionHeader({ category, count }: { category: string; count: number }) {
   return (
-    <div className={clsx('sticky top-0 z-10 pb-2.5', paneBg)}>
+    <div className={clsx('sticky top-[var(--pinned-top,0px)] z-10 pb-2.5', paneBg)}>
+      {/* centred between two rules: ——— Artifact, Creature 1 ——— */}
       <div className="flex h-6 items-center gap-2">
+        <span aria-hidden className="h-px min-w-4 flex-1 bg-line" />
         <Category text={category || 'Cards'} />
         <Count n={count} />
         <span aria-hidden className="h-px min-w-4 flex-1 bg-line" />

@@ -10,22 +10,29 @@
  */
 import clsx from 'clsx';
 import { FlipHorizontal2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import { CARD_ROUNDED } from '@/components/mtg/cardGeometry';
 import { CardImage } from '@/components/mtg/CardImage';
 import { CardPiles } from '@/components/mtg/CardPiles';
 import {
-  GRID_SORTS,
   pileSummary,
   sortIntoPiles,
+  sortKeysOf,
   type SortableCard,
-  type SortBy,
+  type SortKey,
 } from '@/components/mtg/cardSort';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
-import { paneBg, toolbarSelect } from '@/components/ui/classes';
+import { paneBg } from '@/components/ui/classes';
 import { useKeptScroll } from '@/lib/useKeptScroll';
-import { Select } from '@/components/ui/primitives';
 import type { DeckGridSettings } from '@/state/prefs';
 import { lookupPrinting, setNumberKey, useCatalog } from '@/state/catalog';
 import { observeSize } from '../game/resize';
@@ -33,8 +40,8 @@ import { shortcutOf } from '@/state/hotkeys';
 import { otherSideOf, usePreviewSide } from './previewSide';
 import { land, launch, pressCard, registerDropTarget, useDeckDrag } from './deckDrag';
 import type { DeckCard, Zone } from './editor-store';
-import { CardCells, CardTableHeader, CardTableRow } from './CardTable';
-import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
+import { CardCells, CardTableHeader, CardTableRow, TABLE_HEADER } from './CardTable';
+import { ToggleChip, ViewToggle } from './ToolbarControls';
 
 /** the cards a click or drag takes: one card (cards view), or a name's copies (list view) */
 interface Group {
@@ -53,6 +60,13 @@ function groupBy(cards: DeckCard[], keyOf: (c: DeckCard) => string): Group[] {
   return [...groups.values()];
 }
 
+/** each card with how many of its name the cards have, for the sort by copies (the list's # column) */
+function copiesOf(cards: DeckCard[]): Map<DeckCard, SortableCard> {
+  const copies = new Map<string, number>();
+  for (const c of cards) copies.set(nameKey(c), (copies.get(nameKey(c)) ?? 0) + 1);
+  return new Map(cards.map((c) => [c, { ...sortable(c), copies: copies.get(nameKey(c)) }]));
+}
+
 const printingKey = (c: DeckCard) => setNumberKey(c.setCode, c.cardNumber);
 const nameKey = (c: DeckCard) => sortable(c).name || printingKey(c);
 
@@ -67,6 +81,8 @@ const sortable = (c: DeckCard): SortableCard =>
     rules: [],
     rarity: null,
     colors: '',
+    set: c.setCode,
+    number: c.cardNumber,
   };
 
 /** a validator names split and double-faced cards either way: the face, or "A // B" */
@@ -137,10 +153,12 @@ export function DeckGrid({
     report();
     return observeSize(el, report);
   }, [onHeaderHeight]);
-  const { sortBy, view } = settings;
+  const { view } = settings;
   // grids saved before the Piles option have none: piled, as they were
   const piles = settings.piles ?? true;
-  const descending = settings.descending ?? false;
+  // set from the list's column headers; the cards view piles by the first key
+  const sort = sortKeysOf(settings);
+  const setSort = (next: SortKey[]) => onSettings({ ...settings, sort: next });
   const scroll = useKeptScroll<HTMLDivElement>(scrollKey);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the card right-clicked for the menu (null: the grid's empty space) */
@@ -167,6 +185,10 @@ export function DeckGrid({
     [cards],
   );
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c] as const)), [cards]);
+  // sorting by copies (the list's # column) needs each card's count of its name; else the catalog's card as it is
+  const byCopies = sort.some((k) => k.by === 'Copies');
+  const withCopies = byCopies ? copiesOf(cards) : null; // the compiler memoizes it
+  const sortCard = (c: DeckCard) => withCopies?.get(c) ?? sortable(c);
   const live = [...selected].filter((id) => byId.has(id));
 
   const isSelected = (g: Group) => g.cards.some((c) => selected.has(c.id));
@@ -226,7 +248,7 @@ export function DeckGrid({
   // headings, stacked in columns with Piles on, side by side with it off
   const cardsView = () => (
     <CardPiles
-      piles={sortIntoPiles(ordered, sortable, sortBy, true, descending)}
+      piles={sortIntoPiles(ordered, sortCard, sort, true)}
       stacked={piles}
       keyOf={(c) => c.id}
       cardWidth={cardWidth}
@@ -263,14 +285,13 @@ export function DeckGrid({
   // the list view: the search results' table (CardTable), in the sort's order, a row per card name with its count
   const listView = () => {
     const groups = groupBy(
-      sortIntoPiles(ordered, sortable, sortBy, true, descending).flatMap((pile) => pile.cards),
+      sortIntoPiles(ordered, sortCard, sort, true).flatMap((pile) => pile.cards),
       nameKey,
     );
     if (!groups.length) return empty;
     return (
-      // wide enough for the names; a narrow pane scrolls sideways
+      // as wide as the headings over it
       <div className="min-w-[64rem]">
-        <CardTableHeader counted className={clsx('sticky top-0 z-10', paneBg)} />
         {groups.map((g) => (
           <CardTableRow
             key={g.key}
@@ -309,28 +330,20 @@ export function DeckGrid({
             {/* the controls always on their own line under the title, from the left */}
             <span aria-hidden className="basis-full" />
             <div className="flex flex-wrap items-center gap-2">
-              <Select<SortBy>
-                value={sortBy}
-                onChange={(v) => onSettings({ ...settings, sortBy: v })}
-                options={GRID_SORTS}
-                ariaLabel={`Sort the ${title.toLowerCase()} by`}
-                className={toolbarSelect}
-              />
-              <SortDirection
-                descending={descending}
-                onChange={(d) => onSettings({ ...settings, descending: d })}
-              />
               <ViewToggle<'cards' | 'list'>
                 value={view}
                 list="list"
                 cards="cards"
                 onChange={(v) => onSettings({ ...settings, view: v })}
               />
-              {view === 'cards' ? (
-                <ToggleChip on={piles} onClick={() => onSettings({ ...settings, piles: !piles })}>
-                  Piles
-                </ToggleChip>
-              ) : null}
+              {/* the cards' option; kept in place (hidden) over the list, so switching views moves nothing */}
+              <ToggleChip
+                on={piles}
+                hidden={view !== 'cards'}
+                onClick={() => onSettings({ ...settings, piles: !piles })}
+              >
+                Piles
+              </ToggleChip>
             </div>
           </div>
         </div>
@@ -350,7 +363,21 @@ export function DeckGrid({
               onPick(null);
             }}
           >
-            {view === 'list' ? listView() : cardsView()}
+            {/* the column headings over the list and the cards alike, pinned: they sort both (the cards' piles are
+                the first key's), and switching views moves nothing. Wide enough for the names; a narrow pane
+                scrolls sideways */}
+            <CardTableHeader
+              counted
+              sort={sort}
+              onSort={setSort}
+              className={clsx('sticky top-0 z-20 min-w-[64rem]', paneBg)}
+            />
+            {view === 'list' ? (
+              listView()
+            ) : (
+              // the piles' headings pin under the column headings
+              <div style={{ '--pinned-top': `${TABLE_HEADER}px` } as CSSProperties}>{cardsView()}</div>
+            )}
           </div>
         }
       >

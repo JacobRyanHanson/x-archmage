@@ -1,5 +1,5 @@
 import { AVATAR_IDS, isAvatarId } from '@/components/mtg/avatars';
-import type { SortBy } from '@/components/mtg/cardSort';
+import type { SortBy, SortKey } from '@/components/mtg/cardSort';
 import { DEFAULT_ALT_HOTKEYS, DEFAULT_HOTKEYS, type HotkeyId, type KeyBinding } from './hotkeyDefaults';
 import type { ProfanityLevel } from './profanity';
 import { create } from 'zustand';
@@ -52,12 +52,15 @@ export type TableBackground = (typeof BUILT_IN_TABLES)[number] | `custom:${strin
 
 /** Purely visual and local preferences. Server-relevant settings live in `userData` and are sent as-is. */
 export interface DeckGridSettings {
+  /** the sort's keys in turn, set from the list's column headers (sortKeysOf reads older settings) */
+  sort?: SortKey[];
+  /** the one sort kept before sorts by several keys */
   sortBy: SortBy;
   /** card images in columns, or a deck list */
   view: 'cards' | 'list';
   /** the card images in a column per category, or side by side in the sort's order */
   piles: boolean;
-  /** the sort's order reversed */
+  /** the one sort's order reversed, before sorts by several keys */
   descending: boolean;
 }
 

@@ -70,13 +70,67 @@ final class Legality {
     private Legality() {
     }
 
+    /**
+     * The validators too slow to wait for on every change: Historical Type 2 checks the deck once per past Standard
+     * (~0.5 s, where all the others together take a few ms). {@link #quick} leaves them pending; {@link #slow}
+     * checks only them.
+     */
+    private static final Set<Class<? extends DeckValidator>> SLOW = Set.of(HistoricalType2.class);
+
+    /** the slow labels of the last few decks checked, by the deck's cards: moving a card and back is instant */
+    private static final int SLOW_CACHE_SIZE = 16;
+    private static final Map<String, List<Map<String, Object>>> SLOW_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<String, List<Map<String, Object>>>(SLOW_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, List<Map<String, Object>>> eldest) {
+                    return size() > SLOW_CACHE_SIZE;
+                }
+            });
+
     /** every label's result: the validators, then the EDH power level, then brackets 1-5 */
     static List<Map<String, Object>> check(DeckCardLists lists) throws GameException {
-        // the editor's cards are mocks; validation needs real cards (DeckLegalityPanel.validateDeck)
+        return labels(lists, true);
+    }
+
+    /** {@link #check}, the slow validators' labels pending (state "pending") unless already known for these cards */
+    static List<Map<String, Object>> quick(DeckCardLists lists) throws GameException {
+        return labels(lists, false);
+    }
+
+    /** the slow validators' labels alone, in order */
+    static List<Map<String, Object>> slow(DeckCardLists lists) throws GameException {
+        String key = deckKey(lists);
+        List<Map<String, Object>> known = SLOW_CACHE.get(key);
+        if (known != null) {
+            return known;
+        }
         Deck deck = Deck.load(lists, true, false);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Supplier<DeckValidator> supplier : VALIDATORS) {
-            result.add(validate(supplier.get(), deck));
+            DeckValidator validator = supplier.get();
+            if (SLOW.contains(validator.getClass())) {
+                result.add(validate(validator, deck));
+            }
+        }
+        SLOW_CACHE.put(key, result);
+        return result;
+    }
+
+    private static List<Map<String, Object>> labels(DeckCardLists lists, boolean all) throws GameException {
+        // the editor's cards are mocks; validation needs real cards (DeckLegalityPanel.validateDeck)
+        Deck deck = Deck.load(lists, true, false);
+        List<Map<String, Object>> known = all ? null : SLOW_CACHE.get(deckKey(lists));
+        List<Map<String, Object>> result = new ArrayList<>();
+        int slowAt = 0;
+        for (Supplier<DeckValidator> supplier : VALIDATORS) {
+            DeckValidator validator = supplier.get();
+            if (all || !SLOW.contains(validator.getClass())) {
+                result.add(validate(validator, deck));
+            } else if (known != null) {
+                result.add(known.get(slowAt++));
+            } else {
+                result.add(pending(validator));
+            }
         }
         result.add(powerLevel(deck));
         Brackets found = new Brackets(deck);
@@ -84,6 +138,29 @@ final class Legality {
             result.add(found.label(level));
         }
         return result;
+    }
+
+    /** a slow validator's label until {@link #slow} answers */
+    private static Map<String, Object> pending(DeckValidator validator) {
+        Map<String, Object> label = new LinkedHashMap<>();
+        label.put("kind", "format");
+        label.put("name", validator.getShortName());
+        label.put("title", validator.getName());
+        label.put("state", "pending");
+        label.put("errors", List.of());
+        label.put("cards", List.of());
+        return label;
+    }
+
+    /** the deck's cards (main and sideboard, in any order): what a validator's result depends on */
+    private static String deckKey(DeckCardLists lists) {
+        return Stream.of(lists.getCards(), lists.getSideboard())
+                .map(cards -> cards.stream()
+                        .map(c -> c.getAmount() + "x" + c.getCardName() + "|" + c.getSetCode() + "|"
+                                + c.getCardNumber())
+                        .sorted()
+                        .collect(Collectors.joining(";")))
+                .collect(Collectors.joining("//"));
     }
 
     /** LegalityLabel.validateDeck */

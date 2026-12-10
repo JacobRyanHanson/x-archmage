@@ -44,7 +44,7 @@ describe('legality', () => {
   it('shows the panel at once and fills it with the bridge result for the deck as it is', async () => {
     const done = validateDeck('E');
     expect(useLegality.getState().byEditor.E?.status).toBe('loading');
-    expect(calls[0]?.[0]).toBe('legality');
+    expect(calls[0]?.[0]).toBe('legalityQuick');
     expect(calls[0]?.[1]).toMatchObject({ name: 'Mice', cards: [{ cardName: 'BLB-1', setCode: 'BLB' }] });
     replies[0]!.resolve([label('Standard')]);
     await done;
@@ -75,5 +75,33 @@ describe('legality', () => {
     replies[1]!.reject(new Error('no cards'));
     await failing;
     expect(useLegality.getState().byEditor.E).toMatchObject({ status: 'error', error: 'no cards' });
+  });
+
+  it('shows the quick formats first, then fills in a slow one', async () => {
+    const done = validateDeck('E');
+    replies[0]!.resolve([label('Standard'), { ...label('Hist. Type 2'), state: 'pending' }]);
+    await vi.waitFor(() => expect(calls[1]?.[0]).toBe('legalitySlow'));
+    expect(useLegality.getState().byEditor.E).toMatchObject({
+      status: 'done',
+      checking: true,
+      labels: [{ name: 'Standard' }, { name: 'Hist. Type 2', state: 'pending' }],
+    });
+    replies[1]!.resolve([{ ...label('Hist. Type 2'), state: 'illegal' }]);
+    await done;
+    expect(useLegality.getState().byEditor.E).toMatchObject({
+      status: 'done',
+      labels: [{ name: 'Standard' }, { name: 'Hist. Type 2', state: 'illegal' }],
+    });
+    expect(useLegality.getState().byEditor.E?.checking).toBeFalsy();
+  });
+
+  it("keeps a slow format's last result while checking again quietly", async () => {
+    useLegality.setState({
+      byEditor: { E: { status: 'done', labels: [{ ...label('Hist. Type 2'), state: 'illegal' }] } },
+    } as never);
+    void validateDeck('E', { quiet: true });
+    replies[0]!.resolve([{ ...label('Hist. Type 2'), state: 'pending' }]);
+    await vi.waitFor(() => expect(calls[1]?.[0]).toBe('legalitySlow'));
+    expect(useLegality.getState().byEditor.E?.labels).toMatchObject([{ state: 'illegal' }]);
   });
 });

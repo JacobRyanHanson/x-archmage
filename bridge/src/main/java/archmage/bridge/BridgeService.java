@@ -323,6 +323,18 @@ public final class BridgeService {
         return Legality.check(deck);
     }
 
+    /** {@link #legality} without waiting for the slow validators: their labels come pending (legalitySlow) */
+    @NeedsCardDatabase
+    public List<Map<String, Object>> legalityQuick(DeckCardLists deck) throws mage.game.GameException {
+        return Legality.quick(deck);
+    }
+
+    /** the slow validators' labels (Historical Type 2), in order: what legalityQuick left pending */
+    @NeedsCardDatabase
+    public List<Map<String, Object>> legalitySlow(DeckCardLists deck) throws mage.game.GameException {
+        return Legality.slow(deck);
+    }
+
     /**
      * The generator dialog's deck sizes (40, 60, 100) that {@code format} allows as they are: a commander deck is
      * always 100 cards, a constructed format at least 60; the generator makes a smaller choice the next one allowed.

@@ -16,6 +16,7 @@ const STYLE: Record<LegalityState, string> = {
   illegal: 'bg-danger/12 text-danger shadow-[inset_0_0_0_1px_rgb(242_109_109/0.35)]',
   unknown: 'bg-bg-3 text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line)]',
   info: 'bg-info/12 text-info shadow-[inset_0_0_0_1px_rgb(90_168_240/0.35)]',
+  pending: 'bg-bg-3 text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line)]',
 };
 
 /** the state as a shape too, so colour is never the only signal */
@@ -25,6 +26,7 @@ const ICON: Record<LegalityState, ReactNode> = {
   illegal: <X className="size-3 shrink-0" aria-hidden />,
   unknown: <CircleHelp className="size-3 shrink-0" aria-hidden />,
   info: <Gauge className="size-3 shrink-0" aria-hidden />,
+  pending: <Spinner className="size-3 shrink-0" />,
 };
 
 const STATE_TEXT: Record<LegalityState, string> = {
@@ -33,6 +35,7 @@ const STATE_TEXT: Record<LegalityState, string> = {
   illegal: 'not legal',
   unknown: 'unknown',
   info: '',
+  pending: 'still checking',
 };
 
 export function LegalityPanel({
@@ -52,7 +55,7 @@ export function LegalityPanel({
     <section aria-label="Legality" className="flex shrink-0 flex-col gap-2 border-t border-line p-4 pt-3">
       <header className="flex items-center gap-2">
         <SectionTitle as="h2">Legality</SectionTitle>
-        {legality.status === 'loading' ? <Spinner className="size-3" /> : null}
+        {legality.status === 'loading' || legality.checking ? <Spinner className="size-3" /> : null}
         <Button variant="ghost" size="sm" className="ml-auto" onClick={() => hideLegality(editorId)}>
           Hide
         </Button>
@@ -164,6 +167,8 @@ function Explain({ label }: { label: LegalityLabel }) {
       </div>
     );
   }
+  if (label.state === 'pending')
+    return <p>Still checking this format (it takes a moment longer than the others)…</p>;
   if (label.state === 'unknown') {
     return (
       <p>

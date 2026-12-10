@@ -27,11 +27,10 @@ import { CardPiles } from '@/components/mtg/CardPiles';
 import { MANA_BY_LETTER } from '@/components/mtg/manaColors';
 import { ManaCost } from '@/components/mtg/RichText';
 import { cardFromPrinting } from '@/components/mtg/simpleCard';
-import { SORT_BY, sortIntoPiles, type SortBy } from '@/components/mtg/cardSort';
+import { sortIntoPiles, sortKeysOf, type SortBy, type SortKey } from '@/components/mtg/cardSort';
 import { CARD_TYPE_ICONS } from '@/components/mtg/cardTypeIconPaths';
 import { TypeIcon } from '@/components/mtg/TypeIcon';
-import { toolbarSelect } from '@/components/ui/classes';
-import { Button, Select, Switch, Tooltip } from '@/components/ui/primitives';
+import { Button, Switch, Tooltip } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
 import { lookupPrinting, setNumberKey, useCatalog, type CatalogCard } from '@/state/catalog';
 import { useKeptScroll } from '@/lib/useKeptScroll';
@@ -52,7 +51,7 @@ import { ALL_SETS, setCodesOf, useFormats } from './formats';
 import { SetPicker } from './SetPicker';
 import { CardCells, CardTableHeader, CardTableRow, TABLE_ROW } from './CardTable';
 import { pressCard } from './deckDrag';
-import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
+import { ToggleChip, ViewToggle } from './ToolbarControls';
 
 let pennyCache: Set<string> | null = null;
 
@@ -72,6 +71,8 @@ interface SearchState {
   rarities: RarityKey[];
   chosen: string[];
   text: string;
+  /** the results' sort, from the list's column headers (sortKeysOf reads the one sort kept before) */
+  sort?: SortKey[];
   sortBy: SortBy;
   piles: boolean;
   descending: boolean;
@@ -100,9 +101,8 @@ const setTypes = keep('types');
 const setRarities = keep('rarities');
 const setChosen = keep('chosen');
 const setText = keep('text');
-const setSortBy = keep('sortBy');
+const setSort = keep('sort');
 const setPiles = keep('piles');
-const setDescending = keep('descending');
 
 const poolKeys = new WeakMap<CatalogCard, string>();
 let poolSeq = 0;
@@ -183,7 +183,14 @@ export function CardSelector({
   );
   const pool = useBoosters((s) => s.pool);
   const opening = useBoosters((s) => s.opening);
-  const { colors, types, rarities, chosen, text, sortBy, piles, descending } = useSearch();
+  const { colors, types, rarities, chosen, text, piles } = useSearch();
+  const savedSort = useSearch((s) => s.sort);
+  const sortBy = useSearch((s) => s.sortBy);
+  const descending = useSearch((s) => s.descending);
+  const sort = useMemo(
+    () => sortKeysOf({ sort: savedSort, sortBy, descending }),
+    [savedSort, sortBy, descending],
+  );
   const formats = useFormats();
   const [penny, setPenny] = useState(false);
   const [pennyNames, setPennyNames] = useState<Set<string> | null>(pennyCache);
@@ -234,10 +241,7 @@ export function CardSelector({
   const shownView = useDeferredValue(view);
   // the cards view draws only what is in view (CardPiles), so it shows any number of results
   // the sort's groups: the cards view's piles or sections, the list their cards in order
-  const resultPiles = useMemo(
-    () => sortIntoPiles(results, (c) => c, sortBy, true, descending),
-    [results, sortBy, descending],
-  );
+  const resultPiles = useMemo(() => sortIntoPiles(results, (c) => c, sort, true), [results, sort]);
   const listed = useMemo(
     () => (shownView === 'list' ? resultPiles.flatMap((p) => p.cards) : results),
     [shownView, resultPiles, results],
@@ -282,25 +286,16 @@ export function CardSelector({
           <SetPicker formats={formats} chosen={chosen} onChange={setChosen} />
           {/* how the results show: their sort, then list or cards, then the cards view's piles */}
           <div className="flex items-center gap-2">
-            <Select<SortBy>
-              value={sortBy}
-              onChange={setSortBy}
-              options={SORT_BY.map((v) => ({ value: v, label: v }))}
-              ariaLabel="Sort results"
-              className={toolbarSelect}
-            />
-            <SortDirection descending={descending} onChange={setDescending} />
             <ViewToggle
               value={view}
               list="list"
               cards="grid"
               onChange={(v) => prefs.set('deckEditorSearchView', v)}
             />
-            {view === 'grid' ? (
-              <ToggleChip on={piles} onClick={() => setPiles(!piles)}>
-                Piles
-              </ToggleChip>
-            ) : null}
+            {/* the cards' option; kept in place (hidden) over the list, so switching views moves nothing */}
+            <ToggleChip on={piles} hidden={view !== 'grid'} onClick={() => setPiles(!piles)}>
+              Piles
+            </ToggleChip>
           </div>
           <Tooltip content="Open a booster of the chosen set and search its cards (boosters add up)">
             <Button size="sm" variant="ghost" disabled={opening} onClick={() => void openBooster(setCodes)}>
@@ -377,53 +372,61 @@ export function CardSelector({
         <ResultList
           count={results.length}
           rowsOf={rowsOf}
+          sort={sort}
+          onSort={setSort}
           selected={selected}
           onSelect={pick}
           onAdd={onAdd}
           onHover={onHover}
         />
       ) : (
-        <div
-          ref={cardsScroll.ref}
-          onScroll={cardsScroll.onScroll}
-          className="min-h-0 flex-1 overflow-auto px-4 pb-4"
-          onMouseLeave={() => onHover(null)}
-          onClick={(e) => {
-            if (!(e.target as Element).closest('[data-card]')) pick(null);
-          }}
-        >
-          <CardPiles
-            piles={resultPiles}
-            stacked={piles}
-            keyOf={keyOf}
-            cardWidth={104}
-            empty={<p className="py-6 text-sm text-fg-muted">No cards match.</p>}
-            renderCard={(c) => (
-              <div
-                data-card=""
-                className={clsx(
-                  'size-full cursor-pointer',
-                  CARD_ROUNDED,
-                  selected === keyOf(c) ? 'shadow-[0_0_0_2px_var(--color-accent)]' : 'shadow-card',
-                )}
-                onMouseEnter={() => onHover(c)}
-                onMouseLeave={() => onHover(null)}
-                onClick={() => pick(c)}
-                onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
-                onPointerDown={(e) => dragOut(e, c, onAdd)}
-              >
-                <CardImage
-                  card={viewOf(c)}
-                  displayWidth={104}
-                  lazy
-                  priority="low"
-                  shaped
-                  className="size-full"
-                />
-              </div>
-            )}
-          />
-        </div>
+        <>
+          {/* the list's column headings, in the same place: they sort the cards too (the piles are the first key's) */}
+          <div className="shrink-0 px-4">
+            <CardTableHeader sort={sort} onSort={setSort} />
+          </div>
+          <div
+            ref={cardsScroll.ref}
+            onScroll={cardsScroll.onScroll}
+            className="min-h-0 flex-1 overflow-auto px-4 pb-4"
+            onMouseLeave={() => onHover(null)}
+            onClick={(e) => {
+              if (!(e.target as Element).closest('[data-card]')) pick(null);
+            }}
+          >
+            <CardPiles
+              piles={resultPiles}
+              stacked={piles}
+              keyOf={keyOf}
+              cardWidth={104}
+              empty={<p className="py-6 text-sm text-fg-muted">No cards match.</p>}
+              renderCard={(c) => (
+                <div
+                  data-card=""
+                  className={clsx(
+                    'size-full cursor-pointer',
+                    CARD_ROUNDED,
+                    selected === keyOf(c) ? 'shadow-[0_0_0_2px_var(--color-accent)]' : 'shadow-card',
+                  )}
+                  onMouseEnter={() => onHover(c)}
+                  onMouseLeave={() => onHover(null)}
+                  onClick={() => pick(c)}
+                  onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
+                  onPointerDown={(e) => dragOut(e, c, onAdd)}
+                >
+                  <CardImage
+                    card={viewOf(c)}
+                    displayWidth={104}
+                    lazy
+                    priority="low"
+                    shaped
+                    className="size-full"
+                  />
+                </div>
+              )}
+            />
+          </div>
+        </>
       )}
     </section>
   );
@@ -499,10 +502,14 @@ function ResultList({
   onSelect,
   onAdd,
   onHover,
+  sort,
+  onSort,
 }: {
   count: number;
   /** the results from..to; a new function means new results */
   rowsOf: (from: number, to: number) => CatalogCard[];
+  sort: SortKey[];
+  onSort: (sort: SortKey[]) => void;
   selected: string | null;
   onSelect: (card: CatalogCard | null) => void;
   onAdd: (card: CatalogCard, zone: Zone) => void;
@@ -531,7 +538,7 @@ function ResultList({
   const last = Math.min(count, Math.ceil((top + height) / TABLE_ROW) + 5);
   return (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-3">
-      <CardTableHeader className="shrink-0" />
+      <CardTableHeader className="shrink-0" sort={sort} onSort={onSort} />
       <div
         ref={box}
         className="min-h-0 flex-1 overflow-y-auto"

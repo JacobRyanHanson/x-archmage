@@ -100,6 +100,9 @@ const HEADINGS: Record<EditorMode, string> = {
   VIEW_LIMITED_DECK: 'Limited deck',
 };
 
+/** the column headers (the list's, the cards' strip): click sorts by one, Shift adds the next key, Ctrl takes one out */
+const SORT_HINT = ['Sort', 'click a column, Shift+click to add, Ctrl+click to remove'] as const;
+
 export function DeckEditorScreen({ editorId }: { editorId: string }) {
   const editor = useEditors((s) => s.editors[editorId]);
   useCatalogReady();
@@ -319,10 +322,22 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
       </header>
       {view ? null : (
         <div className="flex shrink-0 items-center gap-4 border-b border-line px-4 py-2 text-xs text-fg-muted">
+          {/* how the editor is used, in one line: each action, then how */}
           <span>
-            {free
-              ? 'Double-click a search result to add it (Alt: to the sideboard), or drag it to the deck or sideboard. In the deck, double-click removes a card; Alt+double-click or drag moves it.'
-              : 'Double-click or drag a card to move it between the deck and the sideboard.'}
+            {(free
+              ? [
+                  ['Add', 'double-click or drag a result (Alt: to the sideboard)'],
+                  ['Remove', 'double-click in the deck'],
+                  ['Move', 'drag or Alt+double-click'],
+                  SORT_HINT,
+                ]
+              : [['Move', 'double-click or drag between deck and sideboard'], SORT_HINT]
+            ).map(([what, how], i) => (
+              <span key={what}>
+                {i ? ' · ' : null}
+                <b className="font-semibold text-fg-2">{what}</b> {how}
+              </span>
+            ))}
           </span>
         </div>
       )}

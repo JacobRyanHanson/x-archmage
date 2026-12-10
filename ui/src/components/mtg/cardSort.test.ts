@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SORT_BY, sortIntoPiles, type SortableCard } from './cardSort';
+import { clickSort, SORT_BY, sortIntoPiles, sortKeysOf, type SortableCard } from './cardSort';
 
 const card = (name: string, over: Partial<SortableCard> = {}): SortableCard => ({
   name,
@@ -113,5 +113,92 @@ describe('sortIntoPiles', () => {
   it('skips items without a card', () => {
     const items = [...CARDS.map((c) => ({ c })), { c: undefined }];
     expect(sortIntoPiles(items, (i) => i.c, 'Name', false)[0]!.cards).toHaveLength(CARDS.length);
+  });
+});
+
+describe('sorting by several keys', () => {
+  const names = (sort: Parameters<typeof sortIntoPiles>[2]) =>
+    sortIntoPiles(CARDS, (c) => c, sort, false).flatMap((p) => p.cards.map((c) => c.name));
+
+  it('sorts by each key in turn, each in its own direction, then by name', () => {
+    expect(names([{ by: 'Color' }, { by: 'Casting Cost', descending: true }])).toEqual([
+      'Sol Ring',
+      'Forest',
+      'Counterspell',
+      'Birds of Paradise',
+      'Llanowar Elves',
+      'Llanowar Elves',
+      'Shivan Dragon',
+      'Lightning Helix',
+    ]);
+  });
+
+  it('piles by the first key only', () => {
+    const piles = sortIntoPiles(CARDS, (c) => c, [{ by: 'Rarity' }, { by: 'Name' }], true);
+    expect(piles.map((p) => p.category)).toEqual(['Land', 'Common', 'Uncommon', 'Rare']);
+  });
+
+  it('sorts as a single SortBy did', () => {
+    for (const by of SORT_BY)
+      expect(names([{ by, descending: true }])).toEqual(
+        names(by === 'Unsorted' ? [] : [{ by, descending: true }]),
+      );
+    expect(names([{ by: 'Color', descending: true }])).toEqual(
+      sortIntoPiles(CARDS, (c) => c, 'Color', false, true).flatMap((p) => p.cards.map((c) => c.name)),
+    );
+  });
+
+  it('sorts the list-only columns: stats, set, collector number, copies', () => {
+    const cards = [
+      card('A', { power: '3', toughness: '3', set: 'M21', number: '10' }),
+      card('B', { power: '*', toughness: '1', set: 'M21', number: '9' }),
+      card('C', { types: ['Instant'], set: 'DOM', number: '100a', copies: 4 }),
+      card('D', { power: '3', toughness: '1', set: 'DOM', number: '100', copies: 2 }),
+    ];
+    const by = (sort: Parameters<typeof sortIntoPiles>[2]) =>
+      sortIntoPiles(cards, (c) => c, sort, false).flatMap((p) => p.cards.map((c) => c.name));
+    expect(by([{ by: 'Stats' }])).toEqual(['B', 'D', 'A', 'C']);
+    expect(by([{ by: 'Set' }])).toEqual(['D', 'C', 'B', 'A']);
+    expect(by([{ by: 'Number' }])).toEqual(['B', 'A', 'D', 'C']);
+    expect(by([{ by: 'Copies', descending: true }])).toEqual(['C', 'D', 'A', 'B']);
+  });
+});
+
+describe('clickSort', () => {
+  const plain = { shiftKey: false, ctrlKey: false, metaKey: false };
+  const shift = { ...plain, shiftKey: true };
+  const ctrl = { ...plain, ctrlKey: true };
+
+  it('click sorts by the column alone, and flips it when it is the only key', () => {
+    expect(clickSort([{ by: 'Color' }, { by: 'Rarity' }], 'Name', plain)).toEqual([
+      { by: 'Name', descending: false },
+    ]);
+    expect(clickSort([{ by: 'Name' }], 'Name', plain)).toEqual([{ by: 'Name', descending: true }]);
+    expect(clickSort([{ by: 'Color' }, { by: 'Name', descending: true }], 'Name', plain)).toEqual([
+      { by: 'Name', descending: true },
+    ]);
+  });
+
+  it('Shift-click adds the next key, or flips one already there', () => {
+    expect(clickSort([{ by: 'Color' }], 'Casting Cost', shift)).toEqual([
+      { by: 'Color' },
+      { by: 'Casting Cost' },
+    ]);
+    expect(clickSort([{ by: 'Color' }, { by: 'Casting Cost' }], 'Color', shift)).toEqual([
+      { by: 'Color', descending: true },
+      { by: 'Casting Cost' },
+    ]);
+  });
+
+  it('Ctrl-click takes a key out', () => {
+    expect(clickSort([{ by: 'Color' }, { by: 'Casting Cost' }], 'Color', ctrl)).toEqual([
+      { by: 'Casting Cost' },
+    ]);
+  });
+
+  it('reads a sort saved before several keys', () => {
+    expect(sortKeysOf({ sortBy: 'Rarity', descending: true })).toEqual([{ by: 'Rarity', descending: true }]);
+    expect(sortKeysOf({ sortBy: 'Unsorted', descending: false })).toEqual([]);
+    expect(sortKeysOf({ sort: [{ by: 'Set' }], sortBy: 'Rarity' })).toEqual([{ by: 'Set' }]);
   });
 });

@@ -83,17 +83,23 @@ export function ToggleChip({
   on,
   onClick,
   children,
+  hidden = false,
 }: {
   on: boolean;
   onClick: () => void;
   children: ReactNode;
+  /** kept in its place but not shown (nor reachable), so the controls around it don't move */
+  hidden?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={onClick}
+      aria-hidden={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
       className={clsx(
+        hidden && 'invisible',
         'flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors',
         on
           ? 'bg-accent/12 text-accent shadow-[inset_0_0_0_1px_var(--color-accent)]'
