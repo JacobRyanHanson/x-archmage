@@ -396,11 +396,6 @@ function PreferencesBody() {
               </button>
             );
           })}
-          <span className="flex-1" />
-          <span className="flex items-center gap-2 px-2.5 py-2 text-xs text-fg-muted">
-            <i className="size-[7px] rounded-full bg-success shadow-[0_0_8px_var(--color-success)]" />
-            Changes apply right away
-          </span>
         </nav>
         <div
           ref={main}
