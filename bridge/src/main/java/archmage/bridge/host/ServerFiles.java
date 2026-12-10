@@ -17,8 +17,8 @@ import java.util.stream.Stream;
  * The XMage server distribution Archmage ships ({@code <archmage.home>/server}, or {@code archmage.serverDist} in
  * development) and the hosted server's own working directory made from it ({@code <data dir>/server}): its
  * {@code config/config.xml} is the distribution's with only {@code serverAddress}, {@code port},
- * {@code secondaryBindPort} and {@code maxUserNameLength} changed, and a copy of its {@code plugins/} (the server loads them from its working
- * directory: PluginUtil's {@code new File("plugins")}).
+ * {@code secondaryBindPort} and {@code maxUserNameLength} changed, and a copy of its {@code plugins/} (the server
+ * loads them from its working directory: PluginUtil's {@code new File("plugins")}).
  */
 public final class ServerFiles {
 
