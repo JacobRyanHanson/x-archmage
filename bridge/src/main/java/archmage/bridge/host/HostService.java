@@ -166,12 +166,7 @@ public final class HostService implements HostRpc {
             current = begin("Taking over your server…", "Taking over the running server…");
         }
         List<Integer> ports = List.of(mainPort, secondaryPort, PictureHost.portFor(mainPort));
-        PictureHost pictures = null;
-        try {
-            pictures = new PictureHost(PictureHost.portFor(mainPort));
-        } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Players' pictures aren't shared: " + e.getMessage());
-        }
+        PictureHost pictures = openPictures(mainPort);
         synchronized (this) {
             if (generation != current || !hosted.adopt(listener(current, mainPort))) {
                 if (pictures != null) {
@@ -299,19 +294,32 @@ public final class HostService implements HostRpc {
                 }
             }
             ServerFiles.prepare(dist, work, mainPort, callbackPort);
-            PictureHost pictures = new PictureHost(PictureHost.portFor(mainPort));
+            PictureHost pictures = openPictures(mainPort);
             synchronized (this) {
                 if (generation != current) {
-                    pictures.close();
+                    if (pictures != null) {
+                        pictures.close();
+                    }
                     return;
                 }
                 attachLocked(hosted, pictures);
                 hosted.start(listener(current, mainPort), mainPort, callbackPort);
             }
             openPorts(current, ports, java);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | LinkageError e) {
+            // anything (a class the runtime lacks too) ends the start as a failure: never left starting
             LOGGER.warn("Hosting failed to start", e);
-            fail(current, "The server couldn't start: " + e.getMessage(), null);
+            fail(current, "The server couldn't start: " + e, null);
+        }
+    }
+
+    /** the players' pictures beside the server; none (and hosting goes on) when that can't be */
+    private static PictureHost openPictures(int mainPort) {
+        try {
+            return new PictureHost(PictureHost.portFor(mainPort));
+        } catch (IOException | RuntimeException | LinkageError e) {
+            LOGGER.warn("Players' pictures aren't shared: " + e);
+            return null;
         }
     }
 

@@ -84,7 +84,7 @@ if [ -n "${JAVA_HOME:-}" ]; then
 else
     JDK_BIN=$(dirname "$(command -v jlink)") || die "no JDK: set JAVA_HOME or put jlink on PATH"
 fi
-for tool in jlink jpackage java; do
+for tool in jlink jpackage jdeps java; do
     [ -x "$JDK_BIN/$tool$EXE" ] || die "$JDK_BIN/$tool$EXE not found (JDK 21+ needed)"
 done
 "$JDK_BIN/java$EXE" -version 2>&1 | head -1
@@ -103,9 +103,21 @@ MODULES=java.base,java.compiler,java.datatransfer,java.desktop,java.instrument,j
 MODULES=$MODULES,java.naming,java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss
 MODULES=$MODULES,java.security.sasl,java.sql,java.sql.rowset,java.xml,jdk.unsupported
 MODULES=$MODULES,jdk.crypto.ec,jdk.charsets,jdk.zipfs,jdk.management,jdk.net,jdk.security.auth,jdk.localedata
+MODULES=$MODULES,jdk.httpserver
 if [ "$OS" = windows ]; then
     MODULES=$MODULES,jdk.crypto.mscapi
 fi
+
+# The bridge's own needs, checked here: a module left out only fails when that feature runs (v1.1.0's Host button
+# hung on a missing jdk.httpserver). The server's jars change rarely and were checked when the list was made.
+step "Java modules (jdeps)"
+NEEDED=$("$JDK_BIN/jdeps$EXE" --ignore-missing-deps --multi-release 21 --print-module-deps "$(native "$JAR")")
+for module in ${NEEDED//,/ }; do
+    case ",$MODULES," in
+        *",$module,"*) ;;
+        *) die "the bridge needs Java module $module: add it to MODULES" ;;
+    esac
+done
 
 step "Java runtime (jlink)"
 "$JDK_BIN/jlink$EXE" \
