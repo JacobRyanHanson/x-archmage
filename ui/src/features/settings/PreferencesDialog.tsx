@@ -299,7 +299,7 @@ function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
     set(turn, { ...prefs[turn], [step]: !prefs[turn][step] });
   return (
     <>
-      <Group title="Stop at these steps (when no skip is active)">
+      <Group title="Stop at these steps (when no skip is active and you have something to play)">
         <div className="grid grid-cols-[1fr_7.5rem_7.5rem] items-center px-4 py-2 text-xs font-medium text-fg-muted">
           <span>Step</span>
           <span className="text-center">Your turn</span>
@@ -323,7 +323,7 @@ function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
           </div>
         ))}
       </Group>
-      <Group title="Skips">
+      <Group title="Skips (they don’t stop when you have nothing to play)">
         <SwitchRow
           label="Stop skipping at declare attackers"
           hint="If you have creatures that can attack."
@@ -332,12 +332,13 @@ function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
         />
         <SwitchRow
           label="Stop skipping when attacked, if you can block"
-          hint="When attacked and at declare blockers, if any blockers are available."
+          hint="When attacked and at declare blockers, if any of your creatures can block an attacker (not past flying, shadow, landwalk, or can't be blocked)."
           checked={prefs.stopOnDeclareBlockersWithAnyPermanents}
           onChange={(v) => set('stopOnDeclareBlockersWithAnyPermanents', v)}
         />
         <SwitchRow
           label="Stop skipping when attacked, even with no blockers"
+          hint="Also when none of your creatures can block an attacker, if you have something to play."
           checked={prefs.stopOnDeclareBlockersWithZeroPermanents}
           onChange={(v) => set('stopOnDeclareBlockersWithZeroPermanents', v)}
         />

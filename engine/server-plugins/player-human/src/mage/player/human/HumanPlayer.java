@@ -1289,9 +1289,10 @@ public class HumanPlayer extends PlayerImpl {
                     FilterCreatureForCombatBlock filter = filterCreatureForCombatBlock.copy();
                     filter.add(new ControllerIdPredicate(playerId));
                     // stop skip on any/zero permanents available
-                    int possibleBlockersCount = game.getBattlefield().count(filter, playerId, null, game);
-                    boolean canStopOnAny = possibleBlockersCount != 0 && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithAnyPermanents();
-                    boolean canStopOnZero = possibleBlockersCount == 0 && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithZeroPermanents();
+                    // Archmage: blockers that can't block any attacker (flying, shadow, landwalk, unblockable...) count as none
+                    boolean canBlock = canBlockAnyAttacker(filter, playerId, game);
+                    boolean canStopOnAny = canBlock && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithAnyPermanents();
+                    boolean canStopOnZero = !canBlock && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithZeroPermanents();
                     quickStop = canStopOnAny || canStopOnZero;
                 }
             }
@@ -1416,6 +1417,14 @@ public class HumanPlayer extends PlayerImpl {
                             return false;
                         }
                     }
+                }
+            }
+
+            // Archmage: never stop with nothing to respond with (whatever stopped here: the stack, a step stop, a skip's
+            // end, the stop before blocks); unless the player holds priority on purpose
+            if (isGameUnderControl() && !holdingPriority && !hasResponse(game)) {
+                if (passWithManaPoolCheck(game)) {
+                    return false;
                 }
             }
 
@@ -2108,6 +2117,33 @@ public class HumanPlayer extends PlayerImpl {
         return null;
     }
 
+    /**
+     * Archmage: whether the player has a response to make: a spell, ability or special action they can play now
+     * (the same check that marks playable cards in the GUI), mana abilities not counted.
+     */
+    private boolean hasResponse(Game game) {
+        return getPlayable(game, true).stream().anyMatch(ability -> !ability.isManaAbility());
+    }
+
+    /**
+     * Archmage: whether any of the possible blockers (filter) can block a creature attacking the defending player or
+     * their permanents, by the rules' own check (evasion, "can't be blocked", protection: Permanent.canBlock).
+     * With none, there is no block to make: neither a skip nor the blockers prompt stops for it.
+     */
+    private boolean canBlockAnyAttacker(FilterCreatureForCombatBlock filter, UUID defendingPlayerId, Game game) {
+        List<Permanent> blockers = game.getBattlefield().getActivePermanents(filter, playerId, game);
+        if (blockers.isEmpty()) {
+            return false;
+        }
+        for (UUID attackerId : game.getCombat().getAttackers()) {
+            if (defendingPlayerId.equals(game.getCombat().getDefendingPlayerId(attackerId, game))
+                    && blockers.stream().anyMatch(blocker -> blocker.canBlock(attackerId, game))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void selectBlockers(Ability source, Game game, UUID defendingPlayerId) {
         if (!canCallFeedback(game)) {
@@ -2119,7 +2155,9 @@ public class HumanPlayer extends PlayerImpl {
 
         // stop skip on any/zero permanents available
         int possibleBlockersCount = game.getBattlefield().count(filter, playerId, source, game);
-        boolean canStopOnAny = possibleBlockersCount != 0 && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithAnyPermanents();
+        // Archmage: blockers that can't block any attacker (flying, shadow, landwalk, unblockable...) count as none
+        boolean canBlock = possibleBlockersCount != 0 && canBlockAnyAttacker(filter, defendingPlayerId, game);
+        boolean canStopOnAny = canBlock && getControllingPlayersUserData(game).getUserSkipPrioritySteps().isStopOnDeclareBlockersWithAnyPermanents();
 
         // skip declare blocker step
         // as opposed to declare attacker - it can be skipped by ANY skip button TODO: make same for declare attackers and rework skip buttons (normal and forced)
@@ -2132,7 +2170,8 @@ public class HumanPlayer extends PlayerImpl {
             return;
         }
         // Skip prompt to select blockers if player has none
-        if (possibleBlockersCount == 0) return;
+        // Archmage: or if none can block any attacker (the engine refuses such blocks anyway: CombatGroup.canBlock)
+        if (!canBlock) return;
 
         while (canRespond()) {
             prepareForResponse(game);
