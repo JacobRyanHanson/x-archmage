@@ -110,8 +110,9 @@ function layoutHeight(rows: BattlefieldRows, width: number, availableWidth: numb
   if (merged) return rowHeight([rows.creatures, rows.lands, rows.other], width, availableWidth);
   const creatures = rowHeight([rows.creatures], width, availableWidth);
   const base = rowHeight([rows.lands, rows.other], width, availableWidth);
-  // the line break between them sits in the list's own row gap: one gap above it and one below
-  return creatures + base + (creatures && base ? 2 * ITEM_GAP : 0);
+  // the line break between them costs nothing (Permanents spaces lines with the cards' own margins), so creatures
+  // get their own line whenever that takes no more lines than sharing one
+  return creatures + base + (creatures && base ? ITEM_GAP : 0);
 }
 
 export interface BoardFit {

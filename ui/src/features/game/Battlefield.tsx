@@ -212,6 +212,7 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
             role="listitem"
             key={group.key}
             className={line.align === 'end' ? 'self-end' : 'self-start'}
+            style={{ marginBottom: ITEM_GAP }}
             layout="position"
             layoutDependency={shape}
             initial={{ opacity: 0, scale: 0.85, y: 12 }}
@@ -229,7 +230,9 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
       role="list"
       aria-label="Permanents"
       className="flex flex-wrap justify-center"
-      style={{ gap: ITEM_GAP }}
+      // lines are spaced by each card's bottom margin, not a row gap: the empty line that breaks creatures from
+      // the rest then adds no space (a row gap would sit above and below it). The list's last margin is taken back.
+      style={{ columnGap: ITEM_GAP, marginBottom: -ITEM_GAP }}
     >
       <AnimatePresence initial={false}>{nodes}</AnimatePresence>
     </div>

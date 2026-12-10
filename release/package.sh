@@ -118,7 +118,6 @@ step "Application files"
 # The launcher's own input: only the jar (jpackage puts every jar under --input on the launcher's class path, so
 # the server goes in after jpackage).
 mkdir -p "$WORK/input" "$WORK/extra/server"
-cp "$JAR" "$WORK/input/archmage-bridge.jar"
 cp "$REPO/release/icons/splash.png" "$WORK/input/splash.png"
 if command -v unzip > /dev/null; then
     unzip -q "$SERVER_ZIP" -d "$WORK/extra/server"
@@ -127,6 +126,10 @@ else
     (cd "$WORK/extra/server" && "$JDK_BIN/jar$EXE" xf "$zip_path")
 fi
 [ -n "$(ls "$WORK/extra/server/lib/"mage-server-*.jar 2> /dev/null)" ] || die "$SERVER_ZIP has no lib/mage-server-*.jar"
+# The bridge jar bundles the engine and card sets, which the server ships too (byte for byte, from the same build):
+# leave those out of the jar and load the server's copies (its manifest Class-Path), some 80 MB less to download.
+"$JDK_BIN/java$EXE" "$(native "$REPO/release/SlimBridge.java")" "$(native "$JAR")" \
+    "$(native "$WORK/extra/server")" "$(native "$WORK/input/archmage-bridge.jar")"
 if [ -d "$REPO/release/scripts" ]; then
     cp -R "$REPO/release/scripts" "$WORK/extra/scripts"
 else
