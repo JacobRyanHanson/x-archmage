@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerView } from '@/bridge/types';
+import { Tooltip } from '@/components/ui/primitives';
 import { usePrefs } from '@/state/prefs';
 import { PermanentTile, type TileContext } from './cards';
 import {
@@ -24,7 +25,15 @@ import {
   tileSizeVars,
 } from './layout';
 import { observeSize } from './resize';
-import { battlefieldRows, type Highlighting, type PermanentGroup } from './model';
+import {
+  battlefieldRows,
+  filterBoard,
+  hiddenGroup,
+  type HiddenCards,
+  type Highlighting,
+  type PermanentGroup,
+} from './model';
+import { hiddenOn, useTable } from './table-store';
 
 const PAD_X = 16;
 /** the padding at the top and the bottom edge */
@@ -55,10 +64,20 @@ export const Battlefield = memo(function Battlefield({
   /** the section height (px) that shows every card readably, so the table can make room */
   onNeedHeight?: (px: number) => void;
 }) {
-  const all = useMemo(
-    () => battlefieldRows(player.battlefield, (id, zone) => hl.marks(id, zone), combatIds),
-    [player.battlefield, hl, combatIds],
-  );
+  // the kinds this board hides (right-click a player's banner): a "+N" tile at the end stands for them
+  const filters = useTable((s) => s.boardFilters);
+  const hiding = useMemo(() => hiddenOn(filters, player.playerId), [filters, player.playerId]);
+  const all = useMemo(() => {
+    const marks: Highlighting['marks'] = (id, zone) => hl.marks(id, zone);
+    const kept = (id: string) => {
+      const m = marks(id, 'BATTLEFIELD');
+      return combatIds.has(id) || m.choosable || m.selected;
+    };
+    const { shown, hidden } = filterBoard(player.battlefield, hiding, kept);
+    const rows = battlefieldRows(shown, marks, combatIds);
+    if (hidden) rows.other.push(hiddenGroup(hidden));
+    return rows;
+  }, [player.battlefield, hl, combatIds, hiding]);
   // Ctrl + scroll zoom (GameScreen): CSS zoom on the board scales its cards like the browser's own zoom, so the
   // board measures and fits in zoomed px and reports its need back in the table's px. Without CSS zoom, the card
   // sizes scale instead.
@@ -221,7 +240,7 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
             exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2, ease: [0.3, 0, 0.8, 0.15] } }}
             transition={{ duration: 0.36, ease: [0.05, 0.7, 0.1, 1] }}
           >
-            <PermanentTile group={group} ctx={ctx} />
+            {group.hidden ? <HiddenTile hidden={group.hidden} /> : <PermanentTile group={group} ctx={ctx} />}
           </motion.div>,
         );
     });
@@ -239,3 +258,26 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
     </div>
   );
 });
+
+/** The cards a board filter hides, as one card-sized "+N" tile (right-click the player's banner to show them). */
+function HiddenTile({ hidden }: { hidden: HiddenCards }) {
+  return (
+    <Tooltip
+      content={
+        <span className="flex flex-col">
+          <span>{hidden.parts.join(', ')} hidden</span>
+          <span className="text-fg-muted">Right-click the player to show them</span>
+        </span>
+      }
+    >
+      <div
+        aria-label={`${hidden.count} hidden: ${hidden.parts.join(', ')}`}
+        className="flex flex-col items-center justify-center rounded-md bg-white/5 text-fg-2 ring-1 ring-line-strong ring-inset"
+        style={{ width: 'var(--tw)', height: 'var(--th)' }}
+      >
+        <span className="tabular text-[15px] font-semibold text-fg">+{hidden.count}</span>
+        <span className="text-[10px] text-fg-muted">hidden</span>
+      </div>
+    </Tooltip>
+  );
+}

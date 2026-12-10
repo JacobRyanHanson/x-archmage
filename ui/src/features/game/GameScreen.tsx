@@ -31,6 +31,7 @@ import {
   MIN_PLATE_HEIGHT,
 } from './layout';
 import { combatIdsOf, findCard, highlighting, seating } from './model';
+import { PlayerMenu } from './PlayerMenu';
 import { PlayerPlate } from './PlayerPlate';
 import { KeyHint } from '@/components/ui/KeyHint';
 import { PromptBar } from './PromptBar';
@@ -128,6 +129,7 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
   const focus = useTable((s) => s.opponentFocus);
   const setFocus = useTable((s) => s.setOpponentFocus);
   const focused = focus ? others.find((p) => p.playerId === focus) : undefined;
+  const everyone = [me, ...others].flatMap((p) => (p ? [p.playerId] : []));
   const shown = focused ? [focused] : others;
   const columns = shown.length <= 3 ? shown.length : Math.ceil(shown.length / 2);
   const paneRows = Array.from({ length: Math.ceil(shown.length / Math.max(columns, 1)) }, (_, r) =>
@@ -163,18 +165,20 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
       attacked={attackedIds.has(player.playerId)}
       left={player.hasLeft}
       menu={
-        // right-click a player's banner: show them alone, as the top bar's switch does (Esc: everyone again)
-        others.length > 1 ? (
-          focused?.playerId === player.playerId ? (
-            <ContextItem icon={<LayoutGrid />} shortcut="Esc" onSelect={() => setFocus(null)}>
-              Show every opponent
-            </ContextItem>
-          ) : (
-            <ContextItem icon={<Focus />} onSelect={() => setFocus(player.playerId)}>
-              Show only {player.name}
-            </ContextItem>
-          )
-        ) : null
+        <PlayerMenu playerId={player.playerId} whose={`${player.name}'s`} everyone={everyone}>
+          {/* right-click a player's banner: show them alone (Esc: everyone again) */}
+          {others.length > 1 ? (
+            focused?.playerId === player.playerId ? (
+              <ContextItem icon={<LayoutGrid />} shortcut="Esc" onSelect={() => setFocus(null)}>
+                Show every opponent
+              </ContextItem>
+            ) : (
+              <ContextItem icon={<Focus />} onSelect={() => setFocus(player.playerId)}>
+                Show only {player.name}
+              </ContextItem>
+            )
+          ) : null}
+        </PlayerMenu>
       }
       header={
         <PlayerPlate gameId={session.gameId} game={game} player={player} isMe={false} hl={hl} compact />
@@ -321,16 +325,26 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
 
                 {/* your player card: a banner under your board, like the opponents' over theirs */}
                 {me ? (
-                  <div className="shrink-0 border-t border-line/60 px-3 py-2">
-                    <PlayerPlate
-                      gameId={session.gameId}
-                      game={game}
-                      player={me}
-                      isMe={me.playerId === session.playerId}
-                      hl={hl}
-                      compact
+                  <ContextMenu
+                    trigger={
+                      <div className="shrink-0 border-t border-line/60 px-3 py-2">
+                        <PlayerPlate
+                          gameId={session.gameId}
+                          game={game}
+                          player={me}
+                          isMe={me.playerId === session.playerId}
+                          hl={hl}
+                          compact
+                        />
+                      </div>
+                    }
+                  >
+                    <PlayerMenu
+                      playerId={me.playerId}
+                      whose={me.playerId === session.playerId ? 'your' : `${me.name}'s`}
+                      everyone={everyone}
                     />
-                  </div>
+                  </ContextMenu>
                 ) : null}
                 <ZoneWindows game={game} isPlayer={isPlayer} />
                 <CombatArrows game={game} root={arrowsRoot} />

@@ -159,9 +159,13 @@ export function SidePanel({
     seenRequests.current = requests.length;
   }, [requests.length, setTab, setPref]);
   const alerts = log.filter(isAlert);
-  const alertCount = requests.length + alerts.length || null;
-  /** what waits in a tab: chat that came while it was out of view, the notifications not yet dealt with */
-  const unreadOf = (key: Tab) => (key === 'chat' ? unread || null : key === 'alerts' ? alertCount : null);
+  // a notification is read once the tab has shown it, answered or dismissed or not
+  const unseenAlerts = useUnseenOf(
+    [...requests.map(requestKey), ...alerts.map((e) => `n:${e.id}`)],
+    !collapsed && tab === 'alerts',
+  );
+  /** what came to a tab while it was out of view: chat, notifications */
+  const unreadOf = (key: Tab) => (key === 'chat' ? unread : key === 'alerts' ? unseenAlerts : 0) || null;
 
   const windows = useTable((s) => s.windows);
   // other players' hands and looked-at cards come as set and number only: the card database names them
@@ -189,9 +193,7 @@ export function SidePanel({
     for (const e of log) if (isChat(e) && isOwn(e, me)) seen.chat.add(e.id);
   });
   const scroller = useFeed(entries, tab, feed);
-  // the notifications' count stays while you look at them: it is what is left to deal with
-  const count = (key: Tab) =>
-    key === 'stack' ? stack.length || null : key === tab && key !== 'alerts' ? null : unreadOf(key);
+  const count = (key: Tab) => (key === 'stack' ? stack.length || null : key === tab ? null : unreadOf(key));
 
   // minimised: a slim column of icons down the right edge
   const rail = (
@@ -473,21 +475,10 @@ function Notifications({
   ].sort((a, b) => a.at - b.at);
   return (
     <div className="flex flex-col px-0.5 text-[12.5px] leading-relaxed">
-      {notes.length > 1 ? (
-        <div className="flex justify-end pb-1">
-          <Button size="sm" variant="ghost" onClick={() => notes.forEach((n) => onDismiss(n.id))}>
-            Dismiss all
-          </Button>
-        </div>
-      ) : null}
       <AnimatePresence initial={false}>
         {items.map(({ request, note }) =>
           request ? (
-            <motion.div
-              key={`r:${request.relatedUserId}:${request.message}`}
-              {...fold}
-              className="shrink-0 overflow-hidden"
-            >
+            <motion.div key={requestKey(request)} {...fold} className="shrink-0 overflow-hidden">
               <RequestLine request={request} />
             </motion.div>
           ) : (
@@ -606,6 +597,17 @@ const LogLine = memo(function LogLine({
     />
   );
 });
+
+/** one request, for as long as it waits */
+const requestKey = (r: UserRequestMessage) => `r:${r.relatedUserId}:${r.message}`;
+
+/** how many of `keys` haven't been in view yet: all are seen whenever it is `visible` */
+function useUnseenOf(keys: string[], visible: boolean): number {
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const fresh = keys.filter((k) => !seen.has(k));
+  if (visible && fresh.length) setSeen(new Set([...seen, ...fresh]));
+  return visible ? 0 : fresh.length;
+}
 
 /** how many of `count` came while out of view: all are seen whenever it is `visible` */
 function useUnseen(count: number, visible: boolean): number {

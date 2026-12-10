@@ -61,6 +61,21 @@ function ItemBody({
   );
 }
 
+/** A submenu's row: its icon, its label, the arrow that opens it. */
+function SubBody({ children, icon: glyph }: { children: ReactNode; icon?: ReactNode }) {
+  return (
+    <>
+      {glyph ? (
+        <span data-slot="icon" className={icon}>
+          {glyph}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <ChevronRight className="size-4 text-fg-muted" />
+    </>
+  );
+}
+
 /** On/off rows end in a small switch, so the icon gutter stays free for the row's own glyph. */
 function CheckBody({
   children,
@@ -200,13 +215,7 @@ export function DropdownSub({
   return (
     <Drop.Sub>
       <Drop.SubTrigger disabled={disabled} className={clsx(item, 'data-[state=open]:bg-white/7')}>
-        {glyph ? (
-          <span data-slot="icon" className={icon}>
-            {glyph}
-          </span>
-        ) : null}
-        <span className="min-w-0 flex-1 truncate">{text}</span>
-        <ChevronRight className="size-4 text-fg-muted" />
+        <SubBody icon={glyph}>{text}</SubBody>
       </Drop.SubTrigger>
       <Drop.Portal>
         <Drop.SubContent sideOffset={4} className={content}>
@@ -287,3 +296,42 @@ export function ContextItem({ danger, disabled, onSelect, ...body }: ItemProps) 
 }
 
 export const ContextSeparator = () => <Ctx.Separator className={separator} />;
+
+export function ContextCheck({ checked, disabled, onCheckedChange, ...body }: CheckProps) {
+  return (
+    <Ctx.CheckboxItem
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={onCheckedChange}
+      onSelect={(e) => e.preventDefault()}
+      className={item}
+    >
+      <CheckBody checked={checked} {...body} />
+    </Ctx.CheckboxItem>
+  );
+}
+
+export function ContextSub({
+  label: text,
+  icon: glyph,
+  children,
+  disabled,
+}: {
+  label: ReactNode;
+  icon?: ReactNode;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <Ctx.Sub>
+      <Ctx.SubTrigger disabled={disabled} className={clsx(item, 'data-[state=open]:bg-white/7')}>
+        <SubBody icon={glyph}>{text}</SubBody>
+      </Ctx.SubTrigger>
+      <Ctx.Portal>
+        <Ctx.SubContent sideOffset={4} className={content}>
+          {children}
+        </Ctx.SubContent>
+      </Ctx.Portal>
+    </Ctx.Sub>
+  );
+}

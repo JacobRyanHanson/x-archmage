@@ -4,6 +4,7 @@ import type { GameSession } from '@/state/games';
 import {
   battlefieldRows,
   confirmSide,
+  filterBoard,
   findCard,
   highlighting,
   promptButtons,
@@ -135,6 +136,28 @@ describe('battlefieldRows', () => {
     const hl = highlighting({ ...s, targets: [forest.id], showPlayable: false });
     const rows = battlefieldRows(me.battlefield, hl.marks, new Set());
     expect(rows.lands.find((g) => g.top.id === forest.id)?.members).toHaveLength(1);
+  });
+});
+
+describe('filterBoard', () => {
+  const board = () => base().game!.players[0]!.battlefield;
+  it('hides the chosen kinds, with what is attached to them, and counts them', () => {
+    const lands = Object.values(board()).filter((p) => p.cardTypes.includes('LAND')).length;
+    const { shown, hidden } = filterBoard(board(), ['LAND'], () => false);
+    expect(Object.values(shown).some((p) => p.cardTypes.includes('LAND'))).toBe(false);
+    expect(hidden).toEqual({ count: lands, parts: [`${lands} lands`] });
+    const creatures = filterBoard(board(), ['CREATURE'], () => false);
+    expect(Object.values(creatures.shown).map((p) => p.name)).not.toContain('Rancor');
+    expect(creatures.hidden!.parts.at(-1)).toBe('1 attached');
+  });
+
+  it('never hides what is kept (in combat, a target) or anything when nothing is hidden', () => {
+    const goyf = Object.values(board()).find((p) => p.name === 'Tarmogoyf')!;
+    const { shown } = filterBoard(board(), ['CREATURE'], (id) => id === goyf.id);
+    expect(shown[goyf.id]).toBeDefined();
+    expect(Object.values(shown).map((p) => p.name)).toContain('Rancor');
+    const all = board();
+    expect(filterBoard(all, [], () => false)).toEqual({ shown: all, hidden: null });
   });
 });
 

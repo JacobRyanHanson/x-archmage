@@ -119,6 +119,76 @@ export interface PermanentGroup {
   top: PermanentView;
   members: PermanentView[];
   attachments: PermanentView[];
+  /** the "+N" tile standing for the cards a board filter hides (boardFilters), not a permanent */
+  hidden?: HiddenCards;
+}
+
+/** what a board filter hides: how many cards, and of which kinds ("3 lands") */
+export interface HiddenCards {
+  count: number;
+  parts: string[];
+}
+
+/** the kinds of permanent a board can hide (right-click a player's banner) */
+export const BOARD_KINDS = [
+  { kind: 'LAND', label: 'Lands', one: 'land', many: 'lands' },
+  { kind: 'CREATURE', label: 'Creatures', one: 'creature', many: 'creatures' },
+  { kind: 'ARTIFACT', label: 'Artifacts', one: 'artifact', many: 'artifacts' },
+  { kind: 'ENCHANTMENT', label: 'Enchantments', one: 'enchantment', many: 'enchantments' },
+  { kind: 'PLANESWALKER', label: 'Planeswalkers', one: 'planeswalker', many: 'planeswalkers' },
+  { kind: 'BATTLE', label: 'Battles', one: 'battle', many: 'battles' },
+  { kind: 'TOKEN', label: 'Tokens', one: 'token', many: 'tokens' },
+] as const;
+export type BoardKind = (typeof BOARD_KINDS)[number]['kind'];
+
+const isKind = (permanent: PermanentView, kind: BoardKind) =>
+  kind === 'TOKEN' ? permanent.isToken : has(permanent, kind);
+
+/**
+ * A board without the permanents of the `hidden` kinds (and what is attached to them), except those `kept` in view
+ * (in combat, to choose or chosen: a filter never hides what the game is about), and what it left out.
+ */
+export function filterBoard(
+  battlefield: Record<string, PermanentView>,
+  hidden: readonly BoardKind[],
+  kept: (id: string) => boolean,
+): { shown: Record<string, PermanentView>; hidden: HiddenCards | null } {
+  const all = battlefield ?? {};
+  if (!hidden.length) return { shown: all, hidden: null };
+  const attachedHere = new Set<string>();
+  for (const permanent of Object.values(all)) {
+    for (const id of permanent.attachments ?? []) if (all[id]) attachedHere.add(id);
+  }
+  const shown: Record<string, PermanentView> = {};
+  const counts = new Map<BoardKind, number>();
+  let attached = 0;
+  for (const permanent of Object.values(all)) {
+    if (attachedHere.has(permanent.id)) continue;
+    const attachments = attachmentsOf(permanent, all);
+    // counted as the first of its kinds in the menu's order (an artifact creature: a creature)
+    const kind = BOARD_KINDS.find((k) => hidden.includes(k.kind) && isKind(permanent, k.kind))?.kind;
+    if (kind && ![permanent, ...attachments].some((p) => kept(p.id))) {
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      attached += attachments.length;
+      continue;
+    }
+    shown[permanent.id] = permanent;
+    for (const a of attachments) shown[a.id] = a;
+  }
+  if (!counts.size) return { shown: all, hidden: null };
+  const parts = BOARD_KINDS.filter((k) => counts.has(k.kind)).map((k) => {
+    const n = counts.get(k.kind)!;
+    return `${n} ${n === 1 ? k.one : k.many}`;
+  });
+  if (attached) parts.push(`${attached} attached`);
+  const count = [...counts.values()].reduce((a, b) => a + b, 0) + attached;
+  return { shown, hidden: { count, parts } };
+}
+
+/** the "+N" tile for what a board hides: one untapped card's footprint (layout.ts reads no more of it) */
+export function hiddenGroup(hidden: HiddenCards): PermanentGroup {
+  const top = { id: 'hidden', tapped: false } as PermanentView;
+  return { key: 'hidden', top, members: [top], attachments: [], hidden };
 }
 
 const has = (card: CardView, type: string) => (card.cardTypes ?? []).includes(type as never);
