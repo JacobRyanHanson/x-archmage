@@ -396,3 +396,13 @@ export function showsPT(card: Pick<CardView, 'cardTypes' | 'subTypes'>): boolean
     (card.cardTypes ?? []).includes('CREATURE') || ((card.subTypes ?? []) as string[]).includes('VEHICLE')
   );
 }
+
+/** a card's own words, for a search: name, types and rules (an ability's text), lower-cased */
+export const cardSearchText = (card: CardView): string =>
+  [card.name, ...(card.cardTypes ?? []), ...(card.subTypes ?? []), ...(card.rules ?? [])]
+    .join(' ')
+    .toLowerCase();
+
+/** the server's fixed Done and Cancel rows in an ability or mode choice (Modes.CHOOSE_OPTION_*) */
+export const CHOOSE_OPTION_DONE_ID = '33e72ad6-17ae-4bfb-a097-6e7aa06b49e9';
+export const CHOOSE_OPTION_CANCEL_ID = '0125bd0c-5610-4eba-bc80-fc6d0a7b9de6';

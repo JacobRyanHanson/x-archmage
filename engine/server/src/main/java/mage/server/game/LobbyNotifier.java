@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Archmage: after each lobby rebuild, finds what changed since the last one and tells the clients that watch the
@@ -34,6 +35,9 @@ import java.util.UUID;
  * change every second, so a tournament is compared without them.
  */
 final class LobbyNotifier {
+
+    /** a player's state's disconnection timer, which counts on by itself */
+    private static final Pattern DISCONNECTED_FOR = Pattern.compile("\\(discon\\. \\d+ secs\\)");
 
     private final ArchmageFeeds feeds;
     private final UUID roomId;
@@ -164,7 +168,7 @@ final class LobbyNotifier {
         for (TournamentPlayerView player : view.getPlayers()) {
             key.add(player.getName());
             key.add(player.getState() == null ? null
-                    : player.getState().replaceAll("\\(discon\\. \\d+ secs\\)", "(discon.)"));
+                    : DISCONNECTED_FOR.matcher(player.getState()).replaceAll("(discon.)"));
             key.add(player.getPoints());
             key.add(player.getResults());
             key.add(player.hasQuit());

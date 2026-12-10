@@ -32,13 +32,13 @@ function imageKeyOf(
   };
 }
 
-/** every full-card size of one printing, for `srcSet`; cached, since every table card re-renders on a resize */
+/** every full-card size of one printing (each url ending in `suffix`), for `srcSet`; cached, since every table card re-renders on a resize */
 const srcSets = new Map<string, string>();
-function srcSetOf(key: ImageKey): string {
-  const id = imageUrl(key, 'normal');
+function srcSetOf(key: ImageKey, suffix: string): string {
+  const id = imageUrl(key, 'normal') + suffix;
   let set = srcSets.get(id);
   if (!set) {
-    set = FULL_CARD_WIDTHS.map(([v, w]) => `${imageUrl(key, v)} ${w}w`).join(', ');
+    set = FULL_CARD_WIDTHS.map(([v, w]) => `${imageUrl(key, v)}${suffix} ${w}w`).join(', ');
     srcSets.set(id, set);
   }
   return set;
@@ -167,12 +167,7 @@ export const CardImage = memo(function CardImage({
     !key || (fullCard && !measured)
       ? null
       : (sized ? sizedUrl(key, version, boxSize, borderless) : imageUrl(key, version)) + urgent;
-  const srcSet =
-    key && !sized && displayWidth != null && fullCard
-      ? urgent
-        ? srcSetOf(key).replace(/ (\d+w)/g, `${urgent} $1`)
-        : srcSetOf(key)
-      : undefined;
+  const srcSet = key && !sized && displayWidth != null && fullCard ? srcSetOf(key, urgent) : undefined;
   const sizes =
     displayWidth == null ? undefined : typeof displayWidth === 'number' ? `${displayWidth}px` : displayWidth;
   const id = key ? imageUrl(key, version) : null;

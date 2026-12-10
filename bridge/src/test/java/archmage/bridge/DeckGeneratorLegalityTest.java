@@ -318,7 +318,6 @@ class DeckGeneratorLegalityTest {
         DeckGeneratorRules pool = new DeckGeneratorRules(ConstructedFormats.ALL_SETS, false, false);
         assertThat(pool.allows(mock("Black Lotus"))).as("a card pool, not a format").isTrue();
         assertThat(pool.deckSize(40)).isEqualTo(40);
-        assertThat(pool.formatNames()).isEmpty();
     }
 
     /** the last line of defence: a finished deck the validators reject names its cards, to leave out of a new try */

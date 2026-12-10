@@ -59,9 +59,8 @@ public final class HostedServer {
 
     private final Path work;
     private final List<String> command;
-    /** the server; the {@link Process} too when this bridge started it (it has the exit code) */
+    /** the server */
     private ProcessHandle process;
-    private Process spawned;
     private volatile boolean stopping;
 
     public HostedServer(Path work, List<String> command) {
@@ -157,7 +156,6 @@ public final class HostedServer {
         }
         stopping = false;
         process = leftover.get();
-        spawned = null;
         LOGGER.info("Took over the hosted server an earlier run left (pid " + process.pid() + ")");
         watchLog(process, null, listener);
         return true;
@@ -211,7 +209,7 @@ public final class HostedServer {
                 .redirectOutput(ProcessBuilder.Redirect.to(log.toFile()))
                 .redirectInput(ProcessBuilder.Redirect.PIPE);
         stopping = false;
-        spawned = builder.start();
+        Process spawned = builder.start();
         spawned.getOutputStream().close();
         process = spawned.toHandle();
         String startInstant = process.info().startInstant().map(i -> String.valueOf(i.toEpochMilli())).orElse("");
@@ -235,7 +233,6 @@ public final class HostedServer {
     public synchronized void detach() {
         stopping = true;
         process = null;
-        spawned = null;
     }
 
     /** Stops the server and everything it started, waiting a little for a clean exit. */
@@ -245,7 +242,6 @@ public final class HostedServer {
             stopping = true;
             running = process;
             process = null;
-            spawned = null;
         }
         if (running != null) {
             destroyTree(running);

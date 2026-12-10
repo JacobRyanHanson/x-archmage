@@ -51,10 +51,10 @@ export const useHost = create<HostState>()(
   ),
 );
 
-/** a `hostStatus` event */
 /** the port of the hosted server you stopped yourself (Stop, on this page or another), until hosting starts again */
 let stoppedPort: number | null = null;
 
+/** a `hostStatus` event */
 export function receiveHostStatus(status: HostStatus): void {
   if (useHost.getState().preview) return;
   // every open page hears it: hosting stopped by someone here (only Stop leads to "stopping"; a crash is "failed")

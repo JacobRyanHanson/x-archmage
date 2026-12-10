@@ -54,8 +54,6 @@ import { CardCells, CardTableHeader, CardTableRow, TABLE_ROW } from './CardTable
 import { pressCard } from './deckDrag';
 import { SortDirection, ToggleChip, ViewToggle } from './ToolbarControls';
 
-const ROW = TABLE_ROW;
-
 let pennyCache: Set<string> | null = null;
 
 /**
@@ -141,6 +139,19 @@ async function openBooster(setCodes: string[]): Promise<void> {
 
 const keyOf = (c: CatalogCard) => poolKeys.get(c) ?? setNumberKey(c.set, c.number);
 const viewOf = (c: CatalogCard) => cardFromPrinting(c.set, c.number);
+/** a result pressed: dragged onto the deck or the sideboard, it is added there */
+const dragOut = (
+  e: React.PointerEvent<HTMLElement>,
+  c: CatalogCard,
+  onAdd: (card: CatalogCard, zone: Zone) => void,
+) =>
+  pressCard(
+    e,
+    'search',
+    viewOf(c),
+    () => [],
+    (to) => onAdd(c, to),
+  );
 
 /** the colour toggles' names, by letter */
 const COLOR_NAMES = Object.fromEntries(COLORS.map((c) => [c, MANA_BY_LETTER[c]!.name])) as Record<
@@ -399,16 +410,7 @@ export function CardSelector({
                 onMouseLeave={() => onHover(null)}
                 onClick={() => pick(c)}
                 onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
-                // dragged onto the deck or the sideboard, it is added there
-                onPointerDown={(e) =>
-                  pressCard(
-                    e,
-                    'search',
-                    viewOf(c),
-                    () => [],
-                    (to) => onAdd(c, to),
-                  )
-                }
+                onPointerDown={(e) => dragOut(e, c, onAdd)}
               >
                 <CardImage
                   card={viewOf(c)}
@@ -525,8 +527,8 @@ function ResultList({
   useEffect(() => {
     if (box.current && rowsOf !== opened.current) box.current.scrollTop = 0;
   }, [rowsOf]);
-  const first = Math.max(0, Math.floor(top / ROW) - 5);
-  const last = Math.min(count, Math.ceil((top + height) / ROW) + 5);
+  const first = Math.max(0, Math.floor(top / TABLE_ROW) - 5);
+  const last = Math.min(count, Math.ceil((top + height) / TABLE_ROW) + 5);
   return (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-3">
       <CardTableHeader className="shrink-0" />
@@ -542,7 +544,7 @@ function ResultList({
           if (!(e.target as Element).closest('[role=row]')) onSelect(null);
         }}
       >
-        <div className="relative" style={{ height: count * ROW }}>
+        <div className="relative" style={{ height: count * TABLE_ROW }}>
           {rowsOf(first, last).map((c, i) => {
             const k = keyOf(c);
             return (
@@ -553,18 +555,9 @@ function ResultList({
                 onMouseLeave={() => onHover(null)}
                 onClick={() => onSelect(c)}
                 onDoubleClick={(e) => onAdd(c, e.altKey ? 'side' : 'main')}
-                // dragged onto the deck or the sideboard, it is added there
-                onPointerDown={(e) =>
-                  pressCard(
-                    e,
-                    'search',
-                    viewOf(c),
-                    () => [],
-                    (to) => onAdd(c, to),
-                  )
-                }
+                onPointerDown={(e) => dragOut(e, c, onAdd)}
                 className="absolute inset-x-0 cursor-default"
-                style={{ top: (first + i) * ROW }}
+                style={{ top: (first + i) * TABLE_ROW }}
               >
                 <CardCells card={c} />
               </CardTableRow>

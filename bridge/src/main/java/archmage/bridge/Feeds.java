@@ -358,7 +358,7 @@ public final class Feeds {
         String messagesTopic;
         /** the next run reads the server messages too (the server said they changed) */
         boolean messagesWanted;
-        /** data that changes by itself on the server (a clock in it): it is read at the cadence even when notified */
+        /** runs so far: the server messages are read on the first and every SERVER_MESSAGES_EVERY-th */
         int runs;
         int generation;
         ScheduledFuture<?> next;

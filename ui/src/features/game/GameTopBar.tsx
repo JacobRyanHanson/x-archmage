@@ -391,7 +391,6 @@ function ReplayControls({ gameId, onStop }: { gameId: string; onStop: () => void
   );
 }
 
-/** Table surface picker (a local look preference; nothing is sent to the server). */
 /** the free deck editor, as it was left; Exit (or the key again) comes back to the game */
 function DeckEditorItem() {
   useHotkeysShown();

@@ -12,14 +12,8 @@ import { SearchHeaderRow } from '@/components/ui/SearchField';
 import type { GameSession } from '@/state/games';
 import { TriggerOrderMenu } from './ChoiceBanner';
 import { choiceTab } from './choiceTab';
-import { NO_MARKS } from './model';
+import { cardSearchText, NO_MARKS } from './model';
 import { ZoneCard } from './cards';
-
-/** a card's own words, for the search: name, types and rules (an ability's text) */
-const searchText = (card: CardView) =>
-  [card.name, ...(card.cardTypes ?? []), ...(card.subTypes ?? []), ...(card.rules ?? [])]
-    .join(' ')
-    .toLowerCase();
 
 export function ChoiceCardsView({ session }: { session: GameSession }) {
   const [query, setQuery] = useState('');
@@ -74,7 +68,7 @@ export function ChoiceCardsView({ session }: { session: GameSession }) {
         label={`Search ${title}`}
       />
       {groups.map((g, i) => {
-        const cards = q ? g.cards.filter((c) => searchText(c).includes(q)) : g.cards;
+        const cards = q ? g.cards.filter((c) => cardSearchText(c).includes(q)) : g.cards;
         return (
           <section key={g.label ?? i} className="flex flex-col gap-1.5">
             {dialog.kind === 'pile' ? (

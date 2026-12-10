@@ -79,7 +79,7 @@ export function permanent(name: PrintingName, extra: Partial<PermanentView> = {}
   } as PermanentView;
 }
 
-const byId = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
+export const byId = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
 export const playable = (other = 0): PlayableObjectStats =>
   ({
     basicManaAbilities: [],
@@ -152,8 +152,11 @@ function player(name: string, extra: Partial<PlayerView>): PlayerView {
 /** a preview game: the session, and the log the store keeps beside it (useGames' `logs`) */
 export type PreviewSession = GameSession & { log: LogEntry[] };
 
-/** a card as the game log names it (GameLog.getColoredObjectIdName): in its colour, its id for the card on hover */
-function logName(card: { id: string; name: string; color: CardView['color'] }) {
+/**
+ * A card as the game log names it (GameLog.getColoredObjectIdName): in its colour, its id for the card on hover; `withId`
+ * adds the short id after it, as a choice's rows show it.
+ */
+export function logName(card: { id: string; name: string; color: CardView['color'] }, withId = false) {
   const c = card.color;
   const hex = c.white
     ? '#e8e0c8'
@@ -166,7 +169,8 @@ function logName(card: { id: string; name: string; color: CardView['color'] }) {
           : c.green
             ? '#4db877'
             : '#c8c3b8';
-  return `<font color="${hex}" object_id="${card.id}">${card.name}</font>`;
+  const name = `<font color="${hex}" object_id="${card.id}">${card.name}</font>`;
+  return withId ? `${name} [${card.id.slice(0, 3)}]` : name;
 }
 
 export function previewGame(): PreviewSession {

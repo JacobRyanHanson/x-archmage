@@ -22,8 +22,9 @@ import org.apache.log4j.Logger;
 import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -42,8 +43,10 @@ public class GamesRoomImpl extends RoomImpl implements GamesRoom, Serializable {
     private static volatile List<MatchView> lobbyMatches = new ArrayList<>();
     private static volatile List<RoomUsersView> lobbyUsers = new ArrayList<>();
     // Archmage: the lobby is rebuilt when something it shows changes (lobbyChanged, usersChanged), one rebuild at a
-    // time and one more queued at most, instead of every 2 seconds
-    private static final ExecutorService UPDATE_LOBBY_EXECUTOR = Executors.newSingleThreadExecutor(
+    // time and one more queued at most, and every 10 seconds instead of every 2: for what changes without a signal
+    // (the users' pings), and for a change a signal missed. The clients are only told what differs.
+    private static final long REBUILD_EVERY_SECS = 10;
+    private static final ScheduledExecutorService UPDATE_LOBBY_EXECUTOR = Executors.newSingleThreadScheduledExecutor(
             new XmageThreadFactory(ThreadUtils.THREAD_PREFIX_SERVICE_LOBBY_REFRESH)
     );
 
@@ -65,6 +68,8 @@ public class GamesRoomImpl extends RoomImpl implements GamesRoom, Serializable {
 
         // update lobby's data
         lobbyChanged();
+        UPDATE_LOBBY_EXECUTOR.scheduleWithFixedDelay(this::lobbyChanged, REBUILD_EVERY_SECS, REBUILD_EVERY_SECS,
+                TimeUnit.SECONDS);
     }
 
     /** Archmage: something the lobby shows may have changed (tables, matches, tournaments, and so users too) */
@@ -75,7 +80,7 @@ public class GamesRoomImpl extends RoomImpl implements GamesRoom, Serializable {
         queueUpdate();
     }
 
-    /** Archmage: something the users list shows may have changed (a user came or went, a ping, a game count) */
+    /** Archmage: something the users list shows may have changed (a user came or went, a game count) */
     @Override
     public void usersChanged() {
         usersOutdated.set(true);

@@ -127,7 +127,7 @@ function Preview({ view, displayWidth }: { view: CardView; displayWidth: number 
     () => (otherName ? { ...view, name: otherName, displayName: otherName, imageFileName: '' } : view),
     [view, otherName],
   );
-  const shown = !turned ? view : upsideDown ? view : (other ?? byName);
+  const shown = !turned || upsideDown ? view : (other ?? byName);
   const otherDetails = useAsCatalogCard(turned && !upsideDown ? other : null, printing);
   const details = !printing
     ? null

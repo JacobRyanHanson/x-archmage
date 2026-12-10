@@ -2,6 +2,7 @@
  * The match popup tour's controls: a small bar in the corner over every tour stop (back, next, where you are, and
  * the full list), and the stops that are a component rather than a fixture (the concede confirms, the error screen).
  */
+import { isTypingTarget } from '@/components/ui/dom';
 import { ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useEffect } from 'react';
 import { ConfirmDialog, Tooltip } from '@/components/ui/primitives';
@@ -17,7 +18,7 @@ export function MatchTour({ screen }: { screen: string }) {
     if (at < 0) return;
     // [ and ] step through, wherever the focus is but a text field
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (isTypingTarget(e.target)) return;
       if (e.key === ']' && at < TOUR_STOPS.length - 1) go(TOUR_STOPS[at + 1]!.key);
       if (e.key === '[' && at > 0) go(TOUR_STOPS[at - 1]!.key);
     };

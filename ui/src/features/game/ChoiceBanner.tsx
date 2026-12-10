@@ -28,17 +28,18 @@ import { TypeIcon } from '@/components/mtg/TypeIcon';
 import { CARD_TYPE_ICONS } from '@/components/mtg/cardTypeIconPaths';
 import { LAND_TYPE_ICONS, type TypeIconPaths } from '@/components/mtg/typeIconPaths';
 import { hoverUnderline } from '@/components/ui/classes';
+import { isTypingTarget } from '@/components/ui/dom';
+import { sentenceCase } from '@/lib/text';
 import { KeyHint } from '@/components/ui/KeyHint';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
 import { Select, Tooltip } from '@/components/ui/primitives';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
 import { sendBoolean, sendInteger, sendString, sendUUID } from './actions';
 import { useDialogEscape } from './layers';
-import { useModePicks, type ModePick } from './modePicks';
+import { parseOption, useModePicks, type ModePick } from './modePicks';
+import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from './model';
 import { isServerRemember, keepOrder, promptKey, rememberServer, useRemember } from './remember';
 
-const CHOOSE_OPTION_DONE_ID = '33e72ad6-17ae-4bfb-a097-6e7aa06b49e9';
-const CHOOSE_OPTION_CANCEL_ID = '0125bd0c-5610-4eba-bc80-fc6d0a7b9de6';
 const JAVA_MAX_INT = 2147483647;
 /** more options than this, or a server that asks for it, and the options are one dropdown to type into */
 const SEARCH_FROM = 12;
@@ -170,9 +171,6 @@ function useBannerKeys(onKey: (e: KeyboardEvent) => boolean) {
   }, []);
 }
 
-const typing = (e: KeyboardEvent) =>
-  e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-
 /**
  * An option in the banner's line: answer-sized, its key last, its text cut short when room is tight. Hovering shows
  * all of it (or `tip`, a hint the server gives; none where a card preview shows instead).
@@ -236,12 +234,10 @@ function Pill({
   );
   if (tip === null) return button;
   const text = tip === undefined ? <RichText text={label} /> : tip;
-  return tipTitle ? (
+  return (
     <Tooltip title={tipTitle} content={text}>
       {button}
     </Tooltip>
-  ) : (
-    <Tooltip content={text}>{button}</Tooltip>
   );
 }
 
@@ -260,7 +256,7 @@ export function RememberSwitch({
   session?: GameSession;
   size?: string;
 }) {
-  const stored = useGames((s) => s.games[gameId]);
+  const stored = useGames((s) => (given ? undefined : s.games[gameId]));
   const session = given ?? stored;
   const armed = useRemember((s) => s.armed[gameId] ?? null);
   const k = session ? promptKey(session) : null;
@@ -299,7 +295,7 @@ export function RememberSwitch({
 /** what a list choice asks for, from its question: "Choose a creature type" → "Creature type" */
 function choiceKind(message: string): string | null {
   const m = /^choose (?:a |an |the |one )?(.+?)(?: to .*| for .*)?$/i.exec(plainText(message).trim());
-  return m ? m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1) : null;
+  return m ? sentenceCase(m[1]!) : null;
 }
 
 /** "Cast Stomp: Damage can't be…" reads "Cast Stomp" in the banner's line; the rest is on hover */
@@ -372,7 +368,7 @@ function AbilityBanner({
       const option = id ? numbered.find((o) => o.id === id) : undefined;
       useModePicks.setState({
         picks: option
-          ? { of: about, modes: [...chosen, { number: option.number, text: stripTimes(option.text)[1] }] }
+          ? { of: about, modes: [...chosen, { number: option.number, text: option.text }] }
           : null,
       });
     }
@@ -385,13 +381,10 @@ function AbilityBanner({
   const cancelId = dialog.choices.some(([id]) => id === CHOOSE_OPTION_CANCEL_ID)
     ? CHOOSE_OPTION_CANCEL_ID
     : null;
-  const numbered = options.map(([id, text]) => {
-    const m = /^(\d+)\.\s*/.exec(text);
-    return { id, number: m ? Number(m[1]) : null, text: m ? text.slice(m[0].length) : text };
-  });
+  const numbered = options.map(([id, text]) => ({ id, ...parseOption(text) }));
 
   useBannerKeys((e) => {
-    if (typing(e)) return false;
+    if (isTypingTarget(e.target)) return false;
     if (/^[1-9]$/.test(e.key)) {
       const hit = numbered.find((o) => o.number === Number(e.key));
       if (hit) pick(hit.id);
@@ -411,10 +404,7 @@ function AbilityBanner({
 
   // the hover: what kind of answer it is over the option's whole text
   const tipTitle = modes ? 'Mode' : 'Ability';
-  const items = numbered.map((o) => {
-    const [times, text] = stripTimes(o.text);
-    return { ...o, times, text: text.charAt(0).toUpperCase() + text.slice(1) };
-  });
+  const items = numbered.map((o) => ({ ...o, text: sentenceCase(o.text) }));
   // "Cast Stomp" for "Cast Stomp: Damage can't…", unless that would read the same as another option
   const shorts = items.map((o) => shortLabel(o.text));
   const label = (i: number) =>
@@ -654,12 +644,6 @@ function Options({
 /** "Choose mode (selected 1 of 2, min 2)": a modal spell's modes, one at a time, with how many are chosen so far */
 const MODES = /^Choose mode \(selected (\d+) of/;
 
-/** "(selected 2x) Put a +1/+1 counter…": a mode that may be chosen again, and how often it is so far */
-function stripTimes(text: string): [number | undefined, string] {
-  const m = /^(\d+\.\s*)?\(selected (\d+)x\)\s*/.exec(text);
-  return m ? [Number(m[2]), (m[1] ?? '') + text.slice(m[0].length)] : [undefined, text];
-}
-
 /**
  * §2.8, one click to answer: the options beside the answers, or one dropdown to type into when the list is long; the
  * special switch by them. Sends the key, "#"-prefixed when the switch is on; with the switch on, a choice that may
@@ -694,18 +678,16 @@ function ListBanner({
     sendString(gameId, `${special ? '#' : ''}${key}`);
     close();
   };
-  const cancel = () => {
-    if (choice.required) return;
-    sendString(gameId, null);
-    close();
-  };
   const chooseNothing = () => {
     sendString(gameId, null);
     close();
   };
+  const cancel = () => {
+    if (!choice.required) chooseNothing();
+  };
   useDialogEscape(cancel);
   useBannerKeys((e) => {
-    if (typing(e)) return false;
+    if (isTypingTarget(e.target)) return false;
     if (!searchable && /^[1-9]$/.test(e.key)) {
       const row = base[Number(e.key) - 1];
       if (row) submit(row.key);
@@ -738,9 +720,9 @@ function ListBanner({
   };
   /**
    * An option's hover (PickChoiceDialog.choiceHintShow): the choice's hint type with the option's value as the hint,
-   * unless the option has its own [type, hint]. Cards, dungeons and game objects show as the card; text in the tooltip.
+   * unless the option has its own [type, hint]. Cards, dungeons and game objects show as the card; text in the tooltip,
+   * under what the choice asks for ("Creature type").
    */
-  // the hover: what the choice asks for ("Creature type") over the option's whole text
   const kind = choiceKind(choice.message ?? '') ?? undefined;
   const listTip = (value: string, hint: string) => ({
     tipTitle: kind,
@@ -938,12 +920,6 @@ function AmountBanner({
   );
 }
 
-/** §2.11: a stepper per item beside the answers, the running total by them; sends the values joined by spaces */
-/**
- * Whose a split's row is: combat damage names each creature as the game log does (GameLog.getColoredObjectIdName,
- * its id in the text), so its controller, or the player it names, is found on the table. Counters and mana colours
- * name no object: no one's.
- */
 /** a log-style name in the banner's text in the text's own colour (RichText leaves off its short id); its card on hover stays */
 const plainNames = (text: string) => text.replace(/ color=(['"])[^'"]*\1/g, '');
 /**
@@ -961,13 +937,18 @@ function playerIn(message: string, game: GameView | null | undefined): PlayerVie
   const name = plainText(message).replace(LIFE_TAIL, '');
   return game.players.find((p) => p.name === name) ?? null;
 }
-/** whose a row is: the player it names, or who controls the object it names; counters and mana colours, no one's */
+/**
+ * Whose a split's row is: combat damage names each creature as the game log does (GameLog.getColoredObjectIdName,
+ * its id in the text), so its controller, or the player it names, is found on the table. Counters and mana colours
+ * name no object: no one's.
+ */
 function ownerOf(message: string, game: GameView | null | undefined): PlayerView | null {
   const id = objectIdIn(message);
   if (!id || !game) return playerIn(message, game);
   return game.players.find((p) => p.playerId === id || id in (p.battlefield ?? {})) ?? null;
 }
 
+/** §2.11: a stepper per item beside the answers, the running total by them; sends the values joined by spaces */
 function SplitBanner({
   dialog,
   game,
@@ -993,10 +974,12 @@ function SplitBanner({
     sendString(gameId, values.join(' '));
     close();
   };
-  useDialogEscape(() => {
-    if (!canCancel) return;
+  const cancel = () => {
     sendBoolean(gameId, false);
     close();
+  };
+  useDialogEscape(() => {
+    if (canCancel) cancel();
   });
   const stepper = (i: number) => (
     <Stepper
@@ -1106,10 +1089,7 @@ function SplitBanner({
                 label: 'Cancel',
                 icon: X,
                 hint: 'Esc',
-                onClick: () => {
-                  sendBoolean(gameId, false);
-                  close();
-                },
+                onClick: cancel,
               },
             ]
           : []),
@@ -1134,7 +1114,7 @@ function PileBanner({
     close();
   };
   useBannerKeys((e) => {
-    if (typing(e)) return false;
+    if (isTypingTarget(e.target)) return false;
     if (e.key === '1' || e.key === '2') return (choose(e.key === '1'), true);
     return false;
   });
@@ -1168,57 +1148,47 @@ export function TriggerOrderMenu({
   const rule = (ability.rules ?? [])[0];
   const ruleText = rule ? rule.replaceAll('{this}', name) : null;
   const clear = () => useGames.getState().clearDialog(gameId);
+  // what to remember, then answer this order with it: first sends this ability, last sends none
+  const always = (
+    action: Parameters<typeof rememberServer>[1],
+    data: Parameters<typeof rememberServer>[2],
+    subject: string,
+    label: string,
+    first: boolean,
+  ) => {
+    rememberServer(gameId, action, data, subject, label);
+    sendUUID(gameId, first ? ability.id : null);
+    clear();
+  };
   return (
     <ContextMenu trigger={trigger}>
       <ContextItem
-        onSelect={() => {
-          rememberServer(
-            gameId,
-            'TRIGGER_AUTO_ORDER_ABILITY_FIRST',
-            { uuid: ability.id },
-            name,
-            `${name} first`,
-          );
-          sendUUID(gameId, ability.id);
-          clear();
-        }}
+        onSelect={() =>
+          always('TRIGGER_AUTO_ORDER_ABILITY_FIRST', { uuid: ability.id }, name, `${name} first`, true)
+        }
       >
         Always put this ability first on the stack
       </ContextItem>
       <ContextItem
-        onSelect={() => {
-          rememberServer(
-            gameId,
-            'TRIGGER_AUTO_ORDER_ABILITY_LAST',
-            { uuid: ability.id },
-            name,
-            `${name} last`,
-          );
-          sendUUID(gameId, null);
-          clear();
-        }}
+        onSelect={() =>
+          always('TRIGGER_AUTO_ORDER_ABILITY_LAST', { uuid: ability.id }, name, `${name} last`, false)
+        }
       >
         Always put this ability last on the stack
       </ContextItem>
       <ContextItem
         disabled={!ruleText}
-        onSelect={() => {
-          if (!ruleText) return;
-          rememberServer(gameId, 'TRIGGER_AUTO_ORDER_NAME_FIRST', { string: ruleText }, ruleText, 'First');
-          sendUUID(gameId, ability.id);
-          clear();
-        }}
+        onSelect={() =>
+          ruleText && always('TRIGGER_AUTO_ORDER_NAME_FIRST', { string: ruleText }, ruleText, 'First', true)
+        }
       >
         Always put abilities with this text first
       </ContextItem>
       <ContextItem
         disabled={!ruleText}
-        onSelect={() => {
-          if (!ruleText) return;
-          rememberServer(gameId, 'TRIGGER_AUTO_ORDER_NAME_LAST', { string: ruleText }, ruleText, 'Last');
-          sendUUID(gameId, null);
-          clear();
-        }}
+        onSelect={() =>
+          ruleText && always('TRIGGER_AUTO_ORDER_NAME_LAST', { string: ruleText }, ruleText, 'Last', false)
+        }
       >
         Always put abilities with this text last
       </ContextItem>

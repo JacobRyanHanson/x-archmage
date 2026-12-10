@@ -7,12 +7,12 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ContextItem, ContextMenu } from '@/components/ui/menu';
 import { Spinner } from '@/components/ui/primitives';
+import { errorMessage } from '@/bridge/client';
 import { useApp } from '@/state/app';
 import { addPicture, type CustomImageKind } from '@/state/customImages';
 
 /** a failed upload or delete, in the app's message box */
-const pictureFailed = (err: unknown) =>
-  useApp.getState().showMessage('Picture', err instanceof Error ? err.message : String(err));
+const pictureFailed = (err: unknown) => useApp.getState().showMessage('Picture', errorMessage(err));
 
 /** the file chooser for a picture; the chosen file (if any) goes to `onFile` */
 function pickPicture(onFile: (file: File) => void) {

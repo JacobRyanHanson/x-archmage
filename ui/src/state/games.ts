@@ -133,6 +133,16 @@ export type NoteType = 'PERSONAL' | 'SERVER';
 let logId = 1;
 
 /** a log's first line is the client's own: the hotkeys and chat commands (createChatStartMessage) */
+/** the logs with one entry added to a game's (its first after the start line; the last 1000 kept) */
+function withEntry(
+  logs: Record<string, LogEntry[]>,
+  gameId: string,
+  entry: Omit<LogEntry, 'id'>,
+): Record<string, LogEntry[]> {
+  const log = logs[gameId];
+  return { ...logs, [gameId]: [...(log ?? []).slice(-999), ...startLine(log), { id: logId++, ...entry }] };
+}
+
 function startLine(log: LogEntry[] | undefined): LogEntry[] {
   if (log) return [];
   return [
@@ -348,28 +358,17 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
       set((state) => {
         const game = state.games[gameId];
         if (!game) return state;
-        const log = state.logs[gameId];
         return {
-          logs: {
-            ...state.logs,
-            [gameId]: [
-              ...(log ?? []).slice(-999),
-              ...startLine(log),
-              {
-                id: logId++,
-                time: message.time,
-                turnInfo: message.turnInfo,
-                username: message.username,
-                message: message.message,
-                type: String(message.messageType),
-                color: message.color ? String(message.color) : null,
-                actor:
-                  String(message.messageType) === 'GAME'
-                    ? logActor(gameId, game.game, message.message)
-                    : null,
-              },
-            ],
-          },
+          logs: withEntry(state.logs, gameId, {
+            time: message.time,
+            turnInfo: message.turnInfo,
+            username: message.username,
+            message: message.message,
+            type: String(message.messageType),
+            color: message.color ? String(message.color) : null,
+            actor:
+              String(message.messageType) === 'GAME' ? logActor(gameId, game.game, message.message) : null,
+          }),
         };
       });
       return true;
@@ -403,23 +402,15 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
         // a game that is open (its log kept)
         state.games[gameId] || state.logs[gameId]
           ? {
-              logs: {
-                ...state.logs,
-                [gameId]: [
-                  ...(state.logs[gameId] ?? []).slice(-999),
-                  ...startLine(state.logs[gameId]),
-                  {
-                    id: logId++,
-                    time: new Date().toISOString(),
-                    turnInfo: turn ? `T${turn}` : null,
-                    username: null,
-                    message,
-                    type,
-                    color: null,
-                    actor: null,
-                  },
-                ],
-              },
+              logs: withEntry(state.logs, gameId, {
+                time: new Date().toISOString(),
+                turnInfo: turn ? `T${turn}` : null,
+                username: null,
+                message,
+                type,
+                color: null,
+                actor: null,
+              }),
             }
           : state,
       ),

@@ -119,16 +119,12 @@ export function SidePanel({
   // chat that arrived while it was out of view
   const me = session.game?.players.find((p) => p.playerId === session.playerId)?.name ?? null;
   // your own lines (and the answers to your own \ignore commands) are read as you send them: never new
-  const chatCount = log.filter((e) => isChat(e) && !isOwn(e, me)).length;
-  const [seenChat, setSeenChat] = useState(chatCount);
-  const chatVisible = !collapsed && tab === 'chat';
-  if (chatVisible && seenChat !== chatCount) setSeenChat(chatCount);
-  const unread = Math.max(0, chatCount - seenChat);
+  const unread = useUnseen(
+    log.filter((e) => isChat(e) && !isOwn(e, me)).length,
+    !collapsed && tab === 'chat',
+  );
   // and the log's own messages (for you, from the server) that came while it was out of view
-  const noteCount = log.filter(isNote).length;
-  const [seenNotes, setSeenNotes] = useState(noteCount);
-  if (!collapsed && tab === 'game' && seenNotes !== noteCount) setSeenNotes(noteCount);
-  const unreadNotes = Math.max(0, noteCount - seenNotes) || null;
+  const unreadNotes = useUnseen(log.filter(isNote).length, !collapsed && tab === 'game') || null;
 
   const open = (next: Tab) => {
     setTab(next);
@@ -560,3 +556,10 @@ const LogLine = memo(function LogLine({
     />
   );
 });
+
+/** how many of `count` came while out of view: all are seen whenever it is `visible` */
+function useUnseen(count: number, visible: boolean): number {
+  const [seen, setSeen] = useState(count);
+  if (visible && seen !== count) setSeen(count);
+  return Math.max(0, count - seen);
+}

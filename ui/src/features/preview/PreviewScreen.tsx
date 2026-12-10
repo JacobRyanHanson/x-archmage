@@ -20,8 +20,11 @@ import { usePreviewPopups } from './tourStops';
 import { CAVERN_ANY, CAVERN_COLORLESS, CAVERN_ID, previewAnswer, usePreviewWalk } from './walks';
 import { setPreviewSink } from '@/features/game/actions';
 import { PopupWall } from './PopupWall';
+import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from '@/features/game/model';
 import {
+  byId,
   fixtureCard,
+  logName,
   permanent,
   playable,
   previewGame,
@@ -31,22 +34,7 @@ import {
 import { PRINTINGS, type PrintingName } from './printings';
 import type { PermanentView, PlayerView } from '@/bridge/types';
 
-/** a permanent as the game log names it (GameLog.getColoredObjectIdName): coloured, its id for the card on hover */
-const logName = (p: PermanentView) => {
-  const c = p.color;
-  const hex = c.white
-    ? '#e8e0c8'
-    : c.blue
-      ? '#5aa8f0'
-      : c.black
-        ? '#a48fb8'
-        : c.red
-          ? '#e5674c'
-          : c.green
-            ? '#4db877'
-            : '#c8c3b8';
-  return `<font color="${hex}" object_id="${p.id}">${p.name}</font> [${p.id.slice(0, 3)}]`;
-};
+const logIdName = (p: PermanentView) => logName(p, true);
 
 /**
  * An attacker's combat damage among its blockers, worded as CombatGroup.assignDamageToBlockers does: a row per
@@ -60,7 +48,7 @@ function combatSplit(attacker: PermanentView, blockers: PermanentView[], message
     const given = Math.min(left, lethal);
     left -= given;
     return {
-      message: `${logName(b)}, P/T: ${b.power}/${b.toughness}`,
+      message: `${logIdName(b)}, P/T: ${b.power}/${b.toughness}`,
       min: 0,
       max: damage,
       defaultValue: given,
@@ -75,7 +63,7 @@ function combatSplit(attacker: PermanentView, blockers: PermanentView[], message
     max: damage,
     options: {
       title: 'Assign combat damage',
-      header: `Assign combat damage among creatures blocking ${logName(attacker)}, P/T: ${attacker.power}/${attacker.toughness}`,
+      header: `Assign combat damage among creatures blocking ${logIdName(attacker)}, P/T: ${attacker.power}/${attacker.toughness}`,
     },
   };
 }
@@ -92,7 +80,7 @@ function targetSplit(
   const row = (t: PermanentView | PlayerView) =>
     'playerId' in t && !('cardTypes' in t)
       ? `${t.name}, life: ${t.life}`
-      : `${logName(t as PermanentView)}, P/T: ${(t as PermanentView).power}/${(t as PermanentView).toughness}`;
+      : `${logIdName(t as PermanentView)}, P/T: ${(t as PermanentView).power}/${(t as PermanentView).toughness}`;
   return {
     kind: 'multiAmount' as const,
     messageId,
@@ -107,10 +95,6 @@ function targetSplit(
 }
 const creaturesOf = (p: { battlefield: Record<string, PermanentView> }) =>
   Object.values(p.battlefield).filter((c) => c.cardTypes.includes('CREATURE'));
-
-/** the server's fixed Done and Cancel rows in a mode choice (Modes.CHOOSE_OPTION_*) */
-const CHOOSE_OPTION_DONE_ID = '33e72ad6-17ae-4bfb-a097-6e7aa06b49e9';
-const CHOOSE_OPTION_CANCEL_ID = '0125bd0c-5610-4eba-bc80-fc6d0a7b9de6';
 
 const SCREENS: Record<string, string> = {
   game: 'Game table — combat, stack, playable hand',
@@ -225,7 +209,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
         'Swords to Plowshares',
       ] as const;
       const cards = Array.from({ length: 14 }, (_, i) => fixtureCard(names[i % names.length]!));
-      const big = { ...opp, graveyard: Object.fromEntries(cards.map((c) => [c.id, c])) };
+      const big = { ...opp, graveyard: byId(cards) };
       return { ...s, game: { ...s.game!, players: [s.game!.players[0]!, big] } };
     }
     if (screen === 'game-long') {
@@ -290,7 +274,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
       ];
       return {
         ...s,
-        game: { ...s.game!, stack: Object.fromEntries(items.map((c) => [c.id, c])) },
+        game: { ...s.game!, stack: byId(items) },
         feedback: { mode: 'SELECT', message: 'Play instants and activated abilities', messageId: 46 },
       };
     }
@@ -350,7 +334,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
             ? names
             : names.slice(0, 7);
       const cards = picked.map((n) => fixtureCard(n));
-      const myHand = Object.fromEntries(cards.map((c) => [c.id, c]));
+      const myHand = byId(cards);
       if (screen === 'hand-big' || screen === 'hand-50') {
         const objects = Object.fromEntries(
           [1, 2, 8, 10].map((i) => [cards[i]!.id, playable()]).concat([[cards[4]!.id, playable(1)]]),
@@ -387,7 +371,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
     }
     const calm = quiet(s);
     if (/^(dlg|pop)-/.test(screen)) {
-      const quiet = { ...s, feedback: null, options: {}, targets: [] };
+      const noPrompt = { ...s, feedback: null, options: {}, targets: [] };
       const choice = (extra: Record<string, unknown>) =>
         ({
           chosenNormal: false,
@@ -414,7 +398,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
         }) as never;
       /** the ability picker: numbered rows get ids of their own; [id, text] rows keep the server's fixed ids */
       const ability = (messageId: number, message: string, rows: (string | [string, string])[]) => ({
-        ...quiet,
+        ...noPrompt,
         dialog: {
           kind: 'ability' as const,
           messageId,
@@ -425,7 +409,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
       switch (screen) {
         case 'dlg-color':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 50,
@@ -439,7 +423,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'dlg-dungeon':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 52,
@@ -459,31 +443,31 @@ export function PreviewScreen({ screen }: { screen: string }) {
           return cavernWalk(calm, step, picks ?? []);
         case 'dlg-pile':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'pile',
               messageId: 52,
               message: 'Choose a pile to put into your hand (Fact or Fiction)',
-              pile1: byIds([fixtureCard('Counterspell'), fixtureCard('Shivan Dragon')]),
-              pile2: byIds([fixtureCard('Brainstorm'), fixtureCard('Island'), fixtureCard('Mana Leak')]),
+              pile1: byId([fixtureCard('Counterspell'), fixtureCard('Shivan Dragon')]),
+              pile2: byId([fixtureCard('Brainstorm'), fixtureCard('Island'), fixtureCard('Mana Leak')]),
             },
           };
         case 'dlg-amount':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: { kind: 'amount', messageId: 53, message: 'Announce the value for {X}', min: 0, max: 7 },
           };
         case 'dlg-multi': {
           // five damage divided among the three targets chosen for it: two creatures and their controller
           const them = s.game!.players[1]!;
           const [snap, , goblin] = creaturesOf(them);
-          return { ...quiet, dialog: targetSplit([snap!, goblin!, them], 5, 'damage', 54) };
+          return { ...noPrompt, dialog: targetSplit([snap!, goblin!, them], 5, 'damage', 54) };
         }
         case 'pop-combat-damage': {
           // Tarmogoyf blocked by three of Mizzix's creatures
           const [me, them] = s.game!.players;
           const goyf = creaturesOf(me!).find((c) => c.name === 'Tarmogoyf')!;
-          return { ...quiet, dialog: combatSplit(goyf, creaturesOf(them!), 90) };
+          return { ...noPrompt, dialog: combatSplit(goyf, creaturesOf(them!), 90) };
         }
         // ---- the match popup tour (tourStops.ts): texts as the server words them
         case 'pop-starting': {
@@ -523,7 +507,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
         case 'pop-paymana':
           return {
             ...calm,
-            game: { ...calm.game!, stack: byIds([fixtureCard('Shivan Dragon')]) },
+            game: { ...calm.game!, stack: byId([fixtureCard('Shivan Dragon')]) },
             feedback: { mode: 'CANCEL', message: 'Pay {4}{R}{R}', messageId: 63 },
           };
         case 'pop-adventure':
@@ -571,7 +555,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           ]);
         case 'pop-landtype':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 70,
@@ -584,7 +568,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-cardname':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 71,
@@ -604,7 +588,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           const goyf = mine.find((p) => p.name === 'Tarmogoyf')!;
           const angel = mine.find((p) => p.name === 'Serra Angel')!;
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 72,
@@ -626,7 +610,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
         }
         case 'pop-manasplit':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'multiAmount',
               messageId: 73,
@@ -644,18 +628,18 @@ export function PreviewScreen({ screen }: { screen: string }) {
         case 'pop-counters':
           // six +1/+1 counters distributed among the four creatures chosen for them
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: targetSplit(creaturesOf(s.game!.players[0]!).slice(0, 4), 6, 'counters', 74),
           };
         case 'pop-cards-optional': {
-          const top = byIds(
+          const top = byId(
             (['Counterspell', 'Lightning Bolt', 'Forest', 'Thragtusk', 'Brainstorm'] as const).map((n) =>
               fixtureCard(n),
             ),
           );
           const ids = Object.keys(top);
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'targetCards',
               messageId: 75,
@@ -678,7 +662,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
             const source = fixtureCard(name);
             return fixtureCard(name, { isAbility: true, rules: [rule], sourceCard: source } as never);
           };
-          const abilities = byIds([
+          const abilities = byId([
             trigger('Thragtusk', 'When {this} enters, you gain 5 life.'),
             trigger(
               'Snapcaster Mage',
@@ -691,7 +675,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           ]);
           const ids = Object.keys(abilities);
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'targetCards',
               messageId: 76,
@@ -732,7 +716,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           ]);
         case 'pop-choice-optional':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 82,
@@ -747,7 +731,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-choice-nine':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 83,
@@ -770,7 +754,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-choice-thirteen':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 84,
@@ -796,7 +780,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-opponent':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'choice',
               messageId: 85,
@@ -810,7 +794,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-amount-any':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'amount',
               messageId: 86,
@@ -821,7 +805,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-amount-range':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: { kind: 'amount', messageId: 87, message: 'How much life to pay?', min: 1, max: 20 },
           };
         case 'pop-multi-many': {
@@ -843,12 +827,12 @@ export function PreviewScreen({ screen }: { screen: string }) {
         }
         case 'pop-pile-uneven':
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'pile',
               messageId: 89,
               message: 'Choose a pile to put into your hand (Fact or Fiction)',
-              pile1: byIds(
+              pile1: byId(
                 (['Counterspell', 'Shivan Dragon', 'Brainstorm', 'Island', 'Mana Leak'] as const).map((n) =>
                   fixtureCard(n),
                 ),
@@ -858,10 +842,10 @@ export function PreviewScreen({ screen }: { screen: string }) {
           };
         case 'pop-cards-many': {
           const names = Object.keys(PRINTINGS) as PrintingName[];
-          const library = byIds(names.slice(0, 24).map((n) => fixtureCard(n)));
+          const library = byId(names.slice(0, 24).map((n) => fixtureCard(n)));
           const ids = Object.keys(library);
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'targetCards',
               messageId: 90,
@@ -888,7 +872,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
             'Snapcaster Mage',
           ] as const;
           const cards = Array.from({ length: 9 }, (_, i) => fixtureCard(names[i % names.length]!));
-          const big = { ...opp, graveyard: byIds(cards) };
+          const big = { ...opp, graveyard: byId(cards) };
           return { ...calm, game: { ...calm.game!, players: [calm.game!.players[0]!, big] } };
         }
         case 'pop-revealed':
@@ -899,7 +883,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
               revealed: [
                 {
                   name: 'Thoughtseize',
-                  cards: byIds(
+                  cards: byId(
                     (['Counterspell', 'Mana Leak', 'Shivan Dragon', 'Island'] as const).map((n) =>
                       fixtureCard(n),
                     ),
@@ -938,13 +922,13 @@ export function PreviewScreen({ screen }: { screen: string }) {
           if (screen.startsWith('pop-')) return calm;
           break;
         case 'dlg-cards': {
-          const lands = byIds(
+          const lands = byId(
             (['Forest', 'Forest', 'Plains', 'Island', 'Mountain', 'Swamp', 'Forest', 'Plains'] as const).map(
               (n) => fixtureCard(n),
             ),
           );
           return {
-            ...quiet,
+            ...noPrompt,
             dialog: {
               kind: 'targetCards',
               messageId: 55,
@@ -972,7 +956,7 @@ export function PreviewScreen({ screen }: { screen: string }) {
           kind: 'ability',
           messageId: 44,
           // the card named as the game log names it, so it shows on hover
-          message: `Choose ability of ${logName(
+          message: `Choose ability of ${logIdName(
             Object.values(s.game!.players[0]!.battlefield).find((p) => p.name === 'Tarmogoyf')!,
           )}`,
           choices: [
@@ -1063,7 +1047,7 @@ function busy<S extends GameSession>(s: S): S {
               { name: 'energy', count: 5 },
               { name: 'experience', count: 2 },
             ],
-            battlefield: Object.fromEntries(board.map((c) => [c.id, c])),
+            battlefield: byId(board),
           };
         return {
           ...p,
@@ -1076,7 +1060,7 @@ function busy<S extends GameSession>(s: S): S {
           ],
           ...designations[(i - 1) % designations.length],
           manaPool: { ...p.manaPool, green: 3, red: 1, colorless: 2 },
-          battlefield: Object.fromEntries(board.map((c) => [c.id, c])),
+          battlefield: byId(board),
         };
       }),
     },
@@ -1492,9 +1476,6 @@ function cavernWalk(base: PreviewSession, step: number, picks: string[]): Previe
 }
 
 /** cards keyed by their ids, as the server sends a zone */
-function byIds(list: ReturnType<typeof fixtureCard>[]) {
-  return Object.fromEntries(list.map((c) => [c.id, c]));
-}
 
 /** the library the land search (stop "game-long") looks through: ids that stay put while you pick */
 const SEARCH_LIBRARY = (
@@ -1534,7 +1515,7 @@ function landSearchWalk(base: PreviewSession, step: number, picks: string[]): Pr
     };
   const found = SEARCH_LIBRARY.filter((c) => picks.slice(0, 2).includes(c.id));
   if (step === 1) {
-    const library = byIds(SEARCH_LIBRARY);
+    const library = byId(SEARCH_LIBRARY);
     const basics = SEARCH_LIBRARY.filter((c) => (BASICS as string[]).includes(c.name)).map((c) => c.id);
     const message = `Search your library for up to two basic land cards (${picks.length} of 2)`;
     // a new message each pick, as the server sends the choice again with what's chosen so far
@@ -1553,14 +1534,14 @@ function landSearchWalk(base: PreviewSession, step: number, picks: string[]): Pr
       },
     };
   }
-  const revealed = { name: 'Cultivate', cards: byIds(found) };
+  const revealed = { name: 'Cultivate', cards: byId(found) };
   if (step === 2) {
     const ids = found.map((c) => c.id);
     const message = 'Choose a card to put onto the battlefield tapped';
     return {
       ...calm,
       game: { ...calm.game!, revealed: [revealed] },
-      dialog: { kind: 'targetCards', messageId: 75, message, required: true, cards: byIds(found) },
+      dialog: { kind: 'targetCards', messageId: 75, message, required: true, cards: byId(found) },
       targets: ids,
       options: { possibleTargets: ids, chosenTargets: [], queryType: 'PICK_TARGET' },
       feedback: { mode: 'INFORM', message, messageId: 75, required: true },

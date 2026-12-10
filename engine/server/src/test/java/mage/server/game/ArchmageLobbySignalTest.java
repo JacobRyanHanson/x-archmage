@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Archmage: a tournament round waits for its matches with {@link ArchmageLobbySignal#awaitUntil}, woken by changes
- * instead of checking every second.
+ * as well as checking every second (upstream's timer, for a match that ended without a change).
  */
 class ArchmageLobbySignalTest {
 
@@ -24,30 +24,29 @@ class ArchmageLobbySignalTest {
     }
 
     @Test
-    void checksAgainOnlyWhenSomethingChanges() throws Exception {
-        AtomicBoolean done = new AtomicBoolean();
+    void returnsWithoutAChangeWithinASecondOrSo() throws Exception {
         AtomicInteger checks = new AtomicInteger();
-        CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> waiting = await(() -> checks.incrementAndGet() >= 2);
+        waiting.get(3, TimeUnit.SECONDS); // the second check comes on its own
+    }
+
+    @Test
+    void aChangeChecksAgainAtOnce() throws Exception {
+        AtomicBoolean done = new AtomicBoolean();
+        CompletableFuture<Void> waiting = await(done::get);
+        assertThatThrownBy(() -> waiting.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        done.set(true);
+        ArchmageLobbySignal.changed();
+        waiting.get(500, TimeUnit.MILLISECONDS); // well before the next timed check
+    }
+
+    private static CompletableFuture<Void> await(java.util.function.BooleanSupplier done) {
+        return CompletableFuture.runAsync(() -> {
             try {
-                ArchmageLobbySignal.awaitUntil(() -> {
-                    checks.incrementAndGet();
-                    return done.get();
-                });
+                ArchmageLobbySignal.awaitUntil(done);
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }
         });
-        // nothing changes: one check, and it keeps waiting (no timer)
-        assertThatThrownBy(() -> waiting.get(1500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-        assertThat(checks.get()).isEqualTo(1);
-
-        ArchmageLobbySignal.changed(); // a change, but not the one it waits for
-        assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-        assertThat(checks.get()).isEqualTo(2);
-
-        done.set(true);
-        ArchmageLobbySignal.changed();
-        waiting.get(5, TimeUnit.SECONDS);
-        assertThat(checks.get()).isEqualTo(3);
     }
 }

@@ -111,9 +111,7 @@ export function CardPiles<T>({
     const cardsTop = height + (headed ? SECTION_HEADER : 0) + OUTLINE_ROOM;
     const n = pile.cards.length;
     const perColumn = Math.ceil(n / columns);
-    const cardsHeight = stacked
-      ? cardHeight + (perColumn - 1) * step
-      : Math.ceil(n / columns) * step - GRID_GAP;
+    const cardsHeight = stacked ? cardHeight + (perColumn - 1) * step : perColumn * step - GRID_GAP;
     sections.push({ pile, cardsTop, cardsHeight, perColumn });
     height = cardsTop + cardsHeight + SECTION_GAP;
   }

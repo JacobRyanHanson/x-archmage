@@ -9,8 +9,8 @@ import type { GameDialog } from '@/state/games';
 import { useTable } from './table-store';
 
 /**
- * Whether a game dialog holds the table (isUserImputActive): the ability picker and an optional target-cards
- * choice float beside it instead, leaving the prompt and the table usable.
+ * Whether a game dialog holds the table (isUserImputActive): the ability picker and an optional target-cards choice
+ * (asked in the prompt banner, its cards in the side panel's Choose tab) leave the table usable.
  */
 export function isModal(dialog: GameDialog | null): boolean {
   if (!dialog) return false;

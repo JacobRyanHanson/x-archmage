@@ -31,9 +31,9 @@ export function useSubTypeName(): (sub: string) => string {
 
 /** "Legendary Creature — Elf Druid", built from the server's live (possibly modified) types. */
 export function useTypeLine(card: Pick<CardView, 'superTypes' | 'cardTypes' | 'subTypes'> | null): string {
-  const names = useSubTypeNames((s) => s.names);
+  const subName = useSubTypeName();
   if (!card) return '';
   const left = [...(card.superTypes ?? []), ...(card.cardTypes ?? [])].map(titleCase).join(' ');
-  const right = (card.subTypes ?? []).map((sub) => names[sub] ?? titleCase(sub)).join(' ');
+  const right = (card.subTypes ?? []).map(subName).join(' ');
   return right ? `${left} — ${right}` : left;
 }

@@ -63,7 +63,7 @@ export const PlayerPlate = memo(function PlayerPlate({
   const target = hl.playerTarget(player.playerId);
   const mine = usePrefs((s) => s.myColor);
   const tint = isMe ? mine : tintFor(player.name);
-  // the player's avatar (playerAvatar) with a light shade at its centre only, so the life total on it stays
+  // the player's avatar (usePlayerAvatar) with a light shade at its centre only, so the life total on it stays
   // readable while the portrait itself stays clear
   const avatarSrc = usePlayerAvatar(player, isMe);
   const hasAvatar = !!avatarSrc;

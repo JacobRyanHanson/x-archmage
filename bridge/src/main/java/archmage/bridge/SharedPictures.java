@@ -38,7 +38,7 @@ public final class SharedPictures {
     private static final Logger LOGGER = Logger.getLogger(SharedPictures.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
     /** how long a fetched picture (or its absence) is reused before asking again */
-    private static final long FRESH_MS = 60_000;
+    static final long FRESH_MS = 60_000;
 
     public record Picture(byte[] bytes, String type) {
     }

@@ -409,9 +409,6 @@ public class User {
         }
         lastActivity = new Date();
         setUserState(UserState.Connected);
-        if (pingInfo != null) {
-            usersChanged(); // Archmage: the users list shows the ping, and when the user was last seen
-        }
     }
 
     public boolean isExpired(Date expired) {

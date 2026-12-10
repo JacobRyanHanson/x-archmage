@@ -14,9 +14,9 @@ import mage.util.TournamentUtil;
 import org.apache.log4j.Logger;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -78,8 +78,8 @@ public class DeckGeneratorPool {
                              final int landPercentage, final List<ColoredManaSymbol> allowedColors, boolean isSingleton,
                              boolean colorlessAllowed, boolean isCommander, boolean isAdvanced, DeckGeneratorCMC deckGeneratorCMC,
                              DeckGeneratorRules rules, Set<String> excluded) {
-        this.rules = rules;
-        this.excluded = excluded == null ? Collections.emptySet() : excluded;
+        this.rules = Objects.requireNonNull(rules);
+        this.excluded = Objects.requireNonNull(excluded);
         this.allowedColorNames = allowedColors.stream().map(ColoredManaSymbol::toString).collect(Collectors.toSet());
         this.deckSize = deckSize;
         this.allowedColors = allowedColors;
@@ -185,15 +185,14 @@ public class DeckGeneratorPool {
      * (e.g. Vintage's restricted cards).
      */
     private int getMaxCopies(String cardName) {
-        int copies = isSingleton ? 1 : 4;
-        return rules == null ? copies : Math.min(copies, rules.maxCopies(cardName));
+        return rules.maxCopies(cardName);
     }
 
     /**
      * Archmage: the card may be in a deck of this format at all (not banned, from a legal set, not rejected before).
      */
     public boolean isAllowedCard(Card card) {
-        return !excluded.contains(card.getName()) && (rules == null || rules.allows(card));
+        return !excluded.contains(card.getName()) && rules.allows(card);
     }
 
 
@@ -337,7 +336,7 @@ public class DeckGeneratorPool {
         for (CardInfo landCardInfo : landCardsInfo) {
             Card landCard = landCardInfo.createMockCard();
             // Archmage: and legal, and inside a commander's colour identity
-            if (isAllowedCard(landCard) && (rules == null || rules.fitsColorIdentity(landCard, allowedColorNames))
+            if (isAllowedCard(landCard) && rules.fitsColorIdentity(landCard, allowedColorNames)
                     && landProducesChosenColors(landCard)) {
                 matchingLandList.add(landCard);
             }
@@ -556,7 +555,7 @@ public class DeckGeneratorPool {
         }
 
         // Archmage: and not be banned as a commander
-        return rules == null || rules.allowsCommander(card);
+        return rules.allowsCommander(card);
     }
 
     /**

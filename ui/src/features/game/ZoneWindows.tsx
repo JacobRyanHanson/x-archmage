@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/menu';
 import type { CardsView, GameView, SimpleCardsView } from '@/bridge/types';
 import { ZoneCard } from './cards';
-import type { Highlighting, ZoneName } from './model';
+import { cardSearchText, type Highlighting, type ZoneName } from './model';
 import { useTable, type StaleWindow } from './table-store';
 import { isEmpty, type ZoneKind, type ZoneOption } from './zoneOptions';
 
@@ -142,14 +142,7 @@ export function ZonesView({
   if (!current) return <p className="px-1 py-6 text-center text-xs text-fg-muted">No zones to show.</p>;
   const all = Object.values(current.cards ?? {});
   const q = query.trim().toLowerCase();
-  const cards = q
-    ? all.filter((c) =>
-        [c.name, ...(c.cardTypes ?? []), ...(c.subTypes ?? []), ...(c.rules ?? [])]
-          .join(' ')
-          .toLowerCase()
-          .includes(q),
-      )
-    : all;
+  const cards = q ? all.filter((c) => cardSearchText(c).includes(q)) : all;
   const Icon = ICONS[current.kind];
   const owners = [...new Set(options.map((o) => o.owner))];
 

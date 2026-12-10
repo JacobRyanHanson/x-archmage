@@ -183,10 +183,20 @@ public final class HostService implements HostRpc {
                 }
                 return;
             }
-            pictureHost = pictures;
-            process = hosted;
-            logFile = hosted.logFile().toString();
+            attachLocked(hosted, pictures);
         }
+        openPorts(current, ports, java);
+    }
+
+    /** the server (and its pictures) this hosting runs */
+    private void attachLocked(HostedServer hosted, PictureHost pictures) {
+        pictureHost = pictures;
+        process = hosted;
+        logFile = hosted.logFile().toString();
+    }
+
+    /** forwards the ports on the router and opens them in the firewall, in the background */
+    private void openPorts(int current, List<Integer> ports, Path java) {
         steps.execute(() -> openRouter(current, ports));
         steps.execute(() -> openFirewall(current, ports, java));
     }
@@ -295,13 +305,10 @@ public final class HostService implements HostRpc {
                     pictures.close();
                     return;
                 }
-                pictureHost = pictures;
-                process = hosted;
-                logFile = hosted.logFile().toString();
+                attachLocked(hosted, pictures);
                 hosted.start(listener(current, mainPort), mainPort, callbackPort);
             }
-            steps.execute(() -> openRouter(current, ports));
-            steps.execute(() -> openFirewall(current, ports, java));
+            openPorts(current, ports, java);
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("Hosting failed to start", e);
             fail(current, "The server couldn't start: " + e.getMessage(), null);
@@ -424,45 +431,41 @@ public final class HostService implements HostRpc {
     }
 
     private void teardown() {
-        RouterPorts ports;
-        HostedServer hosted;
-        PictureHost pictures;
-        synchronized (this) {
-            ports = routerPorts;
-            hosted = process;
-            pictures = pictureHost;
-            routerPorts = null;
-            process = null;
-            pictureHost = null;
+        Hosting was = release();
+        if (was.ports() != null) {
+            was.ports().close();
         }
-        if (pictures != null) {
-            pictures.close();
-        }
-        if (ports != null) {
-            ports.close();
-        }
-        if (hosted != null) {
-            hosted.stop();
+        if (was.server() != null) {
+            was.server().stop();
         }
     }
 
     /** the bridge ends but hosting goes on: the server and forwards stay, the pictures go (served from here) */
     private void detach() {
+        Hosting was = release();
+        if (was.server() != null) {
+            was.server().detach();
+        }
+    }
+
+    private record Hosting(RouterPorts ports, HostedServer server) {
+    }
+
+    /** lets go of what this hosting ran: the pictures close (served from here); the rest is the caller's to end */
+    private Hosting release() {
+        Hosting was;
         PictureHost pictures;
-        HostedServer hosted;
         synchronized (this) {
+            was = new Hosting(routerPorts, process);
             pictures = pictureHost;
-            hosted = process;
-            pictureHost = null;
             routerPorts = null;
             process = null;
+            pictureHost = null;
         }
         if (pictures != null) {
             pictures.close();
         }
-        if (hosted != null) {
-            hosted.detach();
-        }
+        return was;
     }
 
     private void renew() {

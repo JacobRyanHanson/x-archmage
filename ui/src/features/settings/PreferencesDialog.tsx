@@ -34,11 +34,9 @@ import {
 import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
 import { AVATAR_IDS, avatarUrl } from '@/components/mtg/avatars';
 import { Button, Dialog, Segmented, Spinner, Tooltip } from '@/components/ui/primitives';
-import { useTableSurfaces } from '@/features/game/table-backgrounds';
-import { useCustomImages } from '@/state/customImages';
+import { useTableSurfaces, type TableSurface } from '@/features/game/table-backgrounds';
+import { customTableId, removePicture, useCustomImages } from '@/state/customImages';
 import { AddPictureTile, DeleteMenu } from './PictureUpload';
-import { customTableId, removePicture } from '@/state/customImages';
-import type { TableSurface } from '@/features/game/table-backgrounds';
 import { Group, Row, SettingsLayout, SwitchRow, type SettingsPage } from '@/components/ui/settings';
 import { useApp } from '@/state/app';
 import {
@@ -472,9 +470,7 @@ function AvatarTile({
     >
       <img src={src} alt="" className="size-full object-cover" draggable={false} />
       {selected ? (
-        <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
-          <Check className="size-3.5" strokeWidth={3} />
-        </span>
+        <SelectedMark />
       ) : shown ? (
         <Tooltip content="Other players see this one, except on servers hosted with Archmage">
           <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-bg-0/85 text-fg shadow-pop">
@@ -558,11 +554,7 @@ function TableTile({
             : 'shadow-[inset_0_0_0_1px_var(--color-line-strong)] group-hover:shadow-[inset_0_0_0_1px_var(--color-fg-muted)]',
         )}
       >
-        {selected ? (
-          <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
-            <Check className="size-3.5" strokeWidth={3} />
-          </span>
-        ) : null}
+        {selected ? <SelectedMark /> : null}
       </span>
       <span className={clsx('text-xs', selected ? 'text-fg' : 'text-fg-2')}>{surface.label}</span>
     </button>
@@ -884,5 +876,14 @@ function ChatSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
         />
       </Group>
     </>
+  );
+}
+
+/** the chosen picture's mark, in its corner */
+function SelectedMark() {
+  return (
+    <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent shadow-pop">
+      <Check className="size-3.5" strokeWidth={3} />
+    </span>
   );
 }

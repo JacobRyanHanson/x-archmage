@@ -49,8 +49,6 @@ interface TableState {
   release: (card: CardView) => void;
   pin: (card: CardView, options?: { anchor?: Element | null }) => void;
   unpin: () => void;
-  /** pins the card's preview turned to its other face, or (already pinned) turns it back over */
-  flip: (card: CardView, options?: { anchor?: Element | null }) => void;
   /** the preview shown (pinned or following the pointer) turns to its other side, or back */
   turnOver: () => void;
   /** a middle click on a card: pin its preview, or unpin it when it is the one pinned */
@@ -94,15 +92,6 @@ export const useTable = create<TableState>()((set, get) => ({
       otherSide: state.inspected?.card.id === card.id && state.otherSide,
     })),
   unpin: () => set({ inspected: null, pinned: false, otherSide: false }),
-  flip: (card, options) =>
-    set((state) => {
-      const same = state.pinned && state.inspected?.card.id === card.id;
-      return {
-        inspected: same && state.inspected ? state.inspected : { card, anchor: options?.anchor ?? null },
-        pinned: true,
-        otherSide: same ? !state.otherSide : true,
-      };
-    }),
   turnOver: () => set((state) => (state.inspected ? { otherSide: !state.otherSide } : state)),
   togglePin: (card, options) => {
     const { pinned, inspected, pin, unpin } = get();

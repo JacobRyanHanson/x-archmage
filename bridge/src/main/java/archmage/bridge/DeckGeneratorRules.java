@@ -77,15 +77,6 @@ final class DeckGeneratorRules {
         suppliers.forEach(s -> probes.add(s.get()));
     }
 
-    boolean isCommander() {
-        return commander;
-    }
-
-    /** the formats' names, e.g. "Constructed - Standard, Commander", or the empty string for a card pool */
-    String formatNames() {
-        return probes.stream().map(DeckValidator::getName).collect(Collectors.joining(", "));
-    }
-
     /**
      * The deck size to generate: a commander deck has exactly 100 cards; a format with a minimum (60 for constructed)
      * gets the smallest generator size that reaches it; a card pool keeps the chosen size.

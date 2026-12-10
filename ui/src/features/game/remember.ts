@@ -13,7 +13,8 @@ import type { PlayerView } from '@/bridge/types';
 import { plainText } from '@/components/mtg/markup';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
 import { playerAction, sendBoolean, sendInteger, sendString, sendUUID } from './actions';
-import { promptButtons } from './model';
+import { findCard, promptButtons } from './model';
+import { parseOption } from './modePicks';
 
 export type RememberKind =
   'yesno' | 'triggerOrder' | 'order' | 'target' | 'ability' | 'choice' | 'amount' | 'split';
@@ -55,6 +56,13 @@ interface RememberState {
   forgetAll: (gameId: string) => void;
 }
 
+/** the kinds the server answers itself, and its reset of all of that kind (it has no reset of one) */
+const RESET: Partial<Record<RememberKind, 'REQUEST_AUTO_ANSWER_RESET_ALL' | 'TRIGGER_AUTO_ORDER_RESET_ALL'>> =
+  {
+    yesno: 'REQUEST_AUTO_ANSWER_RESET_ALL',
+    triggerOrder: 'TRIGGER_AUTO_ORDER_RESET_ALL',
+  };
+
 export const useRemember = create<RememberState>((set, get) => ({
   rules: {},
   armed: {},
@@ -69,34 +77,28 @@ export const useRemember = create<RememberState>((set, get) => ({
     const rest = all.filter((r) => r.key !== key);
     set((s) => ({ rules: { ...s.rules, [gameId]: rest } }));
     // the server only resets all of a kind: reset it and send the others again
-    if (gone?.kind === 'yesno') resendServer(gameId, 'REQUEST_AUTO_ANSWER_RESET_ALL', rest, 'yesno');
-    if (gone?.kind === 'triggerOrder')
-      resendServer(gameId, 'TRIGGER_AUTO_ORDER_RESET_ALL', rest, 'triggerOrder');
+    const reset = gone && RESET[gone.kind];
+    if (!reset) return;
+    playerAction(gameId, reset);
+    for (const r of rest)
+      if (r.kind === gone.kind && r.server) playerAction(gameId, r.server.action, r.server.data);
   },
   forgetKind: (gameId, kind) => {
     set((s) => ({ rules: { ...s.rules, [gameId]: (s.rules[gameId] ?? []).filter((r) => r.kind !== kind) } }));
-    if (kind === 'yesno') playerAction(gameId, 'REQUEST_AUTO_ANSWER_RESET_ALL');
-    if (kind === 'triggerOrder') playerAction(gameId, 'TRIGGER_AUTO_ORDER_RESET_ALL');
+    const reset = RESET[kind];
+    if (reset) playerAction(gameId, reset);
   },
   forgetAll: (gameId) => {
-    const all = get().rules[gameId] ?? [];
+    const kinds = new Set((get().rules[gameId] ?? []).map((r) => r.kind));
     set((s) => ({ rules: { ...s.rules, [gameId]: [] } }));
-    if (all.some((r) => r.kind === 'yesno')) playerAction(gameId, 'REQUEST_AUTO_ANSWER_RESET_ALL');
-    if (all.some((r) => r.kind === 'triggerOrder')) playerAction(gameId, 'TRIGGER_AUTO_ORDER_RESET_ALL');
+    for (const kind of kinds) {
+      const reset = RESET[kind];
+      if (reset) playerAction(gameId, reset);
+    }
     // any replacement effect order the server keeps itself (its own switch, as the old client set it)
     playerAction(gameId, 'RESET_AUTO_SELECT_REPLACEMENT_EFFECTS');
   },
 }));
-
-function resendServer(
-  gameId: string,
-  reset: 'REQUEST_AUTO_ANSWER_RESET_ALL' | 'TRIGGER_AUTO_ORDER_RESET_ALL',
-  rest: Rule[],
-  kind: RememberKind,
-) {
-  playerAction(gameId, reset);
-  for (const r of rest) if (r.kind === kind && r.server) playerAction(gameId, r.server.action, r.server.data);
-}
 
 type ServerAction = NonNullable<Rule['server']>;
 
@@ -137,8 +139,7 @@ const norm = (text: string | null | undefined) =>
     .trim();
 
 /** an ability's or mode's text without its number and how often it is chosen so far */
-export const optionText = (text: string) =>
-  norm(text.replace(/^\d+\.\s*/, '').replace(/^\(selected \d+x\)\s*/, ''));
+export const optionText = (text: string) => norm(parseOption(text).text);
 
 const ORDER = /ORDER to put on the (TOP|BOTTOM)/i;
 const TRIGGER_ORDER = /^Pick triggered ability/i;
@@ -161,16 +162,26 @@ export const isServerRemember = (choice: Extract<GameDialog, { kind: 'choice' }>
   !!choice.specialEnabled && /remember/i.test(choice.specialText ?? '');
 
 /** The prompt in front of the player that a remembered answer can stand for, or null (priority, mana, combat, piles…). */
+// a prompt's key, worked out once per session object (the store's sessions are replaced, never changed): the
+// prompt bar, the banner and the auto-answer each ask for it on every update
+const keys = new WeakMap<GameSession, PromptKey | null>();
+
 export function promptKey(s: GameSession): PromptKey | null {
+  if (keys.has(s)) return keys.get(s)!;
+  const key = keyOf(s);
+  keys.set(s, key);
+  return key;
+}
+
+function keyOf(s: GameSession): PromptKey | null {
   if (s.mode !== 'play') return null;
   const d = s.dialog;
   const f = s.feedback;
-  const make = (kind: RememberKind, question: string, about: string | null, extra = '') => ({
-    key: [kind, norm(question), norm(about), extra].join('|'),
-    kind,
-    question: norm(question),
-    about: about ? norm(about) || null : null,
-  });
+  const make = (kind: RememberKind, question: string, about: string | null, extra = '') => {
+    const q = norm(question);
+    const a = norm(about);
+    return { key: [kind, q, a, extra].join('|'), kind, question: q, about: a || null };
+  };
   if (d && d.kind !== 'targetCards') {
     switch (d.kind) {
       case 'ability': {
@@ -222,19 +233,11 @@ export function promptKey(s: GameSession): PromptKey | null {
 const me = (s: GameSession): PlayerView | null =>
   s.game?.players.find((p) => p.playerId === s.playerId) ?? null;
 
-/** a target's name: a player, a permanent, a card on offer, a spell */
+/** a target's name: a player, a card on offer, or anything in the game (findCard) */
 function nameOf(s: GameSession, id: string): string {
-  const game = s.game;
-  const player = game?.players.find((p) => p.playerId === id);
-  if (player) return player.name;
-  for (const p of game?.players ?? []) {
-    const permanent = p.battlefield?.[id];
-    if (permanent) return permanent.name;
-  }
+  const player = s.game?.players.find((p) => p.playerId === id);
   const card = s.dialog?.kind === 'targetCards' ? s.dialog.cards[id] : undefined;
-  if (card) return card.name;
-  const spell = game?.stack?.[id];
-  return spell?.name ?? 'that';
+  return player?.name ?? card?.name ?? findCard(s.game, id)?.name ?? 'that';
 }
 
 /** what the answer reads as in the list of remembered answers, and the option's text where ids change */
@@ -285,18 +288,12 @@ export function recordAnswer(gameId: string, method: string, value: unknown): vo
   if (k.kind === 'order') return; // the order is kept as shown (keepOrder), not one card
   let server: Rule['server'];
   if (k.kind === 'yesno' && method === 'sendPlayerBoolean') {
-    const originalId =
-      typeof s.feedback?.options?.originalId === 'string' ? s.feedback.options.originalId : null;
+    // a yes/no has a Remember only when a card's ability asks it (promptKey): its id is there
     const yes = value === true;
-    server = originalId
-      ? {
-          action: yes ? 'REQUEST_AUTO_ANSWER_ID_YES' : 'REQUEST_AUTO_ANSWER_ID_NO',
-          data: { string: `${originalId}#${k.question}` },
-        }
-      : {
-          action: yes ? 'REQUEST_AUTO_ANSWER_TEXT_YES' : 'REQUEST_AUTO_ANSWER_TEXT_NO',
-          data: { string: k.question },
-        };
+    server = {
+      action: yes ? 'REQUEST_AUTO_ANSWER_ID_YES' : 'REQUEST_AUTO_ANSWER_ID_NO',
+      data: { string: `${String(s.feedback?.options?.originalId)}#${k.question}` },
+    };
   } else if (k.kind === 'triggerOrder') {
     if (method !== 'sendPlayerUUID' || typeof value !== 'string') return;
     server = { action: 'TRIGGER_AUTO_ORDER_ABILITY_FIRST', data: { uuid: value } };

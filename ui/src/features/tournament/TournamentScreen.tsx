@@ -233,39 +233,42 @@ function Matches({ view, receivedAt }: { view: TournamentView; receivedAt: numbe
             </tr>
           </thead>
           <tbody>
-            {games.map((g) => (
-              <tr key={`${g.tableId};${g.gameId}`} className="[&>td]:border-b [&>td]:border-line/60">
-                <td className="tabular px-2.5 py-2 text-fg-muted">{g.roundNum}</td>
-                <td className="max-w-0 px-2.5 py-2">
-                  <Tooltip whenTruncated content={g.players}>
-                    <div className="truncate text-fg">{g.players}</div>
-                  </Tooltip>
-                </td>
-                <td className="max-w-0 px-2.5 py-2">
-                  <Tooltip whenTruncated content={runOnDuration(g.state, since)}>
-                    <div
-                      className={clsx('tabular truncate', g.state.startsWith('Dueling') && 'text-success')}
-                    >
-                      {runOnDuration(g.state, since)}
-                    </div>
-                  </Tooltip>
-                </td>
-                <td className="px-2.5 py-2 break-words">{g.result}</td>
-                <td className="px-2.5 py-2 text-right">
-                  {canWatch(view, g.state) ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="min-w-16"
-                      onClick={() => void session('watchTournamentTable', g.tableId).catch(() => undefined)}
-                    >
-                      <Eye className="size-3.5" />
-                      Watch
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
+            {games.map((g) => {
+              const state = runOnDuration(g.state, since);
+              return (
+                <tr key={`${g.tableId};${g.gameId}`} className="[&>td]:border-b [&>td]:border-line/60">
+                  <td className="tabular px-2.5 py-2 text-fg-muted">{g.roundNum}</td>
+                  <td className="max-w-0 px-2.5 py-2">
+                    <Tooltip whenTruncated content={g.players}>
+                      <div className="truncate text-fg">{g.players}</div>
+                    </Tooltip>
+                  </td>
+                  <td className="max-w-0 px-2.5 py-2">
+                    <Tooltip whenTruncated content={state}>
+                      <div
+                        className={clsx('tabular truncate', g.state.startsWith('Dueling') && 'text-success')}
+                      >
+                        {state}
+                      </div>
+                    </Tooltip>
+                  </td>
+                  <td className="px-2.5 py-2 break-words">{g.result}</td>
+                  <td className="px-2.5 py-2 text-right">
+                    {canWatch(view, g.state) ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="min-w-16"
+                        onClick={() => void session('watchTournamentTable', g.tableId).catch(() => undefined)}
+                      >
+                        <Eye className="size-3.5" />
+                        Watch
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (

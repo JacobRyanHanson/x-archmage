@@ -216,7 +216,7 @@ public abstract class TournamentImpl implements Tournament {
             playMatch(pair);
         }
         updateResults(); // show points from byes
-        // Archmage: checked again at each table, match or tournament change instead of every second
+        // Archmage: checked again at each table, match or tournament change too, not only every second
         try {
             ArchmageLobbySignal.awaitUntil(round::isRoundOver);
         } catch (InterruptedException ex) {

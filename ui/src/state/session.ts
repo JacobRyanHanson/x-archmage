@@ -63,7 +63,7 @@ export async function connectToServer(
       await session('connectStop', false, true).catch(() => undefined);
     const restoreId = restoreSessions()[restoreKey(server.host, username)];
     if (restoreId) await session('setRestoreSessionId', restoreId);
-    await shareAvatar(); // the bridge puts it on the server when it is hosted with Archmage
+    void shareAvatar(); // the bridge puts it on the server when it is hosted with Archmage (sent again once connected)
     const ok = await session<boolean>('connectStart', connection);
     if (!ok) {
       const error = (await session<string | null>('getLastError')) ?? 'Unable to connect to server.';

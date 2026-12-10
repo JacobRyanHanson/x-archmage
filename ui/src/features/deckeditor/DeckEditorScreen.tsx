@@ -144,8 +144,8 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
   const side = editor.side.filter((c) => !hidden.has(c.id));
   // the limited layouts stack the deck over the pool; sideboarding and free building put the sideboard beside it
   const stacked = mode !== 'SIDEBOARDING' && !free;
-  /** a whole deck came in (load, import, new, generate, add land): free building checks it again */
   const selectCards = (names: string[]) => setSelectNames((s) => ({ names, seq: (s?.seq ?? 0) + 1 }));
+  /** a whole deck came in (load, import, new, generate, add land): free building checks it again */
   const changed = () => {
     if (free) void validateDeck(editor.id);
   };

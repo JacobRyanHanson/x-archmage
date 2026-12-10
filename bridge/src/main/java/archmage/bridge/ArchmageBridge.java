@@ -24,9 +24,12 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Entry point: starts the local bridge on 127.0.0.1 and serves the UI.
@@ -41,6 +44,8 @@ public final class ArchmageBridge {
     private static final int MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
     /** Same keep-alive the Swing client ran (MageFrame: TablesPanel.PING_SERVER_SECS); servers expire silent sessions. */
     private static final int PING_SERVER_SECS = 20;
+    /** other players' pictures fetched at once from their server */
+    private static final int AVATAR_THREADS = 4;
     /** UI dev server origins that may talk to the bridge in addition to the bridge's own origin. */
     private static final Set<Integer> DEV_PORTS = Set.of(5173, 4173);
     /** card images never change once cached */
@@ -94,27 +99,20 @@ public final class ArchmageBridge {
         ScheduledExecutorService pinger = Executors.newSingleThreadScheduledExecutor(Threads.daemon("archmage-ping"));
         pinger.scheduleAtFixedRate(session::ping, PING_SERVER_SECS, PING_SERVER_SECS, TimeUnit.SECONDS);
 
-        Thread cardDatabase = Threads.daemon("archmage-card-db").newThread(() -> {
+        AtomicBoolean building = new AtomicBoolean(true);
+        Threads.daemon("archmage-card-db").newThread(() -> {
             try {
                 cards.initialize();
                 hub.emit("cardDatabaseReady", null);
                 cards.buildCatalog();
                 service.prepareFormats();
             } finally {
-                // the build no longer keeps the bridge alive: asked again once this thread has ended
-                Thread build = Thread.currentThread();
-                Threads.daemon("archmage-card-db-done").newThread(() -> {
-                    try {
-                        build.join();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                    AppLifecycle.activityChanged();
-                }).start();
+                // the build no longer keeps the bridge alive
+                building.set(false);
+                AppLifecycle.activityChanged();
             }
-        });
-        cardDatabase.start();
-        AppLifecycle.keepAlive(cardDatabase::isAlive); // an idle exit mid-build would leave a partial card database
+        }).start();
+        AppLifecycle.keepAlive(building::get); // an idle exit mid-build would leave a partial card database
         // No closeDB(true) on exit (MageFrame's compaction): the bridge is stopped, not exited, and H2's own
         // shutdown hook (DB_CLOSE_ON_EXIT) closes the database first, so a hook of ours only fails on a closed one.
 
@@ -161,16 +159,19 @@ public final class ArchmageBridge {
             ctx.status(204);
         });
         // a player's picture is on screen when asked for, so it doesn't wait behind the card images
-        app.get("/api/pictures/avatar/{name}", ctx -> ctx.future(() -> imageWork.run(true, () -> {
+        // other players' pictures come from their server (a wait on the network): on threads of their own, so a slow
+        // server never holds up the card images
+        ExecutorService avatarWork = Executors.newFixedThreadPool(AVATAR_THREADS, Threads.daemon("archmage-avatars"));
+        app.get("/api/pictures/avatar/{name}", ctx -> ctx.future(() -> CompletableFuture.runAsync(() -> {
             Optional<SharedPictures.Picture> picture = pictures.get(ctx.pathParam("name"));
-            ctx.header("Cache-Control", "no-cache");
+            ctx.header("Cache-Control", "max-age=" + SharedPictures.FRESH_MS / 1000); // as fresh as the bridge keeps it
             if (picture.isEmpty()) {
                 ctx.status(404);
                 return;
             }
             ctx.header("X-Content-Type-Options", "nosniff");
             ctx.contentType(picture.get().type()).result(picture.get().bytes());
-        })));
+        }, avatarWork)));
         app.ws("/ws", ws -> configureSocket(ws, port, hub, rpc, feeds));
         app.start("127.0.0.1", port);
         LOGGER.info("Archmage bridge listening on http://127.0.0.1:" + port);

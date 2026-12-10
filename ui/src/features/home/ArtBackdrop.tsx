@@ -3,11 +3,11 @@
  * dark behind the form. The reels never loop: a card that drifts out is dropped and a new one, never shown lately,
  * joins at the other end, so the art keeps changing for as long as the screen is open.
  */
+import { useReducedMotionConfig } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cards } from '@/bridge/client';
 import { imageUrl } from '@/components/mtg/imageUrl';
 import { useApp } from '@/state/app';
-import { usePrefs } from '@/state/prefs';
 
 interface ShowcaseCard {
   name: string;
@@ -115,9 +115,8 @@ function place(track: HTMLElement | null, offset: number, up: boolean) {
  * far end, and the offset steps back by that step in the same frame, so nothing jumps.
  */
 function Reel({ take, up, stagger }: { take: () => ShowcaseCard | null; up: boolean; stagger: number }) {
-  // reduced motion (the in-app preference or the OS setting) holds the reels still
-  const reduced =
-    usePrefs((s) => s.reducedMotion) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // reduced motion (the in-app preference or the OS setting, as App's MotionConfig folds them) holds the reels still
+  const reduced = useReducedMotionConfig() ?? false;
   const box = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const offset = useRef(0);
@@ -140,6 +139,7 @@ function Reel({ take, up, stagger }: { take: () => ShowcaseCard | null; up: bool
 
   useEffect(() => {
     let frame = 0;
+    let still = false;
     let last = performance.now();
     const tick = (now: number) => {
       const reel = track.current;
@@ -180,10 +180,22 @@ function Reel({ take, up, stagger }: { take: () => ShowcaseCard | null; up: bool
         }
       }
       place(reel, offset.current, up);
+      // without motion, a full reel has nothing more to do until the window changes size
+      still = reduced && !!s && !short && !busy;
+      if (!still) frame = requestAnimationFrame(tick);
+    };
+    const wake = () => {
+      if (!still) return;
+      still = false;
+      last = performance.now();
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    window.addEventListener('resize', wake);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', wake);
+    };
   }, [reduced, take, up, stagger]);
 
   return (
