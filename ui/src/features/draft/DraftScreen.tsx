@@ -336,6 +336,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
                 onChange={(v) => set('draftSortBy', v)}
                 options={SORT_BY.map((v) => ({ value: v, label: v }))}
                 disabled={mode === 'listView'}
+                disabledReason="Switch to the card view to change the sort"
                 ariaLabel="Sort picks by"
               />
             </div>
@@ -344,6 +345,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
             descending={!ascending}
             onChange={(d) => set('draftSortAscending', !d)}
             disabled={mode === 'listView'}
+            disabledReason="Switch to the card view to change the sort"
             className="size-9 shadow-[inset_0_0_0_1px_var(--color-line-strong)]"
           />
           <label className="flex items-center gap-2 text-xs text-fg-muted">
@@ -352,6 +354,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
               checked={piles}
               onChange={(v) => set('draftPilesToggle', v)}
               disabled={mode === 'listView'}
+              disabledReason="Piles show only in the card view"
               ariaLabel="Piles"
             />
           </label>
@@ -415,6 +418,7 @@ function Picks({ draft, onHover }: { draft: Draft; onHover: (card: SimpleCardVie
           <ContextItem
             shortcut={shortcutOf('draftShowHidden')}
             disabled={!draft.hidden.length}
+            reason="No cards are hidden"
             onSelect={() => showHidden(draft.draftId)}
           >
             Show all hidden cards

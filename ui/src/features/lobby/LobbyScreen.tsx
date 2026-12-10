@@ -369,10 +369,15 @@ const TableRow = memo(function TableRow({
   now: number;
   onJoin: (table: TableView) => void;
 }) {
-  const action = actionOf(table, me);
+  // a game of this table you are playing, open in the app (left for the lobby, or brought back on reconnecting)
+  const yours = useGames(
+    (s) => Object.values(s.games).find((g) => g.mode === 'play' && g.tableId === table.tableId)?.gameId,
+  );
+  const action = yours ? 'Back to game' : actionOf(table, me);
   const [taken, total] = table.seatsInfo.split('/').map(Number);
   const open = (taken ?? 0) < (total ?? 0);
   const run = () => {
+    if (yours) return useApp.getState().navigate({ screen: 'game', gameId: yours });
     const roomId = useLobby.getState().roomId;
     if (!roomId || !action) return;
     // Show / Watch: the server answers with SHOW_TOURNAMENT / WATCHGAME
@@ -468,11 +473,15 @@ const TableRow = memo(function TableRow({
         {action ? (
           <Button
             size="sm"
-            variant={action === 'Join' ? 'primary' : 'secondary'}
+            variant={action === 'Join' || action === 'Back to game' ? 'primary' : 'secondary'}
             className="min-w-16"
             onClick={run}
           >
-            {action === 'Join' ? null : <Eye className="size-3.5" />}
+            {action === 'Join' ? null : action === 'Back to game' ? (
+              <Swords className="size-3.5" />
+            ) : (
+              <Eye className="size-3.5" />
+            )}
             {action}
           </Button>
         ) : null}

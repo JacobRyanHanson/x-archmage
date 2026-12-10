@@ -21,7 +21,8 @@ export const MATCH_TOUR: { group: string; stops: [key: string, label: string][] 
   {
     group: 'Casting',
     stops: [
-      ['game-tap', 'Tap your lands (click them): a tapped land goes beside its stack'],
+      ['game-tap', 'Tap your lands (click them), then Undo (Ctrl+Z)'],
+      ['game-stacks', 'Identical permanents stack; tapped copies lie sideways in their stack'],
       ['game-choice', 'Choose ability (activated abilities)'],
       ['pop-adventure', 'Adventure: cast the creature or the Adventure'],
       ['pop-mdfc', 'Modal double-faced card: choose a face'],
@@ -30,6 +31,7 @@ export const MATCH_TOUR: { group: string; stops: [key: string, label: string][] 
       ['pop-modes', 'Modal spell: choose two, one chosen'],
       ['pop-modes-done', 'Modal spell: one or more (with Done)'],
       ['pop-modes-repeat', 'Modal spell: the same mode again (Mystic Confluence)'],
+      ['pop-modes-off', "Modal spell: a mode that can't be chosen, dimmed; Done greyed out"],
       ['dlg-amount', 'Announce X'],
       ['pop-paymana', 'Pay the mana cost'],
       ['game-target', 'Choose a target'],

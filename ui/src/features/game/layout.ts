@@ -8,6 +8,7 @@
  */
 import type { CSSProperties } from 'react';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
+import type { PermanentView } from '@/bridge/types';
 import type { BattlefieldRows, PermanentGroup } from './model';
 
 /** how much of each attachment shows above the permanent it is attached to */
@@ -60,19 +61,42 @@ export function tileSizeVars(width: number): CSSProperties {
   return { ['--tw' as string]: `${width}px`, ['--th' as string]: `${tileHeight(width)}px` };
 }
 
-/** how many cards show behind a stack's front card */
-export function stackDepth(group: PermanentGroup): number {
-  return Math.min(group.members.length - 1, STACK_BEHIND_MAX);
+/** whether a stack holds tapped and untapped copies: the untapped in front, the tapped lying behind them */
+export function mixedStack(group: PermanentGroup): boolean {
+  return !group.top.tapped && group.members.some((m) => m.tapped);
 }
 
-/** Footprint of a tile at `width` (tapped cards are landscape): its stack and attachments included. */
+/**
+ * The cards a stack shows, front first: its front card and up to STACK_BEHIND_MAX behind. A mixed stack shows some
+ * of each (at least one tapped, two when there are), so both its states can be seen.
+ */
+export function shownMembers(group: PermanentGroup): PermanentView[] {
+  const total = STACK_BEHIND_MAX + 1;
+  if (!mixedStack(group)) return group.members.slice(0, total);
+  const untapped = group.members.filter((m) => !m.tapped);
+  const tapped = group.members.filter((m) => m.tapped);
+  const shownTapped = Math.min(tapped.length, Math.max(2, total - untapped.length));
+  return [...untapped.slice(0, total - shownTapped), ...tapped.slice(0, shownTapped)];
+}
+
+/** how many cards show behind a stack's front card */
+export function stackDepth(group: PermanentGroup): number {
+  return shownMembers(group).length - 1;
+}
+
+/**
+ * Footprint of a tile at `width`: its stack and attachments included. A tapped card turns where it stands, as on a
+ * table: as wide as a card on its side, and as tall as it was upright (centred in that height), so tapping or
+ * untapping never moves a card up or down its line. A mixed stack is the same: its front card upright, its tapped
+ * copies lying behind it.
+ */
 export function footprint(group: PermanentGroup, width: number): { w: number; h: number } {
   const depth = stackDepth(group) * STACK_STEP;
   const height = tileHeight(width);
   const tapped = group.top.tapped;
   return {
-    w: (tapped ? height : width) + depth,
-    h: (tapped ? width : height) + group.attachments.length * ATTACHMENT_PEEK + depth,
+    w: (tapped || mixedStack(group) ? height : width) + depth,
+    h: height + group.attachments.length * ATTACHMENT_PEEK + depth,
   };
 }
 
@@ -81,8 +105,8 @@ export function footprintCss(group: PermanentGroup): { w: string; h: string } {
   const depth = stackDepth(group) * STACK_STEP;
   const tapped = group.top.tapped;
   return {
-    w: `calc(${tapped ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
-    h: `calc(${tapped ? 'var(--tw)' : 'var(--th)'} + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
+    w: `calc(${tapped || mixedStack(group) ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
+    h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
   };
 }
 

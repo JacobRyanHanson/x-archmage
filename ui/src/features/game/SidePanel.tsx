@@ -31,6 +31,7 @@ import { requestTime, useApp } from '@/state/app';
 import { clockTime } from '@/lib/time';
 import { useCatalogReady } from '@/state/catalog';
 import { useGameLog, useGames, type GameSession, type LogEntry } from '@/state/games';
+import { alertEntry, isAlert, isNote } from './alerts';
 import { usePrefs } from '@/state/prefs';
 import { sendChatMessage } from '@/state/chatSend';
 import { withoutActor } from '@/state/logActor';
@@ -55,11 +56,7 @@ const TABS: { key: Tab; label: string; Icon: LucideIcon }[] = [
 /** the minimised rail's order */
 const RAIL: Tab[] = ['stack', 'zones', 'hints', 'game', 'chat', 'alerts'];
 
-/** a message the server sent you alone, or a server message: read in the log, among the game's lines */
-const isNote = (e: LogEntry) => e.type === 'PERSONAL' || e.type === 'SERVER';
 const inLog = (e: LogEntry) => e.type === 'GAME' || isNote(e);
-/** a note still in the notifications (until dismissed) */
-const isAlert = (e: LogEntry) => isNote(e) && !e.closed;
 const isChat = (e: LogEntry) => !inLog(e) && e.type !== 'STATUS' && e.type !== 'USER_INFO';
 /** a chat line you sent (or a local command's answer to you, which has no name) */
 const isOwn = (e: LogEntry, me: string | null) => e.username === '' || (!!me && e.username === me);
@@ -484,7 +481,7 @@ function Notifications({
           ) : (
             <motion.div key={note!.id} {...fold} className="shrink-0 overflow-hidden">
               <div className="relative pr-7">
-                <LogLine entry={note!} me={me} mine={mine} />
+                <LogLine entry={alertEntry(note!)} me={me} mine={mine} />
                 <Tooltip content="Dismiss">
                   <button
                     type="button"

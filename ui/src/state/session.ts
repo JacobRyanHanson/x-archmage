@@ -87,7 +87,9 @@ export async function connectToServer(
       serverLabel: `${server.name || server.host}`,
       mainRoomId,
     });
-    app.navigate({ screen: 'lobby' });
+    // the lobby, unless the server reopened something while connecting (User.onReconnect: a game, draft or
+    // tournament you are still in comes back before connectStart returns): you go back to it instead
+    if (useApp.getState().route.screen === 'home') app.navigate({ screen: 'lobby' });
     return { ok: true };
   } catch (error) {
     useApp.setState({ connection: 'offline' });

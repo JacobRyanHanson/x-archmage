@@ -34,6 +34,7 @@ import {
   DropdownMenu,
   DropdownSeparator,
 } from '@/components/ui/menu';
+import { Tooltip, WhyDisabled } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
 import { useGames, type GameSession } from '@/state/games';
 import { playerAction, sendBoolean, sendString } from './actions';
@@ -340,20 +341,33 @@ export function PromptBar({
           <span aria-hidden className="mx-1 h-5 w-px bg-line-strong" />
         ) : null}
         {replies.length ? (
-          // just answered: the buttons stay, dimmed and locked (inert), until the game asks again
-          <div
-            inert={hidden}
-            className={clsx(
-              'flex items-center gap-2 transition-opacity duration-100',
-              hidden && 'opacity-40 grayscale',
-            )}
-          >
-            {replies}
-          </div>
+          // just answered: the buttons stay, dimmed and locked (inert), until the game asks again; the frame around
+          // them (not inert) says so on hover
+          <Tooltip content={hidden ? 'Answer sent: waiting for the game to ask again' : null}>
+            <div className="flex">
+              <div
+                inert={hidden}
+                className={clsx(
+                  'flex items-center gap-2 transition-opacity duration-100',
+                  hidden && 'opacity-40 grayscale',
+                )}
+              >
+                {replies}
+              </div>
+            </div>
+          </Tooltip>
         ) : canPass ? (
           // nothing to answer (another player has priority, or the game is busy): the Pass button stays where it
           // always is, greyed out, so the answers never jump in and out of the banner
-          <AnswerButton answer={{ ...IDLE_PASS, hint: passHint() }} disabled />
+          <AnswerButton
+            answer={{ ...IDLE_PASS, hint: passHint() }}
+            disabled
+            reason={
+              session.game?.priorityPlayerName && session.game.priorityPlayerName !== me?.name
+                ? `Nothing to answer: ${session.game.priorityPlayerName} has priority`
+                : 'Nothing to answer: the game is busy'
+            }
+          />
         ) : null}
       </div>
     </section>
@@ -372,25 +386,36 @@ const IDLE_PASS: Answer = {
 };
 
 /** One answer: icon · label · key, all the same size. The primary one is gold; a disabled one is greyed out. */
-function AnswerButton({ answer: a, disabled = false }: { answer: Answer; disabled?: boolean }) {
+function AnswerButton({
+  answer: a,
+  disabled = false,
+  reason,
+}: {
+  answer: Answer;
+  disabled?: boolean;
+  /** while `disabled`: why, shown on its hover */
+  reason?: string;
+}) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={disabled ? undefined : a.onClick}
-      className={clsx(
-        ANSWER_SIZE,
-        disabled
-          ? 'cursor-default text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line)]'
-          : a.primary
-            ? 'bg-accent text-bg-0 shadow-[0_1px_0_rgb(255_255_255/0.25)_inset,0_0_14px_-3px_rgb(226_179_86/0.5)] hover:bg-accent-hover'
-            : 'text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-white/6',
-      )}
-    >
-      <a.icon className="size-4" />
-      <span className="flex-1 truncate text-center">{a.label}</span>
-      {a.hint ? <KeyHint keyName={a.hint} onGold={a.primary} /> : null}
-    </button>
+    <WhyDisabled reason={reason}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={disabled ? undefined : a.onClick}
+        className={clsx(
+          ANSWER_SIZE,
+          disabled
+            ? 'cursor-default text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line)]'
+            : a.primary
+              ? 'bg-accent text-bg-0 shadow-[0_1px_0_rgb(255_255_255/0.25)_inset,0_0_14px_-3px_rgb(226_179_86/0.5)] hover:bg-accent-hover'
+              : 'text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-white/6',
+        )}
+      >
+        <a.icon className="size-4" />
+        <span className="flex-1 truncate text-center">{a.label}</span>
+        {a.hint ? <KeyHint keyName={a.hint} onGold={a.primary} /> : null}
+      </button>
+    </WhyDisabled>
   );
 }
 
@@ -461,6 +486,7 @@ function AutoAnswerMenu({
     <ContextMenu trigger={children}>
       <ContextItem
         disabled={!originalId}
+        reason="This question isn't tied to an ability"
         onSelect={() => {
           // as the Remember switch: the server's own auto-answer, in the list of remembered answers
           if (key) useRemember.getState().arm(session.gameId, key.key);

@@ -5,7 +5,7 @@
 import { isTypingTarget } from '@/components/ui/dom';
 import { ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useEffect } from 'react';
-import { ConfirmDialog, Tooltip } from '@/components/ui/primitives';
+import { ConfirmDialog, Tooltip, WhyDisabled } from '@/components/ui/primitives';
 import { MATCH_TOUR, TOUR_STOPS } from './tourStops';
 
 const go = (key: string) => (location.hash = `#/preview/${key}`);
@@ -39,15 +39,17 @@ export function MatchTour({ screen }: { screen: string }) {
       <button type="button" className={step} aria-label="All popups" onClick={() => go('popups')}>
         <List className="size-4" />
       </button>
-      <button
-        type="button"
-        className={step}
-        aria-label="Previous popup"
-        disabled={at === 0}
-        onClick={() => go(TOUR_STOPS[at - 1]!.key)}
-      >
-        <ChevronLeft className="size-4" />
-      </button>
+      <WhyDisabled reason="This is the first popup">
+        <button
+          type="button"
+          className={step}
+          aria-label="Previous popup"
+          disabled={at === 0}
+          onClick={() => go(TOUR_STOPS[at - 1]!.key)}
+        >
+          <ChevronLeft className="size-4" />
+        </button>
+      </WhyDisabled>
       {/* one width whatever the stop's name, so the arrows stay put while stepping */}
       <div className="min-w-0 flex-1 px-1.5">
         <div className="truncate text-2xs text-fg-muted">
@@ -57,15 +59,17 @@ export function MatchTour({ screen }: { screen: string }) {
           <div className="truncate font-medium text-fg">{stop.label}</div>
         </Tooltip>
       </div>
-      <button
-        type="button"
-        className={step}
-        aria-label="Next popup"
-        disabled={at === TOUR_STOPS.length - 1}
-        onClick={() => go(TOUR_STOPS[at + 1]!.key)}
-      >
-        <ChevronRight className="size-4" />
-      </button>
+      <WhyDisabled reason="This is the last popup">
+        <button
+          type="button"
+          className={step}
+          aria-label="Next popup"
+          disabled={at === TOUR_STOPS.length - 1}
+          onClick={() => go(TOUR_STOPS[at + 1]!.key)}
+        >
+          <ChevronRight className="size-4" />
+        </button>
+      </WhyDisabled>
     </div>
   );
 }
@@ -96,6 +100,7 @@ export function MatchTourIndex() {
             ['game-3p-crowded', 'Every counter and designation on every player — 3 players'],
             ['game-5p-busy', 'Opponents with counters that still fit on one line (tall tiles)'],
             ['game-status', 'Two-player duel — every player status on the full plates'],
+            ['game-left', 'A player who has left — said on their portrait'],
           ].map(([key, label]) => (
             <a
               key={key}

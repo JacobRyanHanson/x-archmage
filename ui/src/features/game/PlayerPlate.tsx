@@ -72,7 +72,7 @@ export const PlayerPlate = memo(function PlayerPlate({
   const open = (kind: ZoneKind) => showZone(`${kind}:${player.playerId}`);
   const command = Object.fromEntries((player.commandList ?? []).map((o) => [String(o.id), o as never]));
 
-  const portrait = (
+  const face = (
     <button
       type="button"
       data-player-id={player.playerId}
@@ -107,6 +107,17 @@ export const PlayerPlate = memo(function PlayerPlate({
       <LifeTotal life={player.life} compact={compact} />
     </button>
   );
+  // a player who left: said on the portrait itself, under their life total (the portrait fades, the word doesn't)
+  const portrait = player.hasLeft ? (
+    <span className="relative flex shrink-0">
+      {face}
+      <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-[4px] bg-danger px-1 text-[9px] leading-[13px] font-semibold tracking-wide text-white uppercase shadow-card">
+        Left
+      </span>
+    </span>
+  ) : (
+    face
+  );
 
   // dense: the banner's two stacked rows (zones over mana), together no taller than its portrait
   const zones = (dense?: boolean) => (
@@ -117,8 +128,15 @@ export const PlayerPlate = memo(function PlayerPlate({
         label="Library"
         count={player.libraryCount}
         onClick={player.topCard ? () => open('library') : undefined}
+        why="Its cards are face down, so there's nothing to look through"
       />
-      <ZoneChip dense={dense} icon={<Hand />} label="Hand" count={player.handCount} />
+      <ZoneChip
+        dense={dense}
+        icon={<Hand />}
+        label="Hand"
+        count={player.handCount}
+        why={isMe ? 'Your hand shows at the foot of the table' : "An opponent's hand is hidden from you"}
+      />
       <ZoneChip
         dense={dense}
         icon={<Skull />}
@@ -171,17 +189,12 @@ export const PlayerPlate = memo(function PlayerPlate({
     )),
   ];
 
-  /** under the name, dot-separated: that the player has left, the match score as pips (one per win needed,
+  /** under the name, dot-separated: the match score as pips (one per win needed,
    filled per win), and the clock */
   const clock = <Clock game={game} player={player} />;
   const meta = (
     <div className="mt-1 flex items-center gap-1.5 text-2xs whitespace-nowrap text-fg-muted empty:hidden">
       {[
-        player.hasLeft ? (
-          <span key="left" className="text-danger">
-            Left
-          </span>
-        ) : null,
         player.winsNeeded > 1 ? (
           <Tooltip
             key="wins"
@@ -413,6 +426,7 @@ function ZoneChip({
   label,
   count,
   onClick,
+  why,
   active,
   dense,
 }: {
@@ -420,23 +434,35 @@ function ZoneChip({
   label: string;
   count: number;
   onClick?: () => void;
+  /** without an onClick: why it opens nothing */
+  why?: string;
   active?: boolean;
   /** a size down, for the opponents' banners */
   dense?: boolean;
 }) {
   return (
-    <Tooltip title={`${label} · ${count}`} content={ZONES[label] ?? ''}>
+    <Tooltip
+      title={`${label} · ${count}`}
+      content={
+        <>
+          {ZONES[label] ?? ''}
+          {!onClick && why ? <span className="mt-1 block text-fg-muted">{why}</span> : null}
+        </>
+      }
+    >
       <button
         type="button"
         onClick={onClick}
-        disabled={!onClick}
+        // not `disabled`: it still shows what it is, and why it opens nothing, on hover
+        aria-disabled={!onClick || undefined}
         aria-label={`${label}: ${count}`}
         className={clsx(
-          'tabular flex items-center gap-1 rounded-sm px-1.5 text-xs transition-colors duration-150 disabled:cursor-default [&>svg]:size-3.5',
+          'tabular flex items-center gap-1 rounded-sm px-1.5 text-xs transition-colors duration-150 [&>svg]:size-3.5',
           dense ? 'h-5' : 'h-7',
+          !onClick && 'cursor-default',
           active
             ? 'bg-accent/15 text-accent ring-1 ring-accent/50'
-            : 'text-fg-2 enabled:hover:bg-white/6 enabled:hover:text-fg',
+            : clsx('text-fg-2', onClick && 'hover:bg-white/6 hover:text-fg'),
         )}
       >
         {icon}

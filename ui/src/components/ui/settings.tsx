@@ -8,7 +8,7 @@
 import clsx from 'clsx';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { useContext, useState, type ReactNode } from 'react';
-import { Select, Switch, type SelectOption } from './primitives';
+import { Select, Switch, WhyDisabled, type SelectOption } from './primitives';
 import { SearchQuery, useSearchMatch } from './settingsSearch';
 
 /* ------------------------------------------------------------------ search */
@@ -107,6 +107,7 @@ export function SwitchRow({
   checked,
   onChange,
   disabled,
+  disabledReason,
   changed,
 }: {
   label: string;
@@ -114,6 +115,8 @@ export function SwitchRow({
   checked: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
+  /** while `disabled`: why, shown on the switch's hover */
+  disabledReason?: ReactNode;
   changed?: boolean;
 }) {
   return (
@@ -122,7 +125,15 @@ export function SwitchRow({
       label={label}
       hint={hint}
       changed={changed}
-      control={<Switch checked={checked} onChange={onChange} disabled={disabled} ariaLabel={label} />}
+      control={
+        <Switch
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+          disabledReason={disabledReason}
+          ariaLabel={label}
+        />
+      }
     />
   );
 }
@@ -219,6 +230,7 @@ export function Tile({
   note,
   onSelect,
   disabled,
+  disabledReason,
 }: {
   selected: boolean;
   icon: ReactNode;
@@ -226,34 +238,38 @@ export function Tile({
   note?: ReactNode;
   onSelect: () => void;
   disabled?: boolean;
+  /** while `disabled`: why, shown on hover and focus */
+  disabledReason?: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      disabled={disabled}
-      onClick={onSelect}
-      className={clsx(
-        'flex min-h-[4.6rem] cursor-pointer flex-col gap-1 rounded-[11px] px-3 py-2.5 text-left transition-colors disabled:cursor-default disabled:opacity-40',
-        selected
-          ? 'bg-accent/[0.08] shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
-          : 'bg-bg-1 shadow-[inset_0_0_0_1px_var(--color-line)] hover:bg-bg-3 hover:shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
-      )}
-    >
-      <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-        <span
-          className={clsx(
-            'grid size-[22px] shrink-0 place-items-center rounded-md [&>svg]:size-3.5',
-            selected ? 'bg-accent text-on-accent' : 'bg-bg-4 text-fg-2',
-          )}
-        >
-          {icon}
+    <WhyDisabled reason={disabledReason}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        disabled={disabled}
+        onClick={onSelect}
+        className={clsx(
+          'flex min-h-[4.6rem] cursor-pointer flex-col gap-1 rounded-[11px] px-3 py-2.5 text-left transition-colors disabled:cursor-default disabled:opacity-40',
+          selected
+            ? 'bg-accent/[0.08] shadow-[inset_0_0_0_1.5px_var(--color-accent)]'
+            : 'bg-bg-1 shadow-[inset_0_0_0_1px_var(--color-line)] hover:bg-bg-3 hover:shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
+        )}
+      >
+        <span className="flex items-center gap-2 text-sm font-semibold text-fg">
+          <span
+            className={clsx(
+              'grid size-[22px] shrink-0 place-items-center rounded-md [&>svg]:size-3.5',
+              selected ? 'bg-accent text-on-accent' : 'bg-bg-4 text-fg-2',
+            )}
+          >
+            {icon}
+          </span>
+          <span className="min-w-0 truncate">{label}</span>
         </span>
-        <span className="min-w-0 truncate">{label}</span>
-      </span>
-      {note ? <span className="line-clamp-2 text-xs leading-snug text-fg-muted">{note}</span> : null}
-    </button>
+        {note ? <span className="line-clamp-2 text-xs leading-snug text-fg-muted">{note}</span> : null}
+      </button>
+    </WhyDisabled>
   );
 }
 
@@ -273,6 +289,7 @@ export function Stepper({
   format,
   changed = false,
   disabled = false,
+  disabledReason,
 }: {
   value: number;
   min: number;
@@ -283,6 +300,8 @@ export function Stepper({
   format?: (value: number) => string;
   changed?: boolean;
   disabled?: boolean;
+  /** while `disabled`: why, shown on its hover */
+  disabledReason?: ReactNode;
 }) {
   const [typing, setTyping] = useState<string | null>(null);
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
@@ -294,6 +313,10 @@ export function Stepper({
   };
   const button =
     'grid h-full w-8 cursor-pointer place-items-center text-fg-2 transition-colors hover:text-fg disabled:cursor-default disabled:opacity-30';
+  const shown = (n: number) => (format ? format(n) : String(n));
+  // the whole stepper off says its reason; else an end reached says so
+  const why = (end: 'below' | 'above', n: number) =>
+    disabled ? disabledReason : `Can't go ${end} ${shown(n)}`;
   return (
     <span
       role="group"
@@ -303,48 +326,54 @@ export function Stepper({
         disabled && 'opacity-50',
       )}
     >
-      <button
-        type="button"
-        aria-label={`Less ${ariaLabel.toLowerCase()}`}
-        disabled={disabled || value <= min}
-        onClick={() => onChange(clamp(value - step))}
-        className={button}
-      >
-        <Minus className="size-3.5" />
-      </button>
-      <input
-        aria-label={ariaLabel}
-        inputMode="numeric"
-        disabled={disabled}
-        value={typing ?? (format ? format(value) : String(value))}
-        onFocus={(e) => {
-          setTyping(String(value));
-          e.currentTarget.select();
-        }}
-        onChange={(e) => setTyping(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            setTyping(null);
-            onChange(clamp(value + (e.key === 'ArrowUp' ? step : -step)));
-          }
-        }}
-        className={clsx(
-          'tabular [field-sizing:content] w-12 min-w-8 bg-transparent text-center text-sm font-semibold outline-none',
-          changed ? 'text-accent' : 'text-fg',
-        )}
-      />
-      <button
-        type="button"
-        aria-label={`More ${ariaLabel.toLowerCase()}`}
-        disabled={disabled || value >= max}
-        onClick={() => onChange(clamp(value + step))}
-        className={button}
-      >
-        <Plus className="size-3.5" />
-      </button>
+      <WhyDisabled reason={why('below', min)}>
+        <button
+          type="button"
+          aria-label={`Less ${ariaLabel.toLowerCase()}`}
+          disabled={disabled || value <= min}
+          onClick={() => onChange(clamp(value - step))}
+          className={button}
+        >
+          <Minus className="size-3.5" />
+        </button>
+      </WhyDisabled>
+      <WhyDisabled reason={disabledReason}>
+        <input
+          aria-label={ariaLabel}
+          inputMode="numeric"
+          disabled={disabled}
+          value={typing ?? (format ? format(value) : String(value))}
+          onFocus={(e) => {
+            setTyping(String(value));
+            e.currentTarget.select();
+          }}
+          onChange={(e) => setTyping(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              setTyping(null);
+              onChange(clamp(value + (e.key === 'ArrowUp' ? step : -step)));
+            }
+          }}
+          className={clsx(
+            'tabular [field-sizing:content] w-12 min-w-8 bg-transparent text-center text-sm font-semibold outline-none',
+            changed ? 'text-accent' : 'text-fg',
+          )}
+        />
+      </WhyDisabled>
+      <WhyDisabled reason={why('above', max)}>
+        <button
+          type="button"
+          aria-label={`More ${ariaLabel.toLowerCase()}`}
+          disabled={disabled || value >= max}
+          onClick={() => onChange(clamp(value + step))}
+          className={button}
+        >
+          <Plus className="size-3.5" />
+        </button>
+      </WhyDisabled>
     </span>
   );
 }
@@ -357,6 +386,7 @@ export function LabeledSelect<T extends string>({
   options,
   changed = false,
   disabled,
+  disabledReason,
   placeholder,
 }: {
   label: string;
@@ -365,6 +395,8 @@ export function LabeledSelect<T extends string>({
   options: SelectOption<T>[];
   changed?: boolean;
   disabled?: boolean;
+  /** while `disabled`: why, shown on its hover */
+  disabledReason?: ReactNode;
   placeholder?: string;
 }) {
   return (
@@ -381,6 +413,7 @@ export function LabeledSelect<T extends string>({
         options={options}
         ariaLabel={label}
         disabled={disabled}
+        disabledReason={disabledReason}
         placeholder={placeholder}
         className="w-full"
       />

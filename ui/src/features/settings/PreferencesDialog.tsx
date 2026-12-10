@@ -336,7 +336,12 @@ function PreferencesBody() {
       bare
       footer={
         <div className="grid w-full grid-cols-2 gap-3 [&>*]:w-full">
-          <Button variant="secondary" disabled={!changedIn(shown.id)} onClick={reset}>
+          <Button
+            variant="secondary"
+            disabled={!changedIn(shown.id)}
+            disabledReason={`${shown.label} is already at its defaults`}
+            onClick={reset}
+          >
             Reset {shown.label} to defaults
           </Button>
           <Button variant="primary" onClick={closePreferences}>

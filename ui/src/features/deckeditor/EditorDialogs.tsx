@@ -112,6 +112,13 @@ export function AddLandDialog({
             variant="primary"
 
             disabled={!sets || busy || !total}
+            disabledReason={
+              !sets
+                ? 'Loading the land sets…'
+                : busy
+                  ? 'Adding the lands…'
+                  : 'Choose how many of each land first'
+            }
             onClick={() => void add()}
           >
             Add {total || ''} land{total === 1 ? '' : 's'}
@@ -159,7 +166,7 @@ export function AddLandDialog({
               onChange={(e) => setDeckSize(clampInput(e.target.value, 0, Infinity, Math.floor))}
             />
           </Field>
-          <Button onClick={() => void suggest()} disabled={!sets}>
+          <Button onClick={() => void suggest()} disabled={!sets} disabledReason="Loading the land sets…">
             Suggest lands
           </Button>
         </div>
@@ -219,6 +226,7 @@ export function SaveDeckDialog({
             <Button
               variant="primary"
               disabled={!name.trim()}
+              disabledReason="Enter a file name first"
               onClick={() => (exists ? setConfirm(true) : void save())}
             >
               Save
@@ -283,6 +291,7 @@ export function ExportDeckDialog({ deck, onClose }: { deck: DeckCardLists; onClo
           <Button onClick={onClose}>Close</Button>
           <Button
             disabled={!text}
+            disabledReason="Preparing the deck's text…"
             onClick={() =>
               void navigator.clipboard.writeText(text).then(() => {
                 setCopied(true);
@@ -295,6 +304,7 @@ export function ExportDeckDialog({ deck, onClose }: { deck: DeckCardLists; onClo
           <Button
             variant="primary"
             disabled={!text}
+            disabledReason="Preparing the deck's text…"
             onClick={() => downloadText(`${deck.name || 'deck'}.${ext}`, text)}
           >
             <Download className="size-3.5" /> Save file
@@ -409,7 +419,12 @@ export function ClipboardImportDialog({
       width="lg"
       footer={
         <>
-          <Button variant="primary" disabled={!text.trim()} onClick={() => void go()}>
+          <Button
+            variant="primary"
+            disabled={!text.trim()}
+            disabledReason="Paste a deck list first"
+            onClick={() => void go()}
+          >
             Import
           </Button>
         </>
@@ -504,7 +519,12 @@ export function GenerateDeckDialog({
       width="md"
       footer={
         <>
-          <Button variant="primary" disabled={busy} onClick={() => void generate()}>
+          <Button
+            variant="primary"
+            disabled={busy}
+            disabledReason="Generating your deck…"
+            onClick={() => void generate()}
+          >
             {busy ? 'Generating…' : 'Generate'}
           </Button>
         </>
@@ -561,6 +581,9 @@ export function GenerateDeckDialog({
                 value: String(n),
                 label: n,
                 disabled: sizes != null && !sizes.includes(n),
+                reason: p.commander
+                  ? `A commander deck can't have ${n} cards`
+                  : `This format doesn't allow ${n}-card decks`,
               }))}
             />
           </div>
@@ -570,7 +593,7 @@ export function GenerateDeckDialog({
             // a commander deck is singleton anyway
             const disabled = key === 'singleton' && p.commander;
             return (
-              <Tooltip key={key} content={hint}>
+              <Tooltip key={key} content={disabled ? 'A commander deck is singleton anyway' : hint}>
                 <div className={clsx(disabled && 'opacity-50')}>
                   <Field label={label} inline>
                     <Switch
@@ -596,62 +619,64 @@ export function GenerateDeckDialog({
               </Field>
             </div>
           </Tooltip>
-          <fieldset
-            disabled={!p.advanced}
-            className={clsx('flex flex-col gap-2.5', !p.advanced && 'opacity-50')}
-          >
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <span className="font-medium text-fg-2">Average mana value</span>
-              <Segmented
-                size="sm"
-                value={p.cmc}
-                onChange={(cmc) => setP((x) => ({ ...x, cmc }))}
-                options={CMC_CHOICES.map((c) => ({ value: c, label: c }))}
-              />
-            </div>
-            {SLIDERS.map((name, i) => (
-              <label
-                key={name}
-                className="grid grid-cols-[7rem_1fr_3rem] items-center gap-3 text-sm text-fg-2"
-              >
-                {name}
-                <Tooltip content={`Percentage of ${name.toLowerCase()} in the generated deck.`}>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={ratio[i]}
-                    onChange={(e) => {
-                      const next = rebalance(ratio, i, Number(e.target.value), cursor);
-                      setRatio(next.values);
-                      setCursor(next.cursor);
-                    }}
-                    className="w-full accent-[var(--color-accent)]"
-                  />
-                </Tooltip>
-                <span className="tabular text-right">{ratio[i]}%</span>
-              </label>
-            ))}
-            <div className="flex justify-end">
-              <Tooltip content="Reset custom cards distribution to default values">
-                <Button
+          <Tooltip side="right" content={p.advanced ? null : 'Turn on Customize distribution first'}>
+            <fieldset
+              disabled={!p.advanced}
+              className={clsx('flex flex-col gap-2.5', !p.advanced && 'opacity-50')}
+            >
+              <div className="flex items-center justify-between gap-4 text-sm">
+                <span className="font-medium text-fg-2">Average mana value</span>
+                <Segmented
                   size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setP((x) => ({
-                      ...x,
-                      cmc: DECK_GENERATOR_DEFAULTS.cmc,
-                      creaturePercentage: DECK_GENERATOR_DEFAULTS.creaturePercentage,
-                      nonCreaturePercentage: DECK_GENERATOR_DEFAULTS.nonCreaturePercentage,
-                      landPercentage: DECK_GENERATOR_DEFAULTS.landPercentage,
-                    }))
-                  }
+                  value={p.cmc}
+                  onChange={(cmc) => setP((x) => ({ ...x, cmc }))}
+                  options={CMC_CHOICES.map((c) => ({ value: c, label: c }))}
+                />
+              </div>
+              {SLIDERS.map((name, i) => (
+                <label
+                  key={name}
+                  className="grid grid-cols-[7rem_1fr_3rem] items-center gap-3 text-sm text-fg-2"
                 >
-                  <RotateCcw className="size-3.5" /> Reset
-                </Button>
-              </Tooltip>
-            </div>
-          </fieldset>
+                  {name}
+                  <Tooltip content={`Percentage of ${name.toLowerCase()} in the generated deck.`}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={ratio[i]}
+                      onChange={(e) => {
+                        const next = rebalance(ratio, i, Number(e.target.value), cursor);
+                        setRatio(next.values);
+                        setCursor(next.cursor);
+                      }}
+                      className="w-full accent-[var(--color-accent)]"
+                    />
+                  </Tooltip>
+                  <span className="tabular text-right">{ratio[i]}%</span>
+                </label>
+              ))}
+              <div className="flex justify-end">
+                <Tooltip content="Reset custom cards distribution to default values">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setP((x) => ({
+                        ...x,
+                        cmc: DECK_GENERATOR_DEFAULTS.cmc,
+                        creaturePercentage: DECK_GENERATOR_DEFAULTS.creaturePercentage,
+                        nonCreaturePercentage: DECK_GENERATOR_DEFAULTS.nonCreaturePercentage,
+                        landPercentage: DECK_GENERATOR_DEFAULTS.landPercentage,
+                      }))
+                    }
+                  >
+                    <RotateCcw className="size-3.5" /> Reset
+                  </Button>
+                </Tooltip>
+              </div>
+            </fieldset>
+          </Tooltip>
         </div>
         {error ? <p className="text-sm text-danger">Generator error: {error}</p> : null}
       </div>

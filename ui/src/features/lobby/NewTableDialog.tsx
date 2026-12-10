@@ -205,7 +205,13 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
             />
           }
           create={
-            <Button variant="primary" loading={busy} disabled={!server} onClick={() => void create()}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!server}
+              disabledReason="Waiting for the server's game types"
+              onClick={() => void create()}
+            >
               Create table
             </Button>
           }
@@ -291,8 +297,18 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
                 value={seating ?? 'duel'}
                 onChange={(v) => format && set('gameType', gameTypeFor(format, v))}
                 options={[
-                  { value: 'duel', label: 'Duel', disabled: !format.types.duel },
-                  { value: 'ffa', label: 'Free-for-all', disabled: !format.types.ffa },
+                  {
+                    value: 'duel',
+                    label: 'Duel',
+                    disabled: !format.types.duel,
+                    reason: `${format.format} has no duel on this server`,
+                  },
+                  {
+                    value: 'ffa',
+                    label: 'Free-for-all',
+                    disabled: !format.types.ffa,
+                    reason: `${format.format} has no free-for-all on this server`,
+                  },
                 ]}
               />
             ) : null}

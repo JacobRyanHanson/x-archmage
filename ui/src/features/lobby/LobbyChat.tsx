@@ -97,6 +97,7 @@ export function ChatPane({
         onSend={(text) => !!chatId && sendChatMessage(chatId, text)}
         placeholder={placeholder}
         disabled={!chatId}
+        disabledReason="The chat isn't connected yet"
         // the line above stops short of the pane's edges, as in the game's panel
         className="mx-2.5 px-1.5 py-2.5"
       />

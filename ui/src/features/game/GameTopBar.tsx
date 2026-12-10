@@ -211,7 +211,12 @@ function PlayerMenu({
         </DropdownCheck>
       </DropdownSub>
       <RememberedAnswers gameId={gameId} />
-      <DropdownSub label="Rollback" icon={<RotateCcw />} disabled={!game.rollbackTurnsAllowed}>
+      <DropdownSub
+        label="Rollback"
+        icon={<RotateCcw />}
+        disabled={!game.rollbackTurnsAllowed}
+        reason="This game doesn't allow rollbacks"
+      >
         {[
           [0, 'To the start of this turn'],
           [1, 'To the start of the previous turn'],
@@ -262,6 +267,7 @@ function PlayerMenu({
               <DropdownItem
                 key={p.playerId}
                 disabled={!allowed}
+                reason="Only your own deck and AI players' decks can be viewed"
                 onSelect={() => playerAction(gameId, 'VIEW_LIMITED_DECK', { uuid: p.playerId })}
               >
                 {p.playerId === me?.playerId ? 'View my deck' : `View ${p.name}'s deck`}
@@ -480,6 +486,7 @@ function RememberedAnswers({ gameId }: { gameId: string }) {
       <DropdownItem
         icon={<Trash2 />}
         disabled={!rules.length}
+        reason="No remembered answers to forget"
         onSelect={() => useRemember.getState().forgetAll(gameId)}
       >
         Forget all answers

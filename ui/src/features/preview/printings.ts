@@ -404,5 +404,18 @@ export const PRINTINGS = {
     toughness: '0',
     loyalty: null,
   },
+  "Kolaghan's Command": {
+    set: 'DTK',
+    number: '224',
+    cost: '{1}{B}{R}',
+    types: ['INSTANT'],
+    subtypes: [],
+    rules: [
+      'Choose two &mdash;<br>&bull Return target creature card from your graveyard to your hand.<br>&bull Target player discards a card.<br>&bull Destroy target artifact.<br>&bull {this} deals 2 damage to any target.<br>',
+    ],
+    power: '0',
+    toughness: '0',
+    loyalty: null,
+  },
 } as const;
 export type PrintingName = keyof typeof PRINTINGS;

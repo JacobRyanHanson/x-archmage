@@ -296,7 +296,15 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
             />
           }
           create={
-            <Button variant="primary" loading={busy} disabled={!type} onClick={() => void create()}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!type}
+              disabledReason={
+                server ? 'The server offers no tournament types' : "Waiting for the server's tournament types"
+              }
+              onClick={() => void create()}
+            >
               Create tournament
             </Button>
           }
@@ -421,8 +429,18 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
                 value={pairing ?? 'swiss'}
                 onChange={(v) => event && chooseType(tournamentTypeFor(event, v))}
                 options={[
-                  { value: 'swiss', label: 'Swiss', disabled: !event.types.swiss },
-                  { value: 'elimination', label: 'Elimination', disabled: !event.types.elimination },
+                  {
+                    value: 'swiss',
+                    label: 'Swiss',
+                    disabled: !event.types.swiss,
+                    reason: `${event.event} has no Swiss pairing on this server`,
+                  },
+                  {
+                    value: 'elimination',
+                    label: 'Elimination',
+                    disabled: !event.types.elimination,
+                    reason: `${event.event} has no elimination pairing on this server`,
+                  },
                 ]}
               />
             ) : null}
@@ -460,6 +478,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
                     size="sm"
                     variant="secondary"
                     disabled={packs.every((p) => p === packs[0])}
+                    disabledReason="Every pack is already the same set"
                     onClick={() =>
                       set(
                         packKey,
@@ -473,6 +492,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
                     size="sm"
                     variant="secondary"
                     disabled={!setCodes.length}
+                    disabledReason="The server sent no sets to choose from"
                     onClick={() =>
                       set(
                         packKey,

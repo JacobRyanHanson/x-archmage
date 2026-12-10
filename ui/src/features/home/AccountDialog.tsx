@@ -89,15 +89,33 @@ export function AccountDialog({
         <>
           <Button onClick={onClose}>Close</Button>
           {mode === 'register' ? (
-            <Button variant="primary" loading={busy} disabled={!username || !email} onClick={register}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!username || !email}
+              disabledReason={!username ? 'Enter a username first' : 'Enter your email first'}
+              onClick={register}
+            >
               Register
             </Button>
           ) : tokenSent ? (
-            <Button variant="primary" loading={busy} disabled={!token || !password} onClick={reset}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!token || !password}
+              disabledReason={!token ? 'Enter the token from the email first' : 'Enter a new password first'}
+              onClick={reset}
+            >
               Set new password
             </Button>
           ) : (
-            <Button variant="primary" loading={busy} disabled={!email} onClick={sendToken}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!email}
+              disabledReason="Enter your email first"
+              onClick={sendToken}
+            >
               Email me a token
             </Button>
           )}

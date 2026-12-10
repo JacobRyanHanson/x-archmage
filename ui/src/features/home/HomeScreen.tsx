@@ -158,6 +158,7 @@ export function HomeScreen() {
                 className="w-full"
                 loading={connection === 'connecting' || starting}
                 disabled={!username.trim()}
+                disabledReason="Enter a username first"
               >
                 Connect
               </Button>
@@ -176,7 +177,13 @@ export function HomeScreen() {
         <div className="mt-auto flex flex-col items-start gap-2 pt-10 text-xs text-fg-muted">
           {/* the deck editor needs no server (MageFrame's "Deck Editor" button) */}
           <div className="-ml-2.5 flex items-center gap-0.5">
-            <Button variant="ghost" size="sm" disabled={!dbReady} onClick={openFreeEditor}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!dbReady}
+              disabledReason="Wait for the card database to finish building"
+              onClick={openFreeEditor}
+            >
               <Layers className="size-3.5" /> Deck editor
             </Button>
             <Button variant="ghost" size="sm" onClick={openPreferences}>
@@ -371,6 +378,9 @@ function ServerDialog({
           <Button
             variant="primary"
             disabled={!valid}
+            disabledReason={
+              !draft.host.trim() ? "Enter the server's address" : 'The port must be between 1 and 65535'
+            }
             onClick={() =>
               onSave({ ...draft, host: draft.host.trim(), name: draft.name.trim() || draft.host.trim() })
             }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
-import { fitLayout, ITEM_GAP } from './layout';
+import { fitLayout, footprint, ITEM_GAP, shownMembers, STACK_STEP } from './layout';
 import type { BattlefieldRows, PermanentGroup } from './model';
 
 const cards = (prefix: string, n: number) =>
@@ -29,5 +29,32 @@ describe('fitLayout', () => {
   it('shares a line when separate lines would need more height', () => {
     const rows: BattlefieldRows = { lands: cards('land', 2), other: [], creatures: cards('creature', 2) };
     expect(fitLayout(rows, width, lineWidth, height, width)).toEqual({ width, merged: true });
+  });
+});
+
+describe('mixed stacks', () => {
+  const stack = (tapped: boolean[]) => {
+    const members = tapped.map((t, i) => ({ id: `f${i}`, tapped: t }));
+    return { key: 'f0', top: members[0], members, attachments: [] } as unknown as PermanentGroup;
+  };
+  const width = 100;
+  const height = 2 * Math.round((width * CARD_RATIO) / 2);
+
+  it('stands as tall as its front card and as wide as a card on its side', () => {
+    expect(footprint(stack([false, true]), width)).toEqual({
+      w: height + STACK_STEP,
+      h: height + STACK_STEP,
+    });
+    expect(footprint(stack([false, false]), width)).toEqual({
+      w: width + STACK_STEP,
+      h: height + STACK_STEP,
+    });
+  });
+
+  it('shows some of each state, the untapped in front', () => {
+    const shown = (tapped: boolean[]) => shownMembers(stack(tapped)).map((m) => m.tapped);
+    expect(shown([false, false, false, false, false, true])).toEqual([false, false, false, true]);
+    expect(shown([false, false, false, true, true, true])).toEqual([false, false, true, true]);
+    expect(shown([false, true, true, true, true])).toEqual([false, true, true, true]);
   });
 });

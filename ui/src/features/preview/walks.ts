@@ -56,22 +56,51 @@ function landSearch(method: string, value: unknown) {
     advance(3, value);
 }
 
-/** the lands of stop "game-tap": a click taps one, or untaps it again (picks: the tapped ones) */
+/**
+ * The lands of stop "game-tap": a click taps one for its mana (picks: the tapped ones); Undo untaps every land tapped
+ * since the first, as the server's undo restores the game to before that first mana ability (GameImpl.undo).
+ */
 export const TAP_PREFIX = 'walk-tap-';
 function tapLands(method: string, value: unknown) {
+  if (method === 'sendPlayerAction' && value === 'UNDO') return usePreviewWalk.setState({ picks: [] });
   if (method !== 'sendPlayerUUID' || typeof value !== 'string' || !value.startsWith(TAP_PREFIX)) return;
-  usePreviewWalk.setState(({ picks }) => ({
-    picks: picks.includes(value) ? picks.filter((p) => p !== value) : [...picks, value],
-  }));
+  usePreviewWalk.setState(({ picks }) => ({ picks: picks.includes(value) ? picks : [...picks, value] }));
 }
 
 const WALKS: Record<string, (method: string, value: unknown) => void> = {
   'game-tap': tapLands,
+  'game-stacks': tapLands,
   'dlg-type': cavern,
   'game-long': landSearch,
 };
 
-/** an answer from the preview: [gameId, value] as the server would get it */
-export function previewAnswer(screen: string, method: string, args: unknown[]) {
-  WALKS[screen]?.(method, args[1]);
+/**
+ * Every other game stop: a click on one of your untapped lands taps it, as in a game (picks: `land:<its place among
+ * your permanents>`, the stop's cards being made anew with new ids on each change); Undo untaps them.
+ */
+export const LAND_PICK = 'land:';
+function tapAnyLand(method: string, value: unknown, placeOf: (id: string) => number) {
+  if (method === 'sendPlayerAction' && value === 'UNDO') return usePreviewWalk.setState({ picks: [] });
+  if (method !== 'sendPlayerUUID' || typeof value !== 'string') return;
+  const place = placeOf(value);
+  if (place < 0) return;
+  const pick = `${LAND_PICK}${place}`;
+  usePreviewWalk.setState(({ picks }) => ({ picks: picks.includes(pick) ? picks : [...picks, pick] }));
+}
+
+/**
+ * an answer from the preview: [gameId, value] as the server would get it, or a player action. `placeOf`: where an
+ * untapped land of yours is among your permanents (-1: not one), for the stops without a walk of their own.
+ */
+export function previewAnswer(
+  screen: string,
+  method: string,
+  args: unknown[],
+  placeOf: (id: string) => number,
+) {
+  // a player action is sent as (action, game id, data): the action is what a walk goes by
+  const value = method === 'sendPlayerAction' ? args[0] : args[1];
+  const walk = WALKS[screen];
+  if (walk) walk(method, value);
+  else tapAnyLand(method, value, placeOf);
 }

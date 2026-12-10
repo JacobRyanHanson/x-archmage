@@ -5,6 +5,8 @@ import * as RadixTooltip from '@radix-ui/react-tooltip';
 import clsx from 'clsx';
 import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react';
 import {
+  cloneElement,
+  isValidElement,
   useEffect,
   useId,
   useRef,
@@ -12,12 +14,15 @@ import {
   type ButtonHTMLAttributes,
   type ComponentProps,
   type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
   type ThHTMLAttributes,
 } from 'react';
 import { fuzzyFilter } from '@/lib/fuzzy';
-import { cx, keyCap, keyCapPlain, sectionLabel } from './classes';
+import { cx, disabledLook, hasReason, keyCap, keyCapPlain, sectionLabel } from './classes';
 
 /* ------------------------------------------------------------------ Button */
 
@@ -45,6 +50,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
+  /** while `disabled`: why, shown on hover and focus (the button stays hoverable, looking just as disabled) */
+  disabledReason?: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }
 
@@ -55,11 +62,12 @@ export function Button({
   className,
   children,
   disabled,
+  disabledReason,
   type = 'button',
   ref,
   ...props
 }: ButtonProps) {
-  return (
+  const button = (
     <button
       ref={ref}
       type={type}
@@ -79,6 +87,79 @@ export function Button({
       <span className={loading ? 'invisible contents' : 'contents'}>{children}</span>
     </button>
   );
+  // only busy: the spinner says why
+  return <WhyDisabled reason={disabled ? disabledReason : null}>{button}</WhyDisabled>;
+}
+
+/* ------------------------------------------------------------------ Disabled, with a reason */
+
+const swallow = (e: SyntheticEvent) => e.preventDefault();
+const swallowPress = (e: KeyboardEvent) => {
+  if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+};
+
+interface Disableable {
+  disabled?: boolean;
+  className?: string;
+  readOnly?: boolean;
+  'aria-disabled'?: boolean | 'true' | 'false';
+  onClick?: (e: SyntheticEvent) => void;
+  onPointerDown?: (e: SyntheticEvent) => void;
+  onMouseDown?: (e: SyntheticEvent) => void;
+  onKeyDown?: (e: KeyboardEvent) => void;
+}
+
+/**
+ * Says why its one child (a button, an input, a switch) is disabled, on hover and focus: while the child is
+ * `disabled` and there is a `reason`, it is aria-disabled instead, still hoverable and focusable, its clicks and
+ * Enter / Space swallowed and its look unchanged, inside a Tooltip with the reason. Otherwise the child as it is.
+ */
+export function WhyDisabled({
+  reason,
+  side,
+  children,
+}: {
+  reason: ReactNode;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  children: ReactElement<Disableable>;
+}) {
+  if (!children.props.disabled || !hasReason(reason)) return children;
+  const field = children.type === 'input' || children.type === 'textarea';
+  return (
+    <Tooltip content={reason} side={side}>
+      {cloneElement(children, {
+        disabled: false,
+        'aria-disabled': true,
+        ...(field ? { readOnly: true } : {}),
+        className: disabledLook(children.props.className),
+        onClick: swallow,
+        // a menu or popover it opens (as a Radix trigger) stays shut: Radix skips a prevented event
+        onPointerDown: swallow,
+        onMouseDown: undefined,
+        onKeyDown: swallowPress,
+      })}
+    </Tooltip>
+  );
+}
+
+/**
+ * A child that shows its own reason for being disabled (a Button with a disabledReason, a WhyDisabled), so a tooltip
+ * around it gives way to that while it is disabled.
+ */
+function explainsItself(node: ReactNode): boolean {
+  if (
+    !isValidElement<{
+      disabled?: boolean;
+      disabledReason?: ReactNode;
+      reason?: ReactNode;
+      children?: ReactNode;
+    }>(node)
+  )
+    return false;
+  const { disabled, disabledReason, reason, children } = node.props;
+  if (node.type === WhyDisabled)
+    return hasReason(reason) && isValidElement<{ disabled?: boolean }>(children) && !!children.props.disabled;
+  return !!disabled && hasReason(disabledReason);
 }
 
 /* ------------------------------------------------------------------ Inputs */
@@ -89,9 +170,18 @@ const fieldBase =
 export function Input({
   className,
   ref,
+  disabledReason,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
-  return <input ref={ref} className={cx(fieldBase, 'h-9', className)} {...props} />;
+}: InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement>;
+  /** while `disabled`: why, shown on hover and focus */
+  disabledReason?: ReactNode;
+}) {
+  return (
+    <WhyDisabled reason={disabledReason}>
+      <input ref={ref} className={cx(fieldBase, 'h-9', className)} {...props} />
+    </WhyDisabled>
+  );
 }
 
 export function Field({
@@ -151,6 +241,7 @@ export function Select<T extends string>({
   placeholder,
   className,
   disabled,
+  disabledReason,
   ariaLabel,
   side,
 }: {
@@ -160,6 +251,8 @@ export function Select<T extends string>({
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** while `disabled`: why, shown on hover */
+  disabledReason?: ReactNode;
   ariaLabel?: string;
   /** always open to this side (a field at the screen's foot opens upward), however long the list as you type */
   side?: 'top' | 'bottom';
@@ -190,70 +283,75 @@ export function Select<T extends string>({
   useEffect(() => {
     if (open) list.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' });
   }, [open, active, query]);
+  // disabled with a reason: the field takes the pointer, for the reason on hover (a click still does nothing)
+  const why = disabled && hasReason(disabledReason);
+  const anchor = (
+    <RadixPopover.Anchor asChild>
+      <div
+        ref={field}
+        onClick={() => {
+          if (disabled) return;
+          input.current?.focus();
+          show();
+        }}
+        className={cx(
+          fieldBase,
+          'relative flex h-9 cursor-text items-center gap-2 focus-within:shadow-[inset_0_0_0_1px_var(--color-accent),0_0_0_3px_rgb(226_179_86/0.15)]',
+          disabled && (why ? 'cursor-default opacity-50' : 'pointer-events-none opacity-50'),
+          className,
+        )}
+      >
+        {/* the choice shows in the field until you type over it */}
+        {query ? null : (
+          <span
+            aria-hidden
+            className={clsx(
+              'pointer-events-none absolute inset-y-0 right-8 left-3 flex items-center truncate',
+              (!current || open) && 'text-fg-muted',
+            )}
+          >
+            <span className="truncate">{current ? current.label : placeholder}</span>
+          </span>
+        )}
+        <input
+          ref={input}
+          value={query}
+          disabled={disabled}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+            setOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (!open) return show();
+              const step = e.key === 'ArrowDown' ? 1 : -1;
+              setActive((i) => Math.min(Math.max(i + step, 0), Math.max(shown.length - 1, 0)));
+            } else if (e.key === 'Enter' && open) {
+              e.preventDefault();
+              if (shown[active]) choose(shown[active]);
+            } else if (e.key === 'Tab') close();
+          }}
+          role="combobox"
+          aria-label={ariaLabel}
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={open && shown[active] ? `${id}-${active}` : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none"
+        />
+        <ChevronDown
+          className={clsx('size-4 shrink-0 text-fg-muted transition-transform', open && 'rotate-180')}
+        />
+      </div>
+    </RadixPopover.Anchor>
+  );
   return (
     <RadixPopover.Root open={open} onOpenChange={(next) => (next ? show() : close())}>
-      <RadixPopover.Anchor asChild>
-        <div
-          ref={field}
-          onClick={() => {
-            if (disabled) return;
-            input.current?.focus();
-            show();
-          }}
-          className={cx(
-            fieldBase,
-            'relative flex h-9 cursor-text items-center gap-2 focus-within:shadow-[inset_0_0_0_1px_var(--color-accent),0_0_0_3px_rgb(226_179_86/0.15)]',
-            disabled && 'pointer-events-none opacity-50',
-            className,
-          )}
-        >
-          {/* the choice shows in the field until you type over it */}
-          {query ? null : (
-            <span
-              aria-hidden
-              className={clsx(
-                'pointer-events-none absolute inset-y-0 right-8 left-3 flex items-center truncate',
-                (!current || open) && 'text-fg-muted',
-              )}
-            >
-              <span className="truncate">{current ? current.label : placeholder}</span>
-            </span>
-          )}
-          <input
-            ref={input}
-            value={query}
-            disabled={disabled}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-              setOpen(true);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                if (!open) return show();
-                const step = e.key === 'ArrowDown' ? 1 : -1;
-                setActive((i) => Math.min(Math.max(i + step, 0), Math.max(shown.length - 1, 0)));
-              } else if (e.key === 'Enter' && open) {
-                e.preventDefault();
-                if (shown[active]) choose(shown[active]);
-              } else if (e.key === 'Tab') close();
-            }}
-            role="combobox"
-            aria-label={ariaLabel}
-            aria-expanded={open}
-            aria-controls={`${id}-list`}
-            aria-autocomplete="list"
-            aria-activedescendant={open && shown[active] ? `${id}-${active}` : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none"
-          />
-          <ChevronDown
-            className={clsx('size-4 shrink-0 text-fg-muted transition-transform', open && 'rotate-180')}
-          />
-        </div>
-      </RadixPopover.Anchor>
+      {why ? <Tooltip content={disabledReason}>{anchor}</Tooltip> : anchor}
       <RadixPopover.Portal>
         <RadixPopover.Content
           align="start"
@@ -305,23 +403,28 @@ export function Switch({
   checked,
   onChange,
   disabled,
+  disabledReason,
   ariaLabel,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** while `disabled`: why, shown on hover and focus */
+  disabledReason?: ReactNode;
   ariaLabel?: string;
 }) {
   return (
-    <RadixSwitch.Root
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      className="relative h-5 w-9 shrink-0 cursor-pointer rounded-full bg-bg-4 shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors duration-150 disabled:opacity-50 data-[state=checked]:bg-accent"
-    >
-      <RadixSwitch.Thumb className="block size-4 translate-x-0.5 rounded-full bg-fg shadow transition-transform duration-150 ease-[var(--ease-standard)] data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-on-accent" />
-    </RadixSwitch.Root>
+    <WhyDisabled reason={disabledReason}>
+      <RadixSwitch.Root
+        checked={checked}
+        onCheckedChange={onChange}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className="relative h-5 w-9 shrink-0 cursor-pointer rounded-full bg-bg-4 shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors duration-150 disabled:opacity-50 aria-checked:bg-accent"
+      >
+        <RadixSwitch.Thumb className="block size-4 translate-x-0.5 rounded-full bg-fg shadow transition-transform duration-150 ease-[var(--ease-standard)] data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-on-accent" />
+      </RadixSwitch.Root>
+    </WhyDisabled>
   );
 }
 
@@ -335,7 +438,8 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: ReactNode; disabled?: boolean }[];
+  /** `reason`: why a disabled option is, shown on hover and focus */
+  options: { value: T; label: ReactNode; disabled?: boolean; reason?: ReactNode }[];
   size?: 'sm' | 'md';
 }) {
   return (
@@ -344,21 +448,22 @@ export function Segmented<T extends string>({
       className="inline-flex rounded-sm bg-bg-0/60 p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
     >
       {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          disabled={option.disabled}
-          onClick={() => onChange(option.value)}
-          className={clsx(
-            'cursor-pointer rounded-[5px] font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-40',
-            size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
-            value === option.value ? 'bg-bg-3 text-fg shadow-card' : 'text-fg-muted hover:text-fg-2',
-          )}
-        >
-          {option.label}
-        </button>
+        <WhyDisabled key={option.value} reason={option.reason}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={value === option.value}
+            disabled={option.disabled}
+            onClick={() => onChange(option.value)}
+            className={clsx(
+              'cursor-pointer rounded-[5px] font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-40',
+              size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
+              value === option.value ? 'bg-bg-3 text-fg shadow-card' : 'text-fg-muted hover:text-fg-2',
+            )}
+          >
+            {option.label}
+          </button>
+        </WhyDisabled>
       ))}
     </div>
   );
@@ -486,6 +591,10 @@ export function Tooltip({
   // typed as the trigger's button; with asChild it is whatever element the child renders
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // disabled, saying why itself: the reason shows in place of this tooltip's text
+  if (explainsItself(children)) return children;
+  // nothing to say (for now): it stays shut
+  const silent = title == null && !hasReason(content);
   // the trigger or any clipping element in it (a button's truncated label) with more text than it shows
   const truncated = () => {
     const el = trigger.current;
@@ -498,7 +607,11 @@ export function Tooltip({
   };
   return (
     <RadixTooltip.Root
-      {...(whenTruncated ? { open, onOpenChange: (next: boolean) => setOpen(next && truncated()) } : {})}
+      {...(silent
+        ? { open: false }
+        : whenTruncated
+          ? { open, onOpenChange: (next: boolean) => setOpen(next && truncated()) }
+          : {})}
     >
       <RadixTooltip.Trigger asChild ref={trigger}>
         {children}

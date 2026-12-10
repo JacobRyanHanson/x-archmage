@@ -8,3 +8,18 @@ export function tidyServerText(text: string): string {
     .replace(/^You can see already /, 'You can already see ')
     .replace(/hand cards/g, 'hand');
 }
+
+/**
+ * A game log line about a rollback (GameImpl.rollbackTurns, GameController's denial), as the notifications put it: the
+ * server says nothing else when one is accepted, and every player's game changes. Null for any other line.
+ */
+export function rollbackNote(message: string): string | null {
+  const plain = message.replace(/<[^>]*>/g, '');
+  const back = /Player request: Rolling back to start of turn (\d+)/.exec(plain);
+  if (back) return `Rolled back to the start of turn ${back[1]}`;
+  const denied = /Rollback request denied by (.+)$/.exec(message);
+  if (denied) return `${denied[1]} denied the rollback`;
+  const cannot = /It's not possible to rollback (\d+) turn/.exec(plain);
+  if (cannot) return `Couldn't roll back ${cannot[1]} turn${cannot[1] === '1' ? '' : 's'}`;
+  return null;
+}

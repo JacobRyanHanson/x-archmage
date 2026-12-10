@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ContextItem, ContextMenu } from '@/components/ui/menu';
-import { Spinner } from '@/components/ui/primitives';
+import { Spinner, WhyDisabled } from '@/components/ui/primitives';
 import { errorMessage } from '@/bridge/client';
 import { useApp } from '@/state/app';
 import { addPicture, type CustomImageKind } from '@/state/customImages';
@@ -49,23 +49,25 @@ export function AddPictureTile({
         .finally(() => setAdding(false));
     });
   return (
-    <button
-      type="button"
-      onClick={add}
-      disabled={adding}
-      aria-label="Add picture"
-      className="group flex cursor-pointer flex-col items-start gap-1.5 text-left disabled:cursor-wait"
-    >
-      <span
-        className={clsx(
-          'grid w-full place-items-center border border-dashed border-line-strong text-fg-muted transition-colors group-hover:border-fg-muted group-hover:text-fg',
-          shape,
-        )}
+    <WhyDisabled reason="Adding your picture…">
+      <button
+        type="button"
+        onClick={add}
+        disabled={adding}
+        aria-label="Add picture"
+        className="group flex cursor-pointer flex-col items-start gap-1.5 text-left disabled:cursor-wait"
       >
-        {adding ? <Spinner className="size-4" /> : <ImagePlus className="size-5" aria-hidden />}
-      </span>
-      {label ? <span className="text-xs text-fg-2">{label}</span> : null}
-    </button>
+        <span
+          className={clsx(
+            'grid w-full place-items-center border border-dashed border-line-strong text-fg-muted transition-colors group-hover:border-fg-muted group-hover:text-fg',
+            shape,
+          )}
+        >
+          {adding ? <Spinner className="size-4" /> : <ImagePlus className="size-5" aria-hidden />}
+        </span>
+        {label ? <span className="text-xs text-fg-2">{label}</span> : null}
+      </button>
+    </WhyDisabled>
   );
 }
 
@@ -83,6 +85,7 @@ export function DeleteMenu({
         icon={<Trash2 />}
         danger
         disabled={!onDelete}
+        reason="Built-in pictures can't be deleted"
         onSelect={() => onDelete?.().catch(pictureFailed)}
       >
         Delete

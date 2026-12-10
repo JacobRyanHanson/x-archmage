@@ -32,12 +32,22 @@ import { isTypingTarget } from '@/components/ui/dom';
 import { sentenceCase } from '@/lib/text';
 import { KeyHint } from '@/components/ui/KeyHint';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
-import { Select, Tooltip } from '@/components/ui/primitives';
+import { Select, Tooltip, WhyDisabled } from '@/components/ui/primitives';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
 import { sendBoolean, sendInteger, sendString, sendUUID } from './actions';
 import { useDialogEscape } from './layers';
 import { splitMessage, plainNames } from './dialogText';
-import { chosenModes, MODES, notePick, parseOption, useModePicks } from './modePicks';
+import {
+  cardModes,
+  chosenModes,
+  modeSource,
+  MODES,
+  notePick,
+  parseOption,
+  placeModes,
+  unavailableReason,
+  useModePicks,
+} from './modePicks';
 import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from './model';
 import { isServerRemember, keepOrder, promptKey, rememberServer, useRemember } from './remember';
 
@@ -58,6 +68,8 @@ export interface BannerAction {
   tone?: 'primary' | 'quiet' | 'danger' | 'option';
   hint?: string | null;
   disabled?: boolean;
+  /** while `disabled`: why, shown on its hover */
+  reason?: string;
   onClick: () => void;
 }
 
@@ -66,25 +78,27 @@ export function BannerButton({ action: a }: { action: BannerAction }) {
   const Icon = a.icon;
   const tone = a.tone ?? 'quiet';
   return (
-    <button
-      type="button"
-      disabled={a.disabled}
-      onClick={a.onClick}
-      className={clsx(
-        'flex h-8 min-w-28 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors disabled:cursor-default disabled:opacity-40',
-        tone === 'primary'
-          ? 'bg-accent text-bg-0 shadow-[0_1px_0_rgb(255_255_255/0.25)_inset,0_0_14px_-3px_rgb(226_179_86/0.5)] enabled:hover:bg-accent-hover'
-          : tone === 'danger'
-            ? 'bg-danger/15 text-danger shadow-[inset_0_0_0_1px_rgb(242_109_109/0.45)] enabled:hover:bg-danger/25'
-            : tone === 'option'
-              ? 'bg-bg-3/70 text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] enabled:hover:bg-bg-4 enabled:hover:shadow-[inset_0_0_0_1px_rgb(226_179_86/0.7)]'
-              : 'text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] enabled:hover:bg-white/6',
-      )}
-    >
-      {Icon ? <Icon className="size-4" /> : null}
-      <span className="flex-1 truncate text-center">{a.label}</span>
-      {a.hint ? <KeyHint keyName={a.hint} onGold={tone === 'primary'} /> : null}
-    </button>
+    <WhyDisabled reason={a.reason}>
+      <button
+        type="button"
+        disabled={a.disabled}
+        onClick={a.onClick}
+        className={clsx(
+          'flex h-8 min-w-28 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors disabled:cursor-default disabled:opacity-40',
+          tone === 'primary'
+            ? 'bg-accent text-bg-0 shadow-[0_1px_0_rgb(255_255_255/0.25)_inset,0_0_14px_-3px_rgb(226_179_86/0.5)] enabled:hover:bg-accent-hover'
+            : tone === 'danger'
+              ? 'bg-danger/15 text-danger shadow-[inset_0_0_0_1px_rgb(242_109_109/0.45)] enabled:hover:bg-danger/25'
+              : tone === 'option'
+                ? 'bg-bg-3/70 text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] enabled:hover:bg-bg-4 enabled:hover:shadow-[inset_0_0_0_1px_rgb(226_179_86/0.7)]'
+                : 'text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] enabled:hover:bg-white/6',
+        )}
+      >
+        {Icon ? <Icon className="size-4" /> : null}
+        <span className="flex-1 truncate text-center">{a.label}</span>
+        {a.hint ? <KeyHint keyName={a.hint} onGold={tone === 'primary'} /> : null}
+      </button>
+    </WhyDisabled>
   );
 }
 
@@ -179,6 +193,7 @@ function Pill({
   tip,
   tipTitle,
   linked,
+  unavailable,
   onClick,
 }: {
   number?: number | null;
@@ -194,7 +209,9 @@ function Pill({
   tipTitle?: ReactNode;
   /** a card shows on hover (a CardLink around it): the label underlined as rules terms are */
   linked?: boolean;
-  /** none for a chosen mode the server no longer offers */
+  /** can't be chosen now (a mode with no legal target): shown dimmed, so every option can still be seen */
+  unavailable?: boolean;
+  /** none for a chosen mode the server no longer offers, or one it doesn't offer */
   onClick: (() => void) | null;
 }) {
   const button = (
@@ -206,12 +223,14 @@ function Pill({
       aria-pressed={selected}
       className={clsx(
         'flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium transition-colors',
-        selected
-          ? clsx(
-              'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_rgb(226_179_86/0.6)]',
-              onClick ? 'hover:bg-accent/25' : 'cursor-default',
-            )
-          : 'bg-bg-3/70 text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-bg-4 hover:shadow-[inset_0_0_0_1px_rgb(226_179_86/0.7)]',
+        unavailable
+          ? 'cursor-default bg-bg-3/40 text-fg-muted opacity-50 shadow-[inset_0_0_0_1px_var(--color-line)]'
+          : selected
+            ? clsx(
+                'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_rgb(226_179_86/0.6)]',
+                onClick ? 'hover:bg-accent/25' : 'cursor-default',
+              )
+            : 'bg-bg-3/70 text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-bg-4 hover:shadow-[inset_0_0_0_1px_rgb(226_179_86/0.7)]',
       )}
     >
       {selected ? <Check className="size-3.5 shrink-0" /> : null}
@@ -318,7 +337,15 @@ function ChoiceBannerBody({ session }: { session: GameSession }) {
   const close = () => useGames.getState().clearDialog(session.gameId);
   switch (dialog.kind) {
     case 'ability':
-      return <AbilityBanner key={dialog.messageId} dialog={dialog} gameId={session.gameId} close={close} />;
+      return (
+        <AbilityBanner
+          key={dialog.messageId}
+          dialog={dialog}
+          gameId={session.gameId}
+          game={session.game}
+          close={close}
+        />
+      );
     case 'choice':
       return <ListBanner key={dialog.messageId} dialog={dialog} gameId={session.gameId} close={close} />;
     case 'amount':
@@ -344,15 +371,20 @@ function ChoiceBannerBody({ session }: { session: GameSession }) {
 function AbilityBanner({
   dialog,
   gameId,
+  game,
   close,
 }: {
   dialog: Extract<GameDialog, { kind: 'ability' }>;
   gameId: string;
+  game: GameView | null;
   close: () => void;
 }) {
   const [title, about] = splitMessage(dialog.message || 'Choose spell or ability to play');
   const modes = MODES.exec(title);
   const picked = useModePicks((s) => s.picks);
+  // the card's own list of modes, for the ones the server leaves out because they can't be chosen now
+  const source = modes ? modeSource(game, dialog.message ?? '') : null;
+  const cardList = cardModes(source);
   // the modes already chosen for this spell: the server leaves them out of the list; we remember our own clicks
   const chosen = modes ? chosenModes(picked, Number(modes[1]), about) : [];
   const pick = (id: string | null) => {
@@ -404,13 +436,15 @@ function AbilityBanner({
     (c, i) =>
       !items.some((o) => o.number === c.number) && chosen.findIndex((d) => d.number === c.number) === i,
   );
-  const entries = [
+  const listed = [
     ...items.map((o, i) => ({
       key: o.id,
       number: o.number,
       label: label(i),
       text: o.text,
       times: o.times,
+      unavailable: false,
+      why: null as string | null,
       onClick: () => pick(o.id),
     })),
     ...gone.map((c) => ({
@@ -419,9 +453,41 @@ function AbilityBanner({
       label: c.text,
       text: c.text,
       times: undefined,
+      unavailable: false,
+      why: null as string | null,
       onClick: null,
     })),
-  ].sort((a, b) => (a.number ?? 99) - (b.number ?? 99));
+  ];
+  // in the card's order with its other modes dimmed between them, when the card's text lists them; else by number
+  const placed = modes
+    ? placeModes(
+        cardList,
+        listed.map((e) => e.text),
+      )
+    : null;
+  // the server numbers modes by their place on the card, so a mode left out still has its number
+  const cardNumbered =
+    !!placed && listed.every((e, i) => e.number == null || e.number === placed.order[i]! + 1);
+  const entries = placed
+    ? [
+        ...listed.map((e, i) => ({ ...e, at: placed.order[i]! })),
+        ...placed.others.map(({ index, text }) => ({
+          key: `unavailable-${index}`,
+          // its number on the card, as the server numbers the others (its key, dimmed with it; it picks nothing)
+          number: cardNumbered ? index + 1 : null,
+          label: sentenceCase(plainText(text)),
+          text: sentenceCase(plainText(text)),
+          times: undefined,
+          unavailable: true,
+          why: unavailableReason(text, source?.rules ?? []),
+          onClick: null,
+          at: index,
+        })),
+      ].sort((a, b) => a.at - b.at)
+    : listed.sort((a, b) => (a.number ?? 99) - (b.number ?? 99));
+  // Done before enough modes are chosen (the server offers it only once they are): there, greyed out
+  const max = modes ? Number(modes[2]) : 0;
+  const least = modes?.[3] ? Number(modes[3]) : 1;
   return (
     <BannerShell
       gameId={gameId}
@@ -435,7 +501,16 @@ function AbilityBanner({
               number={e.number}
               label={e.label}
               times={e.times}
-              selected={!e.onClick || !!e.times}
+              selected={(!e.onClick && !e.unavailable) || !!e.times}
+              unavailable={e.unavailable}
+              tip={
+                e.unavailable ? (
+                  <>
+                    <RichText text={e.text} />
+                    <span className="mt-1 block text-fg-muted">{e.why}</span>
+                  </>
+                ) : undefined
+              }
               tipTitle={tipTitle}
               onClick={e.onClick}
             />
@@ -454,7 +529,11 @@ function AbilityBanner({
                     onClick={e.onClick ?? undefined}
                     className={clsx(
                       'flex items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[12.5px] leading-snug transition-colors',
-                      e.onClick ? 'text-fg hover:bg-white/6' : 'cursor-default text-accent',
+                      e.unavailable
+                        ? 'cursor-default text-fg-muted opacity-50'
+                        : e.onClick
+                          ? 'text-fg hover:bg-white/6'
+                          : 'cursor-default text-accent',
                     )}
                   >
                     {e.number != null && e.number <= 9 ? (
@@ -464,8 +543,9 @@ function AbilityBanner({
                     )}
                     <span className="min-w-0 flex-1">
                       <RichText text={e.text} />
+                      {e.why ? <span className="block text-[11.5px] text-fg-muted">{e.why}</span> : null}
                     </span>
-                    {!e.onClick ? <Check className="mt-0.5 size-3.5 shrink-0" /> : null}
+                    {!e.onClick && !e.unavailable ? <Check className="mt-0.5 size-3.5 shrink-0" /> : null}
                     {e.times ? (
                       <span className="tabular shrink-0 text-[12px] font-semibold text-accent">
                         ×{e.times}
@@ -480,13 +560,15 @@ function AbilityBanner({
       }
       actions={[
         { label: 'Cancel', icon: X, hint: 'Esc', onClick: () => pick(cancelId) },
-        ...(done
+        ...(done || max > 1
           ? [
               {
                 label: 'Done',
                 icon: Check,
                 tone: 'primary' as const,
-                hint: 'Space',
+                hint: done ? 'Space' : null,
+                disabled: !done,
+                reason: least > 1 ? `Choose at least ${least} modes first` : 'Choose a mode first',
                 onClick: () => pick(CHOOSE_OPTION_DONE_ID),
               },
             ]
@@ -841,15 +923,17 @@ function Stepper({
         !bare && 'h-9 rounded-lg bg-bg-3/70 px-0.5 shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
       )}
     >
-      <button
-        type="button"
-        className={step}
-        disabled={value <= min}
-        onClick={() => onChange(clamp(value - 1))}
-        aria-label="Less"
-      >
-        <Minus className="size-3.5" />
-      </button>
+      <WhyDisabled reason={`Can't go below ${min}`}>
+        <button
+          type="button"
+          className={step}
+          disabled={value <= min}
+          onClick={() => onChange(clamp(value - 1))}
+          aria-label="Less"
+        >
+          <Minus className="size-3.5" />
+        </button>
+      </WhyDisabled>
       <input
         type="number"
         value={value}
@@ -860,15 +944,17 @@ function Stepper({
         onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
         className="tabular w-10 bg-transparent text-center text-sm font-semibold text-fg outline-none [&::-webkit-inner-spin-button]:appearance-none"
       />
-      <button
-        type="button"
-        className={step}
-        disabled={max != null && value >= max}
-        onClick={() => onChange(clamp(value + 1))}
-        aria-label="More"
-      >
-        <Plus className="size-3.5" />
-      </button>
+      <WhyDisabled reason={`Can't go above ${max}`}>
+        <button
+          type="button"
+          className={step}
+          disabled={max != null && value >= max}
+          onClick={() => onChange(clamp(value + 1))}
+          aria-label="More"
+        >
+          <Plus className="size-3.5" />
+        </button>
+      </WhyDisabled>
     </span>
   );
 }
@@ -901,7 +987,15 @@ function AmountBanner({
         <Stepper value={value} min={dialog.min} max={max} onChange={setValue} onEnter={submit} autoFocus />
       }
       actions={[
-        { label: 'OK', icon: Check, tone: 'primary', hint: 'Enter', disabled: !valid, onClick: submit },
+        {
+          label: 'OK',
+          icon: Check,
+          tone: 'primary',
+          hint: 'Enter',
+          disabled: !valid,
+          reason: value < dialog.min ? `Choose at least ${dialog.min}` : `Choose at most ${max}`,
+          onClick: submit,
+        },
       ]}
     />
   );
@@ -1078,7 +1172,20 @@ function SplitBanner({
               },
             ]
           : []),
-        { label: 'OK', icon: Check, tone: 'primary', hint: 'Enter', disabled: !valid, onClick: submit },
+        {
+          label: 'OK',
+          icon: Check,
+          tone: 'primary',
+          hint: 'Enter',
+          disabled: !valid,
+          reason:
+            total < dialog.min
+              ? `Give out at least ${dialog.min} in all (${total} so far)`
+              : total > dialog.max
+                ? `Give out at most ${dialog.max} in all (${total} now)`
+                : 'Each amount must stay within its own limits',
+          onClick: submit,
+        },
       ]}
     />
   );
@@ -1163,6 +1270,7 @@ export function TriggerOrderMenu({
       </ContextItem>
       <ContextItem
         disabled={!ruleText}
+        reason="This ability has no rules text to match"
         onSelect={() =>
           ruleText && always('TRIGGER_AUTO_ORDER_NAME_FIRST', { string: ruleText }, ruleText, 'First', true)
         }
@@ -1171,6 +1279,7 @@ export function TriggerOrderMenu({
       </ContextItem>
       <ContextItem
         disabled={!ruleText}
+        reason="This ability has no rules text to match"
         onSelect={() =>
           ruleText && always('TRIGGER_AUTO_ORDER_NAME_LAST', { string: ruleText }, ruleText, 'Last', false)
         }

@@ -5,13 +5,14 @@ import * as Ctx from '@radix-ui/react-context-menu';
 import * as Drop from '@radix-ui/react-dropdown-menu';
 import clsx from 'clsx';
 import { Check, ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Kbd } from './primitives';
+import type { ReactElement, ReactNode } from 'react';
+import { hasReason } from './classes';
+import { Kbd, Tooltip } from './primitives';
 
 const content =
   'z-50 min-w-56 overflow-hidden rounded-md bg-bg-2/95 p-1 text-sm text-fg shadow-pop backdrop-blur-md animate-fade-in';
 const item =
-  'relative flex h-8 cursor-default items-center gap-2.5 rounded-sm px-2 outline-none has-[>[data-slot=icon]]:pl-8 select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-white/7 data-[highlighted]:text-fg';
+  'relative flex h-8 cursor-default items-center gap-2.5 rounded-sm px-2 outline-none has-[>[data-slot=icon]]:pl-8 select-none data-[disabled]:opacity-40 data-[highlighted]:bg-white/7 data-[highlighted]:text-fg';
 const dangerItem =
   'text-danger data-[highlighted]:bg-danger/15 data-[highlighted]:text-danger [&_[data-slot=icon]]:text-danger';
 const icon = 'absolute left-2 flex size-4 items-center justify-center text-fg-2 [&>svg]:size-4';
@@ -29,6 +30,8 @@ interface ItemProps {
   count?: number;
   danger?: boolean;
   disabled?: boolean;
+  /** while `disabled`: why, shown beside the row on hover */
+  reason?: ReactNode;
   onSelect?: () => void;
 }
 
@@ -38,6 +41,8 @@ interface CheckProps {
   icon?: ReactNode;
   shortcut?: string;
   disabled?: boolean;
+  /** while `disabled`: why, shown beside the row on hover */
+  reason?: ReactNode;
   onCheckedChange: (checked: boolean) => void;
 }
 
@@ -61,6 +66,35 @@ function ItemBody({
   );
 }
 
+/**
+ * A disabled row that says why: it takes the pointer again (Radix still won't select it or move the highlight to it),
+ * with the reason in a tooltip beside it. Any other row as it is.
+ */
+function Why({
+  disabled,
+  reason,
+  children,
+}: {
+  disabled?: boolean;
+  reason: ReactNode;
+  children: ReactElement;
+}) {
+  return disabled && hasReason(reason) ? (
+    <Tooltip content={reason} side="right">
+      {children}
+    </Tooltip>
+  ) : (
+    children
+  );
+}
+
+/** the row's classes: a disabled one takes no pointer, unless it has a reason to show on hover */
+const rowClass = (
+  disabled: boolean | undefined,
+  reason: ReactNode,
+  ...more: (string | false | undefined)[]
+) => clsx(item, ...more, !(disabled && hasReason(reason)) && 'data-[disabled]:pointer-events-none');
+
 /** A submenu's row: its icon, its label, the arrow that opens it. */
 function SubBody({ children, icon: glyph }: { children: ReactNode; icon?: ReactNode }) {
   return (
@@ -82,7 +116,7 @@ function CheckBody({
   checked,
   icon: glyph,
   shortcut,
-}: Omit<CheckProps, 'disabled' | 'onCheckedChange'>) {
+}: Omit<CheckProps, 'disabled' | 'reason' | 'onCheckedChange'>) {
   return (
     <>
       {glyph ? (
@@ -179,25 +213,33 @@ export function PointMenu({
   );
 }
 
-export function DropdownItem({ danger, disabled, onSelect, ...body }: ItemProps) {
+export function DropdownItem({ danger, disabled, reason, onSelect, ...body }: ItemProps) {
   return (
-    <Drop.Item disabled={disabled} onSelect={onSelect} className={clsx(item, danger && dangerItem)}>
-      <ItemBody {...body} />
-    </Drop.Item>
+    <Why disabled={disabled} reason={reason}>
+      <Drop.Item
+        disabled={disabled}
+        onSelect={onSelect}
+        className={rowClass(disabled, reason, danger && dangerItem)}
+      >
+        <ItemBody {...body} />
+      </Drop.Item>
+    </Why>
   );
 }
 
-export function DropdownCheck({ checked, disabled, onCheckedChange, ...body }: CheckProps) {
+export function DropdownCheck({ checked, disabled, reason, onCheckedChange, ...body }: CheckProps) {
   return (
-    <Drop.CheckboxItem
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={onCheckedChange}
-      onSelect={(e) => e.preventDefault()}
-      className={item}
-    >
-      <CheckBody checked={checked} {...body} />
-    </Drop.CheckboxItem>
+    <Why disabled={disabled} reason={reason}>
+      <Drop.CheckboxItem
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+        onSelect={(e) => e.preventDefault()}
+        className={rowClass(disabled, reason)}
+      >
+        <CheckBody checked={checked} {...body} />
+      </Drop.CheckboxItem>
+    </Why>
   );
 }
 
@@ -206,17 +248,25 @@ export function DropdownSub({
   icon: glyph,
   children,
   disabled,
+  reason,
 }: {
   label: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
   disabled?: boolean;
+  /** while `disabled`: why, shown beside the row on hover */
+  reason?: ReactNode;
 }) {
   return (
     <Drop.Sub>
-      <Drop.SubTrigger disabled={disabled} className={clsx(item, 'data-[state=open]:bg-white/7')}>
-        <SubBody icon={glyph}>{text}</SubBody>
-      </Drop.SubTrigger>
+      <Why disabled={disabled} reason={reason}>
+        <Drop.SubTrigger
+          disabled={disabled}
+          className={rowClass(disabled, reason, 'data-[state=open]:bg-white/7')}
+        >
+          <SubBody icon={glyph}>{text}</SubBody>
+        </Drop.SubTrigger>
+      </Why>
       <Drop.Portal>
         <Drop.SubContent sideOffset={4} className={content}>
           {children}
@@ -287,27 +337,35 @@ export function ContextMenu({
   );
 }
 
-export function ContextItem({ danger, disabled, onSelect, ...body }: ItemProps) {
+export function ContextItem({ danger, disabled, reason, onSelect, ...body }: ItemProps) {
   return (
-    <Ctx.Item disabled={disabled} onSelect={onSelect} className={clsx(item, danger && dangerItem)}>
-      <ItemBody {...body} />
-    </Ctx.Item>
+    <Why disabled={disabled} reason={reason}>
+      <Ctx.Item
+        disabled={disabled}
+        onSelect={onSelect}
+        className={rowClass(disabled, reason, danger && dangerItem)}
+      >
+        <ItemBody {...body} />
+      </Ctx.Item>
+    </Why>
   );
 }
 
 export const ContextSeparator = () => <Ctx.Separator className={separator} />;
 
-export function ContextCheck({ checked, disabled, onCheckedChange, ...body }: CheckProps) {
+export function ContextCheck({ checked, disabled, reason, onCheckedChange, ...body }: CheckProps) {
   return (
-    <Ctx.CheckboxItem
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={onCheckedChange}
-      onSelect={(e) => e.preventDefault()}
-      className={item}
-    >
-      <CheckBody checked={checked} {...body} />
-    </Ctx.CheckboxItem>
+    <Why disabled={disabled} reason={reason}>
+      <Ctx.CheckboxItem
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+        onSelect={(e) => e.preventDefault()}
+        className={rowClass(disabled, reason)}
+      >
+        <CheckBody checked={checked} {...body} />
+      </Ctx.CheckboxItem>
+    </Why>
   );
 }
 
@@ -316,17 +374,25 @@ export function ContextSub({
   icon: glyph,
   children,
   disabled,
+  reason,
 }: {
   label: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
   disabled?: boolean;
+  /** while `disabled`: why, shown beside the row on hover */
+  reason?: ReactNode;
 }) {
   return (
     <Ctx.Sub>
-      <Ctx.SubTrigger disabled={disabled} className={clsx(item, 'data-[state=open]:bg-white/7')}>
-        <SubBody icon={glyph}>{text}</SubBody>
-      </Ctx.SubTrigger>
+      <Why disabled={disabled} reason={reason}>
+        <Ctx.SubTrigger
+          disabled={disabled}
+          className={rowClass(disabled, reason, 'data-[state=open]:bg-white/7')}
+        >
+          <SubBody icon={glyph}>{text}</SubBody>
+        </Ctx.SubTrigger>
+      </Why>
       <Ctx.Portal>
         <Ctx.SubContent sideOffset={4} className={content}>
           {children}

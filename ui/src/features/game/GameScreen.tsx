@@ -48,9 +48,17 @@ const PANE_GAP = 8;
 /** the padding above and below your board */
 const MY_BOARD_PAD_Y = 8;
 
+/** the game the table's view state (useTable) belongs to: it starts afresh only for another game */
+let tableGame: string | null = null;
+
 export function GameScreen({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const session = useGames((s) => s.games[gameId]);
-  useEffect(() => useTable.getState().reset(), [gameId]);
+  // back from the deck editor or the lobby, the table is as you left it (side panel tab, hidden cards, focus)
+  useEffect(() => {
+    if (tableGame === gameId) return;
+    tableGame = gameId;
+    useTable.getState().reset();
+  }, [gameId]);
   if (!session) return null;
   if (!session.game) {
     return (

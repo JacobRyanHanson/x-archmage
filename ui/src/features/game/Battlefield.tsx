@@ -6,7 +6,7 @@
  */
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerView } from '@/bridge/types';
 import { Tooltip } from '@/components/ui/primitives';
 import { usePrefs } from '@/state/prefs';
@@ -214,43 +214,13 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
     .flatMap((line) => line.segments)
     .map((groups) =>
       groups
-        .map((g) => `${g.key}:${g.members.length}:${g.attachments.length}:${g.top.tapped ? 1 : 0}`)
+        .map(
+          (g) =>
+            `${g.key}:${g.members.length}:${g.attachments.length}:${g.members.filter((m) => m.tapped).length}`,
+        )
         .join(','),
     )
     .join('|');
-  // the card under the pointer keeps its place as the board changes (tapping lands one after another: the stack
-  // stays under the mouse while each tapped land joins the ones beside it): the list shifts by however far the
-  // centred line moved it, and eases back once the pointer leaves
-  const list = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ key: string; left: number } | null>(null);
-  const shift = useRef(0);
-  const hold = useCallback(() => {
-    const el = list.current;
-    const was = anchor.current;
-    if (!el || !was) return;
-    const item = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(was.key)}"]`);
-    if (!item) return void (anchor.current = null);
-    const moved = item.offsetLeft - was.left;
-    if (!moved) return;
-    // even if the cards at the far end go past the board's edge for now: they come back once the pointer leaves
-    shift.current -= moved;
-    anchor.current = { key: was.key, left: item.offsetLeft };
-    el.style.transition = 'none';
-    el.style.transform = `translateX(${shift.current}px)`;
-  }, []);
-  useLayoutEffect(hold);
-  const pointAt = (e: React.PointerEvent) => {
-    const item = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    if (item?.dataset.key) anchor.current = { key: item.dataset.key, left: item.offsetLeft };
-  };
-  const letGo = () => {
-    anchor.current = null;
-    const el = list.current;
-    if (!el || !shift.current) return;
-    shift.current = 0;
-    el.style.transition = 'transform 0.36s cubic-bezier(0.2, 0, 0, 1)';
-    el.style.transform = '';
-  };
 
   const nodes: React.ReactNode[] = [];
   let before = false; // a card already placed on an earlier line
@@ -286,20 +256,14 @@ const Permanents = memo(function Permanents({ lines, ctx }: { lines: Line[]; ctx
   });
   return (
     <div
-      ref={list}
       role="list"
       aria-label="Permanents"
-      onPointerOver={pointAt}
-      onPointerLeave={letGo}
       className="flex flex-wrap justify-center"
       // lines are spaced by each card's bottom margin, not a row gap: the empty line that breaks creatures from
       // the rest then adds no space (a row gap would sit above and below it). The list's last margin is taken back.
       style={{ columnGap: ITEM_GAP, marginBottom: -ITEM_GAP }}
     >
-      {/* a card that left gives up its room only once it has faded: hold the pointed-at card then too */}
-      <AnimatePresence initial={false} onExitComplete={() => requestAnimationFrame(hold)}>
-        {nodes}
-      </AnimatePresence>
+      <AnimatePresence initial={false}>{nodes}</AnimatePresence>
     </div>
   );
 });

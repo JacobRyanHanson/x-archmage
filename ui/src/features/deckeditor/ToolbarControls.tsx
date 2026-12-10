@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, LayoutGrid, List } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx } from '@/components/ui/classes';
-import { Segmented, Tooltip } from '@/components/ui/primitives';
+import { Segmented, Tooltip, WhyDisabled } from '@/components/ui/primitives';
 
 /** list or cards, as icons */
 export function ViewToggle<T extends string>({
@@ -50,30 +50,35 @@ export function SortDirection({
   descending,
   onChange,
   disabled,
+  disabledReason,
   className,
 }: {
   descending: boolean;
   onChange: (descending: boolean) => void;
   disabled?: boolean;
+  /** while `disabled`: why, shown on hover in place of its direction */
+  disabledReason?: ReactNode;
   /** its size, to match a taller select */
   className?: string;
 }) {
   const Icon = descending ? ArrowDownWideNarrow : ArrowUpNarrowWide;
   return (
     <Tooltip content={descending ? 'Descending' : 'Ascending'}>
-      <button
-        type="button"
-        aria-label={descending ? 'Descending' : 'Ascending'}
-        aria-pressed={descending}
-        disabled={disabled}
-        onClick={() => onChange(!descending)}
-        className={cx(
-          'flex size-8 shrink-0 items-center justify-center rounded-sm bg-bg-0/60 text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors hover:text-fg focus-visible:shadow-[inset_0_0_0_1px_var(--color-accent)] focus-visible:outline-none disabled:opacity-50 disabled:hover:text-fg-2',
-          className,
-        )}
-      >
-        <Icon className="size-4" />
-      </button>
+      <WhyDisabled reason={disabledReason}>
+        <button
+          type="button"
+          aria-label={descending ? 'Descending' : 'Ascending'}
+          aria-pressed={descending}
+          disabled={disabled}
+          onClick={() => onChange(!descending)}
+          className={cx(
+            'flex size-8 shrink-0 items-center justify-center rounded-sm bg-bg-0/60 text-fg-2 shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors hover:text-fg focus-visible:shadow-[inset_0_0_0_1px_var(--color-accent)] focus-visible:outline-none disabled:opacity-50 disabled:hover:text-fg-2',
+            className,
+          )}
+        >
+          <Icon className="size-4" />
+        </button>
+      </WhyDisabled>
     </Tooltip>
   );
 }

@@ -347,7 +347,8 @@ export function SegmentedField<T extends string>({
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string; disabled?: boolean }[];
+  /** `reason`: why a disabled option is, shown on its hover */
+  options: { value: T; label: string; disabled?: boolean; reason?: ReactNode }[];
 }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -380,6 +381,7 @@ export function MatchFields({
         onChange={(v) => onChange({ winsNeeded: Number(v) })}
         options={WINS}
         disabled={singleGame}
+        disabledReason="One game, everyone: a single game decides each match"
         changed={!singleGame && s.winsNeeded !== DEFAULT_TABLE.winsNeeded}
       />
       <LabeledSelect
@@ -644,10 +646,18 @@ export function ProfilesMenu({
     >
       <DropdownLabel>Load</DropdownLabel>
       <DropdownItem onSelect={() => onLoad('last')}>Last used</DropdownItem>
-      <DropdownItem disabled={!saved['1']} onSelect={() => onLoad('1')}>
+      <DropdownItem
+        disabled={!saved['1']}
+        reason="Nothing saved as profile 1 yet"
+        onSelect={() => onLoad('1')}
+      >
         Profile 1
       </DropdownItem>
-      <DropdownItem disabled={!saved['2']} onSelect={() => onLoad('2')}>
+      <DropdownItem
+        disabled={!saved['2']}
+        reason="Nothing saved as profile 2 yet"
+        onSelect={() => onLoad('2')}
+      >
         Profile 2
       </DropdownItem>
       <DropdownItem onSelect={() => onLoad('default')}>Defaults</DropdownItem>

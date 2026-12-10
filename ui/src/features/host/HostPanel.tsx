@@ -309,6 +309,7 @@ function Footer({
           <Button
             variant="primary"
             disabled={!!portsProblem(port, secondaryPort)}
+            disabledReason={portsProblem(port, secondaryPort)}
             onClick={() => void startHosting()}
           >
             <RadioTower className="size-4" /> {phase === 'failed' ? 'Try again' : 'Start hosting'}
@@ -317,7 +318,7 @@ function Footer({
       );
     case 'stopping':
       return (
-        <Button loading disabled>
+        <Button loading disabled disabledReason="Stopping the server…">
           Stopping…
         </Button>
       );
@@ -327,7 +328,13 @@ function Footer({
           <Button variant="danger" onClick={() => void stopHosting()}>
             Stop hosting
           </Button>
-          <Button variant="primary" disabled={phase !== 'running'} loading={joining} onClick={onPlay}>
+          <Button
+            variant="primary"
+            disabled={phase !== 'running'}
+            disabledReason="Wait for the server to finish starting"
+            loading={joining}
+            onClick={onPlay}
+          >
             Play on my server
           </Button>
         </>

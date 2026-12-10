@@ -381,14 +381,18 @@ export function DeckGrid({
           </div>
         }
       >
-        <ContextItem disabled={readOnly || !live.length} onSelect={() => onHide(live)}>
+        <ContextItem
+          disabled={readOnly || !live.length}
+          reason={readOnly ? "You're only viewing this deck" : 'Select some cards first'}
+          onSelect={() => onHide(live)}
+        >
           {zone === 'main' ? 'Hide (hidden in sideboard)' : 'Hide'}
         </ContextItem>
-        <ContextItem disabled={!hiddenCount} onSelect={onShowHidden}>
+        <ContextItem disabled={!hiddenCount} reason="No cards are hidden" onSelect={onShowHidden}>
           Show all hidden cards
         </ContextItem>
         <ContextSeparator />
-        <ContextItem disabled={!live.length} onSelect={sameAs}>
+        <ContextItem disabled={!live.length} reason="Select a card first" onSelect={sameAs}>
           Select same cards
         </ContextItem>
         <ContextItem
@@ -399,7 +403,11 @@ export function DeckGrid({
         {onDuplicate ? (
           <>
             <ContextSeparator />
-            <ContextItem disabled={!live.length} onSelect={() => onDuplicate(live)}>
+            <ContextItem
+              disabled={!live.length}
+              reason="Select some cards first"
+              onSelect={() => onDuplicate(live)}
+            >
               Duplicate selected cards
             </ContextItem>
           </>

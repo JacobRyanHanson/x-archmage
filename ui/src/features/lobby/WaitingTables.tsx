@@ -92,6 +92,13 @@ function WaitingPanel({ waiting }: { waiting: WaitingTable }) {
             variant="primary"
             className="min-w-24"
             disabled={!ready}
+            disabledReason={
+              !table
+                ? 'Waiting for the table from the server'
+                : seats.length - taken > 0
+                  ? `Waiting for ${seats.length - taken === 1 ? 'a player' : `${seats.length - taken} players`} to join`
+                  : 'The table is not ready to start yet'
+            }
             loading={busy === 'start'}
             onClick={() => void run('start')}
           >

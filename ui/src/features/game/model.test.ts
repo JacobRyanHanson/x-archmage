@@ -125,23 +125,51 @@ describe('battlefieldRows', () => {
     expect(goyf.attachments.map((a) => a.name)).toEqual(['Rancor']);
     expect(rows.other.some((g) => g.top.name === 'Rancor')).toBe(false);
     const forests = rows.lands.filter((g) => g.top.name === 'Forest');
-    expect(forests.map((g) => g.members.length).sort()).toEqual([2, 2]); // tapped pair + untapped pair
+    // one stack: the untapped pair in front, the tapped pair lying behind them
+    expect(forests.map((g) => g.members.map((m) => m.tapped))).toEqual([[false, false, true, true]]);
     expect(rows.other.map((g) => g.top.name)).toEqual(['Sol Ring']);
   });
 
-  it("puts a land's tapped copies just after its untapped ones", () => {
+  it("keeps a stack's key as its cards tap, its untapped copies in front", () => {
     const s = base();
     const me = s.game!.players[0]!;
+    const marks = highlighting({ ...s, showPlayable: false }).marks;
+    const forestsOf = (battlefield: typeof me.battlefield) =>
+      battlefieldRows(battlefield, marks, new Set()).lands.filter((g) => g.top.name === 'Forest');
     // the tapped Forests first in the server's order
     const all = Object.values(me.battlefield).sort((a, b) => Number(b.tapped) - Number(a.tapped));
-    const rows = battlefieldRows(
-      Object.fromEntries(all.map((p) => [p.id, p])),
-      highlighting({ ...s, showPlayable: false }).marks,
-      new Set(),
+    const [before] = forestsOf(Object.fromEntries(all.map((p) => [p.id, p])));
+    expect(before!.top.tapped).toBe(false);
+    const untap = Object.fromEntries(all.map((p) => [p.id, { ...p, tapped: false }]));
+    const tapAll = Object.fromEntries(
+      all.map((p) => [p.id, { ...p, tapped: p.name === 'Forest' || p.tapped }]),
     );
-    const order = rows.lands.filter((g) => g.top.name === 'Forest').map((g) => rows.lands.indexOf(g));
-    expect(rows.lands.filter((g) => g.top.name === 'Forest').map((g) => g.top.tapped)).toEqual([false, true]);
-    expect(order[1]).toBe(order[0]! + 1);
+    expect(forestsOf(untap).map((g) => g.key)).toEqual([before!.key]);
+    expect(forestsOf(tapAll).map((g) => g.key)).toEqual([before!.key]);
+  });
+
+  it('stacks identical permanents of any kind, but not ones that differ', () => {
+    const s = base();
+    const goyf = Object.values(s.game!.players[0]!.battlefield).find((p) => p.name === 'Tarmogoyf')!;
+    const token = { ...goyf, attachments: [], isToken: true, name: 'Soldier', power: '1', toughness: '1' };
+    const board = Object.fromEntries(
+      [
+        { ...token, id: 't1' },
+        { ...token, id: 't2', tapped: true },
+        { ...token, id: 't3' },
+        { ...token, id: 't4', damage: 1 },
+        { ...token, id: 't5', counters: [{ name: 'P1P1', count: 1, description: '' }] },
+      ].map((p) => [p.id, p]),
+    );
+    const rows = battlefieldRows(board, highlighting({ ...s, showPlayable: false }).marks, new Set(['t3']));
+    // t3 attacks, t4 is damaged, t5 has a counter: each on its own
+    expect(rows.creatures.map((g) => g.members.map((m) => m.id))).toEqual([
+      ['t1', 't2'],
+      ['t3'],
+      ['t4'],
+      ['t5'],
+    ]);
+    expect(rows.creatures[0]!.key).toBe('t1');
   });
 
   it('never stacks a land that is a target', () => {

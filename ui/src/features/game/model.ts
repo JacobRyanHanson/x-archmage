@@ -198,6 +198,35 @@ function attachmentsOf(permanent: PermanentView, all: Record<string, PermanentVi
   return (permanent.attachments ?? []).map((id) => all[id]).filter((p): p is PermanentView => !!p);
 }
 
+/**
+ * What makes two permanents the same card on the table (null: shown on its own): same printing, state and text;
+ * nothing attached, unmarked, out of combat. Tapped or not is left out — a stack holds both (stackMembers).
+ */
+function identity(permanent: PermanentView, combatIds: Set<string>, m: Marks, attachments: PermanentView[]) {
+  if (attachments.length || combatIds.has(permanent.id) || m.choosable || m.selected) return null;
+  // a face-down card is a different card under each back; a mutated one is a pile of cards
+  if (permanent.faceDown || permanent.mutated || !permanent.phasedIn) return null;
+  return JSON.stringify([
+    permanent.name,
+    permanent.expansionSetCode,
+    permanent.cardNumber,
+    permanent.imageNumber,
+    permanent.isToken,
+    permanent.copy,
+    permanent.power,
+    permanent.toughness,
+    permanent.loyalty,
+    permanent.defense,
+    permanent.damage ?? 0,
+    permanent.summoningSickness,
+    permanent.flipped,
+    permanent.transformed,
+    permanent.controlled,
+    permanent.rules ?? [],
+    (permanent.counters ?? []).map((c) => [c.name, c.count]),
+  ]);
+}
+
 export function battlefieldRows(
   battlefield: Record<string, PermanentView>,
   marks: Highlighting['marks'],
@@ -209,46 +238,66 @@ export function battlefieldRows(
     for (const id of permanent.attachments ?? []) if (all[id]) attachedHere.add(id);
   }
   const rows: BattlefieldRows = { creatures: [], lands: [], other: [] };
-  const landStacks = new Map<string, PermanentGroup>();
+  // identical permanents, by row and identity: untapped ones you can use (playable), untapped ones you can't,
+  // tapped ones, and tapped ones you can still use (an ability without {T})
+  type Bucket = {
+    usable: PermanentView[];
+    idle: PermanentView[];
+    tapped: PermanentView[];
+    tappedUsable: PermanentView[];
+  };
+  const buckets = new Map<string, Bucket>();
+  // each row keeps its order of first appearance: a stack takes the place of its first card
+  const order: Record<keyof BattlefieldRows, (PermanentGroup | string)[]> = {
+    creatures: [],
+    lands: [],
+    other: [],
+  };
 
+  const seen = new Map<string, number>();
   for (const permanent of Object.values(all)) {
     if (attachedHere.has(permanent.id)) continue;
+    seen.set(permanent.id, seen.size);
     const attachments = attachmentsOf(permanent, all);
-    const single: PermanentGroup = { key: permanent.id, top: permanent, members: [permanent], attachments };
-    if (has(permanent, 'CREATURE')) {
-      rows.creatures.push(single);
-    } else if (has(permanent, 'LAND')) {
-      const m = marks(permanent.id, 'BATTLEFIELD');
-      const stackable =
-        attachments.length === 0 &&
-        (permanent.counters ?? []).length === 0 &&
-        !combatIds.has(permanent.id) &&
-        !m.choosable &&
-        !m.selected &&
-        (permanent.damage ?? 0) === 0;
-      if (!stackable) {
-        rows.lands.push(single);
-        continue;
-      }
-      const key = `${permanent.name}|${permanent.tapped}|${permanent.expansionSetCode}|${m.playable}`;
-      const existing = landStacks.get(key);
-      if (existing) existing.members.push(permanent);
-      else {
-        // keyed by what it stacks, so the stack stays the same one as its cards come and go (tapping its front card)
-        const group = { ...single, key: `stack:${key}` };
-        landStacks.set(key, group);
-        rows.lands.push(group);
-      }
-    } else {
-      rows.other.push(single);
+    const row = has(permanent, 'CREATURE') ? 'creatures' : has(permanent, 'LAND') ? 'lands' : 'other';
+    const m = marks(permanent.id, 'BATTLEFIELD');
+    const id = identity(permanent, combatIds, m, attachments);
+    if (!id) {
+      order[row].push({ key: permanent.id, top: permanent, members: [permanent], attachments });
+      continue;
     }
+    const base = `${row}|${id}`;
+    let bucket = buckets.get(base);
+    if (!bucket) {
+      bucket = { usable: [], idle: [], tapped: [], tappedUsable: [] };
+      buckets.set(base, bucket);
+      order[row].push(base);
+    }
+    const kind = permanent.tapped ? (m.playable ? 'tappedUsable' : 'tapped') : m.playable ? 'usable' : 'idle';
+    bucket[kind].push(permanent);
   }
-  // a land's tapped and untapped copies side by side, the untapped first: tapping one puts it just to the right
+
+  for (const row of ['creatures', 'lands', 'other'] as const) {
+    rows[row] = order[row].flatMap((entry) => {
+      if (typeof entry !== 'string') return [entry];
+      const { usable, idle, tapped, tappedUsable } = buckets.get(entry)!;
+      // every tapped copy lies in the stack of the untapped ones (the usable ones, if any): tapping one turns it in
+      // its place. A tapped one you can still use (an ability without {T}) lies nearest, where it can be clicked
+      const main = [...(usable.length ? usable : idle), ...tappedUsable, ...tapped];
+      const groups: PermanentGroup[] = [];
+      for (const members of [main, usable.length ? idle : []]) {
+        if (!members.length) continue;
+        // keyed by its earliest card, as that card is on its own: the stack stays the same one as its cards tap,
+        // untap, come and go, and a card leaving it (damaged, chosen) keeps its place
+        const first = members.reduce((a, b) => (seen.get(a.id)! < seen.get(b.id)! ? a : b));
+        groups.push({ key: first.id, top: members[0]!, members, attachments: [] });
+      }
+      return groups;
+    });
+  }
+  // a land's copies together, in the order its name first appears (a land shown on its own beside its stack)
   const names = [...new Set(rows.lands.map((g) => g.top.name))];
-  rows.lands.sort(
-    (a, b) =>
-      names.indexOf(a.top.name) - names.indexOf(b.top.name) || Number(a.top.tapped) - Number(b.top.tapped),
-  );
+  rows.lands.sort((a, b) => names.indexOf(a.top.name) - names.indexOf(b.top.name));
   return rows;
 }
 
@@ -377,7 +426,7 @@ export function promptTone(
   return 'other';
 }
 
-function cardsOf(view: CardsView | null | undefined): CardView[] {
+export function cardsOf(view: CardsView | null | undefined): CardView[] {
   return Object.values(view ?? {});
 }
 

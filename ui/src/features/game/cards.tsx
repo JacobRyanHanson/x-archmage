@@ -30,7 +30,8 @@ import {
   footprintCss,
   HOVER_LIFT,
   STACK_STEP,
-  stackDepth,
+  mixedStack,
+  shownMembers,
   tileSizeVars,
 } from './layout';
 import { showsPT, type Marks, type PermanentGroup } from './model';
@@ -114,9 +115,15 @@ export function CounterPills({
   counters,
   className,
   max = 2,
+  align = 'start',
+  small = false,
 }: {
   counters: CounterView[] | null | undefined;
   className?: string;
+  /** a size down from the P/T badge (on a permanent, where they sit over it) */
+  small?: boolean;
+  /** which side the pills line up on (a permanent's are on its right, over its P/T) */
+  align?: 'start' | 'end';
   /** tiles keep the art visible: up to `max + 1` pills show as-is, longer lists collapse to `max` + "+N more" */
   max?: number;
 }) {
@@ -127,7 +134,13 @@ export function CounterPills({
   const label = (c: CounterView) =>
     c.name === '+1/+1' ? `+${c.count}` : c.name === '-1/-1' ? `−${c.count}` : `${c.count} ${c.name}`;
   return (
-    <div className={clsx('flex min-w-0 flex-col items-start gap-0.5', className)}>
+    <div
+      className={clsx(
+        'flex min-w-0 flex-col gap-0.5',
+        align === 'end' ? 'items-end' : 'items-start',
+        className,
+      )}
+    >
       {shown.map((counter) => (
         <HintTarget
           key={counter.name}
@@ -136,7 +149,8 @@ export function CounterPills({
         >
           <span
             className={clsx(
-              'tabular max-w-full truncate rounded-[5px] px-1.5 text-[12px] leading-[18px] font-bold shadow-[0_1px_4px_rgb(0_0_0/0.7)]',
+              'tabular max-w-full truncate rounded-[4px] font-bold shadow-[0_1px_4px_rgb(0_0_0/0.7)]',
+              small ? 'px-1 text-[10.5px] leading-[15px]' : 'px-1.5 text-[12px] leading-[18px]',
               COUNTER_STYLE[counter.name] ?? 'bg-bg-0/85 text-fg ring-1 ring-line-strong',
             )}
           >
@@ -146,7 +160,12 @@ export function CounterPills({
       ))}
       {rest.length ? (
         <HintTarget term="More counters" help={rest.map((c) => `${c.count} ${c.name}`).join(', ')}>
-          <span className="rounded-[5px] bg-bg-0/90 px-1.5 text-[12px] leading-[18px] font-semibold text-fg-2 shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong">
+          <span
+            className={clsx(
+              'rounded-[4px] bg-bg-0/90 font-semibold text-fg-2 shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong',
+              small ? 'px-1 text-[10.5px] leading-[15px]' : 'px-1.5 text-[12px] leading-[18px]',
+            )}
+          >
             +{rest.length} more
           </span>
         </HintTarget>
@@ -236,6 +255,9 @@ export interface TileContext {
  */
 const TILE_IMAGE_SIZES = '200px';
 
+/** where a card on its side sits (`px` down from the top): centred in the height it has upright */
+const centred = (px: number) => `calc((var(--th) - var(--tw)) / 2 + ${px}px)`;
+
 /**
  * A battlefield permanent (or a stack of identical lands) with its attachments peeking out above it.
  * The full card turns 90° when tapped; P/T, counters and the highlight ring stay upright on its landscape
@@ -262,7 +284,12 @@ export const PermanentTile = memo(function PermanentTile({
   const peek = ATTACHMENT_PEEK;
   const attacking = ctx.attacking.has(top.id);
   const blocking = ctx.blocking.has(top.id);
-  const depthMax = stackDepth(group);
+  const shown = shownMembers(group);
+  const depthMax = shown.length - 1;
+  const mixed = mixedStack(group);
+  const tappedCount = mixed ? members.filter((m) => m.tapped).length : 0;
+  // a mixed stack's ×N on its front card counts the untapped copies; the tapped ones have their own
+  const untappedCount = members.length - tappedCount;
   const base = attachments.length * peek;
   const size = footprintCss(group);
 
@@ -283,32 +310,44 @@ export const PermanentTile = memo(function PermanentTile({
           ctx={ctx}
           footprint={[fw, fh]}
           rotated={tapped || attachment.tapped}
-          style={{ top: i * peek, left: 0, zIndex: i }}
+          style={{ top: tapped ? centred(i * peek) : i * peek, left: 0, zIndex: i }}
         />
       ))}
-      {members
-        .slice(0, depthMax + 1)
+      {shown
+        .slice()
         .reverse()
         .map((member, i, list) => {
           const depth = list.length - 1 - i;
+          // a tapped card lies on its side, centred where it stood upright (in a mixed stack, behind the upright ones)
+          const lying = member.tapped;
+          const firstLying = mixed && lying && shown[depth - 1] && !shown[depth - 1]!.tapped;
           return (
             <PermanentFace
-              key={member.id}
+              // by its place in the stack, not by card: the copies are identical, so tapping the front card turns
+              // the back-most upright one where it stands, and the front stays put
+              key={`place-${depth}`}
               card={member}
               ctx={ctx}
-              footprint={[fw, fh]}
+              footprint={lying ? ['var(--th)', 'var(--tw)'] : [fw, fh]}
               rotated={member.tapped}
-              count={depth === 0 && members.length > 1 ? members.length : undefined}
+              count={depth === 0 && untappedCount > 1 ? untappedCount : undefined}
+              lyingCount={firstLying && tappedCount > 1 ? tappedCount : undefined}
+              // the tapped copies behind a mixed stack's front card have its P/T, counters and damage (that's why
+              // they stack): only their ×N shows on the end that sticks out
+              bare={mixed && lying}
               attacking={depth === 0 && attacking}
               blocking={depth === 0 && blocking}
               // the cards behind peek out up and to the right, so the front card (with its ×N and P/T) sits on
               // the row's bottom line like a single card, however tall the stack
               style={{
-                top: base + (depthMax - depth) * STACK_STEP,
+                top: lying
+                  ? centred(base + (depthMax - depth) * STACK_STEP)
+                  : base + (depthMax - depth) * STACK_STEP,
                 left: depth * STACK_STEP,
                 zIndex: 10 + list.length - depth,
               }}
-              interactive={depth === 0}
+              // the front card, and the nearest tapped one (its end shows beside the front card)
+              interactive={depth === 0 || !!firstLying}
             />
           );
         })}
@@ -323,6 +362,8 @@ function PermanentFace({
   rotated,
   style,
   count,
+  lyingCount,
+  bare = false,
   attacking,
   blocking,
   interactive = true,
@@ -333,7 +374,12 @@ function PermanentFace({
   footprint: [string, string];
   rotated: boolean;
   style?: CSSProperties;
+  /** how many identical cards the stack holds (of a mixed stack, its untapped ones): bottom left */
   count?: number;
+  /** how many tapped copies lie behind a mixed stack's front card: bottom right, on the end that sticks out */
+  lyingCount?: number;
+  /** no P/T, counters, damage or status chips (a copy of the stack's front card, which shows them) */
+  bare?: boolean;
   attacking?: boolean;
   blocking?: boolean;
   interactive?: boolean;
@@ -405,26 +451,40 @@ function PermanentFace({
       {sick && !attacking && !blocking ? <SickVeil /> : null}
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
-      {(card.damage ?? 0) > 0 ? (
-        <Tooltip
-          title="Damage"
-          content={`${card.damage} damage marked this turn. It wears off in the cleanup step.`}
-        >
-          <span className="board-overlay tabular absolute right-1 bottom-[26px] z-20 rounded-[5px] bg-danger px-1.5 text-[12px] leading-[18px] font-bold text-bg-0 shadow-[0_1px_4px_rgb(0_0_0/0.7)]">
-            −{card.damage}
-          </span>
-        </Tooltip>
+      {card.isToken ? (
+        <span className="board-overlay absolute top-1 left-1 z-20">
+          <TokenChip />
+        </span>
       ) : null}
-      <CounterPills
-        counters={card.counters}
-        className="board-overlay absolute top-1 left-1 max-w-[calc(100%-1.75rem)]"
-      />
-      {/* one bottom strip: status chips from the left, P/T on the right; chips that don't fit wrap upward
-          instead of running under the P/T */}
-      <span className="board-overlay pointer-events-none absolute inset-x-1 bottom-1 z-20 flex items-end justify-between gap-0.5 *:pointer-events-auto">
-        <StatusIcons card={card} attacking={attacking} blocking={blocking} count={count} />
-        <span className="shrink-0">
-          <StatBadge card={card} damage={card.damage} />
+      {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
+          wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
+          above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
+          cross axis over: items-start is the bottom.) */}
+      <span className="board-overlay pointer-events-none absolute inset-x-1 bottom-1 z-20 flex flex-row-reverse flex-wrap-reverse items-start gap-0.5 *:pointer-events-auto">
+        {/* a tapped copy's ×N over its P/T: only that end of it shows beside the stack's front card */}
+        {/* bottom up: P/T, then counters, then damage marked this turn (whichever are there, each just above the
+            last) */}
+        <span className="flex min-w-0 shrink-0 flex-col items-end gap-0.5">
+          {lyingCount ? <CountChip count={lyingCount} tapped /> : null}
+          {!bare && (card.damage ?? 0) > 0 ? (
+            <Tooltip
+              title="Damage"
+              content={`${card.damage} damage marked this turn. It wears off in the cleanup step.`}
+            >
+              <span className="tabular rounded-[4px] bg-danger px-1 text-[10.5px] leading-[15px] font-bold text-bg-0 shadow-[0_1px_4px_rgb(0_0_0/0.7)]">
+                −{card.damage}
+              </span>
+            </Tooltip>
+          ) : null}
+          {bare ? null : (
+            <>
+              <CounterPills counters={card.counters} align="end" small className="max-w-full" />
+              <StatBadge card={card} damage={card.damage} />
+            </>
+          )}
+        </span>
+        <span className="mr-auto flex min-w-0">
+          {bare ? null : <StatusIcons card={card} attacking={attacking} blocking={blocking} count={count} />}
         </span>
       </span>
       <MarkBadges marks={marks} inset />
@@ -464,6 +524,22 @@ function SickVeil() {
   );
 }
 
+/** same height, corner and colours as the P/T badge, so the bottom strip reads as one set */
+const chip =
+  'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
+const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
+
+/** a token's mark: the card's top left corner */
+function TokenChip() {
+  return (
+    <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
+      <span className={quiet}>
+        <Coins />
+      </span>
+    </Tooltip>
+  );
+}
+
 /**
  * Bottom-left status chips on a permanent: how many are stacked, then combat role, then what kind of object it
  * is. Each has its own icon and tooltip so colour is never the only signal.
@@ -479,10 +555,6 @@ function StatusIcons({
   blocking?: boolean;
   count?: number;
 }) {
-  // same height and corner as the P/T badge so the bottom strip reads as one set
-  const chip =
-    'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
-  const quiet = clsx(chip, 'bg-bg-0/85 text-fg-2 ring-1 ring-line-strong');
   const icons: { key: string; title: string; content: string; className: string; icon: ReactNode }[] = [];
   if (attacking)
     icons.push({
@@ -499,14 +571,6 @@ function StatusIcons({
       content: 'Blocking an attacking creature this combat.',
       className: clsx(chip, 'bg-mtg-u text-bg-0'),
       icon: <Shield strokeWidth={2.5} />,
-    });
-  if (card.isToken)
-    icons.push({
-      key: 'token',
-      title: 'Token',
-      content: KEYWORDS.token ?? '',
-      className: quiet,
-      icon: <Coins />,
     });
   if (card.copy)
     icons.push({
@@ -536,22 +600,27 @@ function StatusIcons({
   if (!count && !icons.length) return <span />;
   return (
     <span className="flex min-w-0 flex-wrap-reverse gap-0.5">
-      {count ? (
-        <Tooltip
-          title={`${count} copies`}
-          content="Identical cards in the same state, shown as one stack to save space."
-        >
-          <span className="tabular flex h-[18px] items-center rounded-[5px] bg-bg-0/90 px-1.5 text-[12px] leading-[18px] font-bold text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong">
-            ×{count}
-          </span>
-        </Tooltip>
-      ) : null}
+      {count ? <CountChip count={count} /> : null}
       {icons.map((i) => (
         <Tooltip key={i.key} title={i.title} content={i.content}>
           <span className={i.className}>{i.icon}</span>
         </Tooltip>
       ))}
     </span>
+  );
+}
+
+/** how many identical cards a stack holds (of a mixed stack: its untapped or its tapped copies) */
+function CountChip({ count, tapped }: { count: number; tapped?: boolean }) {
+  return (
+    <Tooltip
+      title={tapped ? `${count} tapped` : `${count} copies`}
+      content="Identical cards, shown as one stack to save space. Tapped copies lie on their side in the stack."
+    >
+      <span className="tabular flex h-[18px] items-center rounded-[5px] bg-bg-0/90 px-1.5 text-[12px] leading-[18px] font-bold text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong">
+        ×{count}
+      </span>
+    </Tooltip>
   );
 }
 

@@ -94,8 +94,9 @@ export function PhaseStrip({ game, me }: { game: GameView; me: PlayerView | null
               const content = (
                 <button
                   type="button"
-                  disabled={!stopKey || !me}
-                  onClick={() => stopKey && void setStepStop(turnKey, stopKey, !stopped)}
+                  // not `disabled`: it still explains itself, and why it can't be set, on hover
+                  aria-disabled={!stopKey || !me || undefined}
+                  onClick={() => stopKey && me && void setStepStop(turnKey, stopKey, !stopped)}
                   aria-pressed={stopKey ? stopped : undefined}
                   aria-current={current ? 'step' : undefined}
                   className={clsx(
@@ -107,7 +108,7 @@ export function PhaseStrip({ game, me }: { game: GameView; me: PlayerView | null
                       : past
                         ? 'text-fg-muted/55'
                         : 'bg-bg-3 text-fg-2',
-                    stopKey && me ? 'cursor-pointer enabled:hover:text-fg' : 'cursor-default',
+                    stopKey && me ? 'cursor-pointer hover:text-fg' : 'cursor-default',
                   )}
                 >
                   {current ? (
@@ -153,7 +154,13 @@ export function PhaseStrip({ game, me }: { game: GameView; me: PlayerView | null
                           {stopped ? 'Stops here' : 'Auto-passes'} on {myTurn ? 'your' : "opponents'"} turns.
                           Click to change.
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="mt-1.5 block text-fg-muted">
+                          {me
+                            ? 'This step has no stop to set.'
+                            : "You're watching, so there are no stops to set."}
+                        </span>
+                      )}
                     </>
                   }
                 >

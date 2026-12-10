@@ -42,11 +42,15 @@ export function PlayerMenu({
           </ContextCheck>
         ))}
       </ContextSub>
-      {here.length ? (
-        <ContextItem icon={<Eye />} onSelect={() => showAllOn(playerId, here)}>
-          Show every card on {whose} board
-        </ContextItem>
-      ) : null}
+      {/* always there (greyed out when nothing is hidden), so hiding a kind doesn't resize the menu under you */}
+      <ContextItem
+        icon={<Eye />}
+        disabled={!here.length}
+        reason={`Nothing is hidden on ${whose} board`}
+        onSelect={() => showAllOn(playerId, here)}
+      >
+        Show every card on {whose} board
+      </ContextItem>
     </>
   );
 }

@@ -60,7 +60,12 @@ export function JoinTableDialog({
         }}
       >
         <Field label="Name">
-          <Input value={username ?? ''} readOnly disabled />
+          <Input
+            value={username ?? ''}
+            readOnly
+            disabled
+            disabledReason="You join under the name you connected with"
+          />
         </Field>
         {limited ? null : (
           <Field label="Deck">

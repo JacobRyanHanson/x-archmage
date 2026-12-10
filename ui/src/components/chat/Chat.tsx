@@ -8,7 +8,7 @@ import { Send } from 'lucide-react';
 import { useState, type ReactNode, type Ref } from 'react';
 import { RichText } from '@/components/mtg/RichText';
 import { cx, sectionLabel } from '@/components/ui/classes';
-import { Tooltip } from '@/components/ui/primitives';
+import { Tooltip, WhyDisabled } from '@/components/ui/primitives';
 
 /** line breaks (and spaces) the server puts before or after a message, e.g. the match score's blank lines; they
  * would only pad the line */
@@ -66,6 +66,7 @@ export function ChatComposer({
   onSend,
   placeholder,
   disabled,
+  disabledReason,
   inputRef,
   className,
 }: {
@@ -73,6 +74,8 @@ export function ChatComposer({
   onSend: (text: string) => boolean;
   placeholder: string;
   disabled?: boolean;
+  /** while `disabled`: why, shown on the box's hover */
+  disabledReason?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
   /** the form's frame (padding) */
   className: string;
@@ -87,24 +90,28 @@ export function ChatComposer({
       }}
       className={clsx('flex items-center gap-1.5 border-t border-line', className)}
     >
-      <input
-        ref={inputRef}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={placeholder}
-        aria-label="Chat message"
-        disabled={disabled}
-        className="h-8 min-w-0 flex-1 rounded-sm bg-bg-0/60 px-2.5 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--color-line)] outline-none placeholder:text-fg-muted focus:shadow-[inset_0_0_0_1px_var(--color-accent)] disabled:opacity-50"
-      />
+      <WhyDisabled reason={disabledReason}>
+        <input
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+          aria-label="Chat message"
+          disabled={disabled}
+          className="h-8 min-w-0 flex-1 rounded-sm bg-bg-0/60 px-2.5 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--color-line)] outline-none placeholder:text-fg-muted focus:shadow-[inset_0_0_0_1px_var(--color-accent)] disabled:opacity-50"
+        />
+      </WhyDisabled>
       <Tooltip content="Send (Enter)">
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={!draft.trim()}
-          className="flex size-8 items-center justify-center rounded-sm text-fg-2 transition-colors enabled:hover:bg-white/6 enabled:hover:text-fg disabled:opacity-40"
-        >
-          <Send className="size-4" />
-        </button>
+        <WhyDisabled reason={(disabled && disabledReason) || 'Type a message first'}>
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={!draft.trim()}
+            className="flex size-8 items-center justify-center rounded-sm text-fg-2 transition-colors enabled:hover:bg-white/6 enabled:hover:text-fg disabled:opacity-40"
+          >
+            <Send className="size-4" />
+          </button>
+        </WhyDisabled>
       </Tooltip>
     </form>
   );

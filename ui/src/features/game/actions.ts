@@ -18,11 +18,18 @@ function report(error: unknown): void {
   });
 }
 
-/** previews only (setPreviewSink): answers go to the preview's walk-through, not to a server; never set in a game */
-let previewSink: ((method: string, args: unknown[]) => void) | null = null;
+/**
+ * previews only (setPreviewSink): answers go to the preview's walk-through, not to a server; never set in a game. Kept
+ * across a dev hot reload of this file (else the preview's answers would go to the server until it is reopened).
+ */
+let previewSink: ((method: string, args: unknown[]) => void) | null =
+  import.meta.hot?.data.previewSink ?? null;
 export const setPreviewSink = (sink: typeof previewSink) => {
   previewSink = sink;
+  if (import.meta.hot) import.meta.hot.data.previewSink = sink;
 };
+/** a preview's page: its answers never reach the server, sink or not */
+const inPreview = () => typeof location !== 'undefined' && location.hash.startsWith('#/preview');
 
 const send = (method: string, ...args: unknown[]) => {
   // an answer to the current question (the sendPlayer* calls, the game id first); remembered when "Remember" is on
@@ -31,7 +38,7 @@ const send = (method: string, ...args: unknown[]) => {
     useGames.getState().markAnswered(args[0] as string);
   }
   if (previewSink) previewSink(method, args);
-  else void session(method, ...args).catch(report);
+  else if (!inPreview()) void session(method, ...args).catch(report);
 };
 
 /** A card, permanent, stack object, player or ability id (or null, which makes the server re-ask). */

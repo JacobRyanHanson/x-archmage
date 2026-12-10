@@ -1,5 +1,6 @@
 /** Class strings shared where a component doesn't fit (a grid header row, a button, a `<dt>`). */
 import clsx, { type ClassValue } from 'clsx';
+import type { ReactNode } from 'react';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 /** clsx + conflict resolution, so a caller's `rounded-full` or `h-10` beats a component's default. */
@@ -33,3 +34,27 @@ export const keyCapPlain = 'border-white/15 border-b-white/25 bg-white/[0.06] te
  */
 export const paneBg =
   'bg-[var(--pane-bg,var(--color-bg-0))] bg-[image:linear-gradient(var(--pane-tint,transparent),var(--pane-tint,transparent))]';
+
+/** a reason worth showing: not empty (`cond && 'why'` gives false when there is none) */
+export const hasReason = (reason: ReactNode): boolean =>
+  reason != null && reason !== false && reason !== true && reason !== '';
+
+/**
+ * A disabled control's classes for while it stays hoverable (so it can say why it is disabled): its `disabled:` styles
+ * always on, its hover, press and enabled-only ones off, so it looks just as it does natively disabled.
+ */
+export function disabledLook(classes: string | undefined): string {
+  const own: string[] = [];
+  const whenDisabled: string[] = [];
+  for (const c of (classes ?? '').split(/\s+/)) {
+    if (!c || /^(hover|active|enabled):/.test(c)) continue;
+    if (!c.startsWith('disabled:')) own.push(c);
+    else {
+      const bare = c.slice('disabled:'.length);
+      // natively disabled it may take no pointer: here it must, for the hover
+      if (bare !== 'pointer-events-none' && !/^(hover|active):/.test(bare)) whenDisabled.push(bare);
+    }
+  }
+  // its disabled styles over its own, as they were (a disabled cursor-wait over the default one)
+  return cx(own, 'cursor-default', whenDisabled);
+}

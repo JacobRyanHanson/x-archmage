@@ -5,6 +5,7 @@
  * between games, or shows a limited deck: then double-click or drag moves cards between the deck and the
  * sideboard, the server's clock runs top right, and Submit sends the deck.
  */
+import { GameCallStrip } from '@/features/game/GameCallStrip';
 import clsx from 'clsx';
 import {
   ChevronDown,
@@ -320,8 +321,12 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
           ) : null}
         </div>
       </header>
+      {/* a match you are playing wants you (your turn, a request, a notification): over the how-to line, so
+      nothing moves; a row of its own where there is none */}
+      {view ? <GameCallStrip /> : null}
       {view ? null : (
-        <div className="flex shrink-0 items-center gap-4 border-b border-line px-4 py-2 text-xs text-fg-muted">
+        <div className="relative flex shrink-0 items-center gap-4 border-b border-line px-4 py-2 text-xs text-fg-muted">
+          <GameCallStrip overlay />
           {/* how the editor is used, in one line: each action, then how */}
           <span>
             {(free
@@ -457,7 +462,13 @@ function SubmitButtons({ editor }: { editor: Editor }) {
       <Tooltip
         content={later != null ? `Submit your deck in ${later} seconds!` : 'Submit your deck in one minute'}
       >
-        <Button variant="secondary" size="sm" disabled={later != null} onClick={() => submitLater(editor.id)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={later != null}
+          disabledReason={`Already submitting in ${later} seconds`}
+          onClick={() => submitLater(editor.id)}
+        >
           <Timer className="size-3.5" /> {later != null ? `Submit (${later})` : 'Submit in 1 min'}
         </Button>
       </Tooltip>
@@ -465,6 +476,7 @@ function SubmitButtons({ editor }: { editor: Editor }) {
         variant="primary"
         size="sm"
         disabled={busy}
+        disabledReason="Sending your deck…"
         onClick={() => {
           setBusy(true);
           void submitEditor(editor.id)

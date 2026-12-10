@@ -298,7 +298,13 @@ export function CardSelector({
             </ToggleChip>
           </div>
           <Tooltip content="Open a booster of the chosen set and search its cards (boosters add up)">
-            <Button size="sm" variant="ghost" disabled={opening} onClick={() => void openBooster(setCodes)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={opening}
+              disabledReason="Opening a booster…"
+              onClick={() => void openBooster(setCodes)}
+            >
               <PackageOpen className="size-3.5" /> Open booster
             </Button>
           </Tooltip>

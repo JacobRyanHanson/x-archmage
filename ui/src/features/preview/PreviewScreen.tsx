@@ -1,7 +1,7 @@
 /**
  * Fixture-driven previews of key screens. Game actions in a preview go nowhere (no game on the server).
  */
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GameTable } from '@/features/game/GameScreen';
 import { HomeScreen } from '@/features/home/HomeScreen';
 import { PreviewLobby } from './lobbyFixtures';
@@ -18,7 +18,15 @@ import { PromptSheet } from './PromptSheet';
 import { ErrorBoundary } from '@/features/shell/ErrorBoundary';
 import { MatchTour, MatchTourIndex, TourConfirm, TourCrash } from './MatchTour';
 import { usePreviewPopups } from './tourStops';
-import { CAVERN_ANY, CAVERN_COLORLESS, CAVERN_ID, previewAnswer, TAP_PREFIX, usePreviewWalk } from './walks';
+import {
+  CAVERN_ANY,
+  CAVERN_COLORLESS,
+  CAVERN_ID,
+  LAND_PICK,
+  previewAnswer,
+  TAP_PREFIX,
+  usePreviewWalk,
+} from './walks';
 import { setPreviewSink } from '@/features/game/actions';
 import { PopupWall } from './PopupWall';
 import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from '@/features/game/model';
@@ -107,10 +115,13 @@ const SCREENS: Record<string, string> = {
   'game-main': 'Phase bar — your first main phase',
   'game-opp': "Phase bar — opponent's upkeep",
   'game-long': 'Prompt — a long question over the hand',
-  'game-tap': 'Game table — tap your lands (click them)',
+  'game-tap': 'Game table — tap your lands (click them), then Undo',
+  'game-stacks': 'Game table — identical permanents stacked, tapped copies sideways in their stack',
+  'pop-modes-off': "Modal spell — a mode that can't be chosen now, dimmed; Done greyed out",
   'game-zone': "Zone window — a fourteen-card graveyard (click Mizzix's graveyard)",
   'game-stack': 'Stack — twelve spells and abilities',
   'game-status': 'Game table — every player status at once',
+  'game-left': 'Game table — a player who has left (free-for-all)',
   'game-remembered': 'Game table — remembered answers, one very long (Game menu → Remembered answers)',
   permanents: 'Battlefield — every permanent state',
   prompts: 'Prompt pill — every mode',
@@ -161,6 +172,36 @@ const SCREENS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(HOST_FIXTURES).map(([key, { label }]) => [key, label])),
 };
 
+/**
+ * An opponent's wide board for the stacking stop: Elf tokens (two tapped), Bears (one damaged, on its own), token Sol
+ * Rings and lands some of each tapped: every identical set one stack, its tapped copies lying in it.
+ */
+function stacksBoard(): PermanentView[] {
+  const many = (
+    name: Parameters<typeof permanent>[0],
+    n: number,
+    extra: (i: number) => Partial<PermanentView> = () => ({}),
+  ) => Array.from({ length: n }, (_, i) => permanent(name, extra(i)));
+  return [
+    ...many('Llanowar Elves', 6, (i) => ({ isToken: true, tapped: i >= 4 })),
+    ...many('Grizzly Bears', 3, (i) => ({ damage: i === 2 ? 1 : 0 })),
+    // wide P/T beside a token stack's ×N: 10/10 tokens, and a 5/5 token given -2/-2 with 1 damage marked
+    ...many('Craterhoof Behemoth', 2, () => ({ isToken: true, power: '10', toughness: '10' })),
+    permanent('Shivan Dragon', { isToken: true, power: '3', toughness: '3', damage: 1 }),
+    // counters and damage together: P/T, then the counters over it, then the damage over them
+    permanent('Serra Angel', {
+      power: '6',
+      toughness: '6',
+      damage: 2,
+      counters: [{ name: '+1/+1', count: 2, description: '' }] as never,
+    }),
+    ...many('Sol Ring', 3, (i) => ({ isToken: true, tapped: i === 0 })),
+    ...many('Mountain', 5, (i) => ({ tapped: i >= 3 })),
+    ...many('Swamp', 3, (i) => ({ tapped: i === 0 })),
+    ...many('Forest', 2, () => ({ tapped: true })),
+  ];
+}
+
 export function PreviewScreen({ screen }: { screen: string }) {
   // a walk-through (walks.ts) starts again whenever its stop is opened
   const walked = usePreviewWalk((w) => (w.screen === screen ? w : null));
@@ -169,6 +210,12 @@ export function PreviewScreen({ screen }: { screen: string }) {
   const picks = walked?.picks;
   const session = useMemo<PreviewSession | null>(() => {
     if (!/^(game|hand-|dlg-|msg-|pop-)/.test(screen)) return null;
+    if (screen === 'game-left') {
+      // a free-for-all one player has left: their plate fades and says so on the portrait
+      const table = quiet(previewMultiplayer(4));
+      const players = table.game!.players.map((p, i) => (i === 2 ? { ...p, hasLeft: true } : p));
+      return { ...table, game: { ...table.game!, players } };
+    }
     const many = /^game-(\d)p(-quiet|-busy|-crowded)?$/.exec(screen);
     if (many) {
       const table = previewMultiplayer(Number(many[1]));
@@ -224,28 +271,32 @@ export function PreviewScreen({ screen }: { screen: string }) {
       const big = { ...opp, graveyard: byId(cards) };
       return { ...s, game: { ...s.game!, players: [s.game!.players[0]!, big] } };
     }
-    if (screen === 'game-tap') {
-      // your lands, untapped in stacks: a click taps one (and untaps a tapped one), as paying for a spell would
+    if (screen === 'game-tap' || screen === 'game-stacks') {
+      // your lands, untapped in stacks: a click taps one for its mana (it turns in its stack), and Undo (Ctrl+Z)
+      // puts them all back; the stacking stop gives the opponent a wide board of identical permanents
       const me = s.game!.players[0]!;
-      const keep = Object.values(me.battlefield).filter((p) => !p.cardTypes.includes('LAND'));
-      const lands = (
-        [
-          'Forest',
-          'Forest',
-          'Forest',
-          'Forest',
-          'Island',
-          'Island',
-          'Island',
-          'Mountain',
-          'Mountain',
-        ] as const
-      ).map((name, i) =>
-        permanent(name, {
-          id: `${TAP_PREFIX}${i}`,
-          tapped: (picks ?? []).includes(`${TAP_PREFIX}${i}`),
-        } as never),
+      // and a token of yours (its token icon on it)
+      const keep = [
+        ...Object.values(me.battlefield).filter((p) => !p.cardTypes.includes('LAND')),
+        permanent('Grizzly Bears', { isToken: true, id: `${TAP_PREFIX}token` } as never),
+      ];
+      const names = [
+        'Forest',
+        'Forest',
+        'Forest',
+        'Forest',
+        'Island',
+        'Island',
+        'Island',
+        'Mountain',
+        'Mountain',
+      ] as const;
+      const tapped = (i: number) => (picks ?? []).includes(`${TAP_PREFIX}${i}`);
+      const lands = names.map((name, i) =>
+        permanent(name, { id: `${TAP_PREFIX}${i}`, tapped: tapped(i) } as never),
       );
+      const made = (land: (typeof names)[number]) => names.filter((n, i) => n === land && tapped(i)).length;
+      const manaPool = { ...me.manaPool, green: made('Forest'), blue: made('Island'), red: made('Mountain') };
       return {
         ...s,
         game: {
@@ -254,7 +305,20 @@ export function PreviewScreen({ screen }: { screen: string }) {
           phase: 'PRECOMBAT_MAIN',
           combat: [],
           stack: {},
-          players: [{ ...me, battlefield: byId([...keep, ...lands]) }, ...s.game!.players.slice(1)],
+          players: [
+            // Undo shows once a mana ability is used (the server's stored bookmark), and goes with it
+            {
+              ...me,
+              battlefield: byId([...keep, ...lands]),
+              manaPool,
+              statesSavedSize: picks?.length ? 1 : 0,
+            },
+            ...s
+              .game!.players.slice(1)
+              .map((p, i) =>
+                screen === 'game-stacks' && i === 0 ? { ...p, battlefield: byId(stacksBoard()) } : p,
+              ),
+          ],
         },
       } as PreviewSession;
     }
@@ -592,6 +656,20 @@ export function PreviewScreen({ screen }: { screen: string }) {
             [CHOOSE_OPTION_DONE_ID, 'Done'],
             [CHOOSE_OPTION_CANCEL_ID, 'Cancel'],
           ]);
+        case 'pop-modes-off': {
+          // no artifact on the table: "Destroy target artifact" (mode 3) has no target, so the server leaves it out
+          // (the others keep their numbers); the card on the stack lists it, so it shows dimmed in its place
+          const command = fixtureCard("Kolaghan's Command");
+          return {
+            ...ability(80, `Choose mode (selected 0 of 2, min 2)<br>${logName(command)}`, [
+              '1. Return target creature card from your graveyard to your hand',
+              '2. Target player discards a card',
+              "4. Kolaghan's Command deals 2 damage to any target",
+              [CHOOSE_OPTION_CANCEL_ID, 'Cancel'],
+            ]),
+            game: { ...noPrompt.game!, stack: byId([command]) },
+          };
+        }
         case 'pop-modes-repeat':
           return ability(79, 'Choose mode (selected 2 of 3, min 3)<br>Mystic Confluence', [
             '1. Counter target spell unless its controller pays {3}',
@@ -1015,7 +1093,44 @@ export function PreviewScreen({ screen }: { screen: string }) {
     return s;
   }, [screen, step, picks]);
 
-  return <PreviewBody screen={screen} session={session} />;
+  // made once per change: the body's effects go by the session
+  const shown = useMemo(() => withTappedLands(session, picks), [session, picks]);
+  return <PreviewBody screen={screen} session={shown} />;
+}
+
+const LAND_MANA: Record<string, keyof NonNullable<PlayerView['manaPool']>> = {
+  Plains: 'white',
+  Island: 'blue',
+  Swamp: 'black',
+  Mountain: 'red',
+  Forest: 'green',
+};
+
+/** your permanents in the order the board reads them (a land's place among them, for LAND_PICK) */
+const yours = (session: PreviewSession | null) => {
+  const me = session?.game?.players.find((p) => p.playerId === session.playerId);
+  return { me, permanents: me ? Object.values(me.battlefield) : [] };
+};
+
+/** the lands of yours clicked on a stop without a walk of its own: tapped, their mana in your pool, Undo offered */
+function withTappedLands(session: PreviewSession | null, picks: string[] | undefined): PreviewSession | null {
+  const places = new Set(
+    (picks ?? []).filter((p) => p.startsWith(LAND_PICK)).map((p) => Number(p.slice(LAND_PICK.length))),
+  );
+  const { me, permanents } = yours(session);
+  if (!places.size || !session?.game || !me) return session;
+  const manaPool = { ...me.manaPool };
+  const battlefield = permanents.map((p, i) => {
+    if (!places.has(i)) return p;
+    const color = LAND_MANA[p.name];
+    if (color) manaPool[color] = (manaPool[color] ?? 0) + 1;
+    return { ...p, tapped: true };
+  });
+  const player = { ...me, battlefield: byId(battlefield), manaPool, statesSavedSize: 1 };
+  return {
+    ...session,
+    game: { ...session.game, players: session.game.players.map((p) => (p === me ? player : p)) },
+  };
 }
 
 /** the same table in a first main phase: no combat, nothing on the stack, so no arrows */
@@ -1462,8 +1577,17 @@ function PreviewBody({ screen, session }: { screen: string; session: PreviewSess
   usePreviewPopups(screen, session);
   usePreviewRemembered(screen, session);
   // nothing in a preview goes to the server: answers move a walk-through on, where the stop has one (walks.ts)
+  const latest = useRef(session);
   useEffect(() => {
-    setPreviewSink((method, args) => previewAnswer(screen, method, args));
+    latest.current = session;
+  });
+  useEffect(() => {
+    // where a clicked untapped land of yours is among your permanents, for a stop without a walk of its own
+    const placeOf = (id: string) =>
+      yours(latest.current).permanents.findIndex(
+        (p) => p.id === id && !p.tapped && p.cardTypes.includes('LAND'),
+      );
+    setPreviewSink((method, args) => previewAnswer(screen, method, args, placeOf));
     return () => setPreviewSink(null);
   }, [screen]);
   return (
