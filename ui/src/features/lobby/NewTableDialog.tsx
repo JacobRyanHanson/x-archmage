@@ -1,42 +1,94 @@
 /**
- * New table (NewTableDialog, docs/spec/client-behavior.md §3.1): the match settings, the extra seats (open for
- * people, or an AI with its deck), the custom options, and the saved profiles. Create runs the old sequence: save the
- * "last" profile, create the table, seat the AIs, then join yourself with the table's password.
+ * New table (NewTableDialog, docs/spec/client-behavior.md §3.1), on one page: the format as tiles (the server's game
+ * types, as a format and how many play), the players as seats (open for people, or an AI with its deck), the match,
+ * and who may join and the house rules folded away; on the right, the table as the lobby will show it. Create runs
+ * the old sequence: save the "last" profile, create the table, seat the AIs, then join yourself with the password.
  */
+import {
+  ChevronDown,
+  Crown,
+  Dices,
+  Ellipsis,
+  Feather,
+  Flame,
+  Gem,
+  Sparkles,
+  Swords,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PlayerType } from '@/bridge/types';
-import { ShieldCheck, SlidersHorizontal, Swords, Timer, Users } from 'lucide-react';
-import { Button, Dialog, ErrorLine, Input } from '@/components/ui/primitives';
-import { Group, Row, SettingsLayout } from '@/components/ui/settings';
-import { DeckPicker } from '@/features/decks/DeckPicker';
+import { DropdownItem, DropdownMenu } from '@/components/ui/menu';
+import { Button, Dialog, ErrorLine, Select } from '@/components/ui/primitives';
+import { Fold, FormSection, Stepper, Tile, TileGrid } from '@/components/ui/settings';
 import { useApp } from '@/state/app';
 import { currentHost, usePrefs } from '@/state/prefs';
 import { createTable } from './createTable';
 import {
-  CustomOptionsPage,
-  JoinRulesPage,
-  MatchPage,
+  AddSeatCard,
+  DialogColumns,
+  DialogFooter,
+  HouseRows,
+  JoinRows,
+  LobbyPreview,
+  MatchFields,
+  NameTitle,
+  PasswordButton,
   ProfilesMenu,
-  RowSelect,
-  Seat,
-  SkillInput,
-  WIDE,
+  SeatCard,
+  SeatChip,
+  SeatDeck,
+  SeatGrid,
+  SegmentedField,
+  type Pip,
 } from './dialogParts';
+import {
+  FORMAT_TILES,
+  formatsOf,
+  gameTypeFor,
+  splitGameType,
+  startingDefaults,
+  type Format,
+  type Seating,
+} from './formats';
 import { useLobby } from './lobby-store';
+import { SKILLS, aiName, changedText, clockText, houseSummary, joinSummary } from './summaries';
 import { tableChoices, type TableChoices } from './tableChoices';
 import {
-  ATTACKS,
   checkTable,
-  customCount,
   loadProfile,
-  PLAYER_TYPE_NAMES,
   playersFor,
-  RANGES,
   seatName,
   seatType,
   type TableProfile,
   type TableSettings,
 } from './tableSettings';
+
+const FORMAT_ICONS: Record<string, LucideIcon> = {
+  Classic: Swords,
+  Commander: Crown,
+  Brawl: Sparkles,
+  Oathbreaker: Flame,
+  'Tiny Leaders': Gem,
+  'Momir Basic': Dices,
+  'Freeform Commander': Feather,
+};
+/** a format's icon */
+function formatIcon(format: string) {
+  const Icon = FORMAT_ICONS[format] ?? Ellipsis;
+  return <Icon />;
+}
+
+const RANGE_CHOICES = [
+  { value: 'ONE', label: '1' },
+  { value: 'TWO', label: '2' },
+  { value: 'ALL', label: 'All' },
+] as const;
+const ATTACK_CHOICES = [
+  { value: 'MULTIPLE', label: 'Anyone' },
+  { value: 'LEFT', label: 'Left' },
+  { value: 'RIGHT', label: 'Right' },
+] as const;
 
 /** mounted while open, so every open starts from the "last" profile (onLoadSettings(0)) */
 export function NewTableDialog({ onClose }: { onClose: () => void }) {
@@ -47,7 +99,6 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
   const [attack, setAttack] = useState<'MULTIPLE' | 'LEFT' | 'RIGHT'>('MULTIPLE');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState<'table' | 'seats' | 'match' | 'join' | 'custom'>('table');
 
   useEffect(() => {
     void tableChoices()
@@ -55,9 +106,10 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
       .catch(() => setError('The server did not send its game types.'));
   }, []);
 
-  const username = useApp((state) => state.username);
+  const username = useApp((state) => state.username) ?? '';
   const set = <K extends keyof TableSettings>(key: K, value: TableSettings[K]) =>
     setS((prev) => ({ ...prev, [key]: value }));
+  const patch = (p: Partial<TableSettings>) => setS((prev) => ({ ...prev, ...p }));
   const gameType = server?.gameTypes.find((g) => g.name === s.gameType) ?? server?.gameTypes[0];
   // a saved deck type the server no longer offers falls back to its first, like the old combo box
   const deckType =
@@ -65,8 +117,9 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
   const players = playersFor(gameType, s.players);
   const seats = Array.from({ length: players - 1 }, (_, i) => i);
   const types = server?.playerTypes ?? ['HUMAN'];
+  const aiTypes = types.filter((t) => t !== 'HUMAN');
   const seatTypes = seats.map((i) => seatType(s, i, types));
-  const setSeat = (i: number, patch: { type?: PlayerType; skill?: number; deck?: string | null }) =>
+  const setSeat = (i: number, p: { type?: PlayerType; skill?: number; deck?: string | null }) =>
     setS((prev) => {
       const next = {
         ...prev,
@@ -74,14 +127,23 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
         seatSkills: [...prev.seatSkills],
         seatDecks: [...prev.seatDecks],
       };
-      if (patch.type) next.seatTypes[i] = patch.type;
-      if (patch.skill !== undefined) next.seatSkills[i] = patch.skill;
-      if (patch.deck !== undefined) next.seatDecks[i] = patch.deck;
+      // the seats before keep what they show (a seat's type falls back to the server's second type)
+      for (let k = 0; k < i; k++) next.seatTypes[k] ??= seatTypes[k]!;
+      if (p.type) next.seatTypes[i] = p.type;
+      if (p.skill !== undefined) next.seatSkills[i] = p.skill;
+      if (p.deck !== undefined) next.seatDecks[i] = p.deck;
       return next;
     });
-  const multiplayer =
-    gameType &&
-    (gameType.minPlayers !== gameType.maxPlayers || gameType.useRange || gameType.useAttackOption);
+  const multiplayer = gameType && (gameType.useRange || gameType.useAttackOption);
+
+  const formats = formatsOf(server?.gameTypes.map((g) => g.name) ?? []);
+  const { format: currentFormat, seating } = splitGameType(gameType?.name ?? s.gameType);
+  const format = formats.find((f) => f.format === currentFormat);
+  const tiles = FORMAT_TILES.filter((t) => formats.some((f) => f.format === t.format));
+  const more = formats.filter((f) => !FORMAT_TILES.some((t) => t.format === f.format));
+  const inMore = more.some((f) => f.format === currentFormat);
+  const chooseFormat = (f: Format) => set('gameType', gameTypeFor(f, seating ?? 'duel'));
+  const start = startingDefaults(gameType?.name ?? s.gameType, deckType);
 
   const saveProfile = (profile: TableProfile, settings: TableSettings = s) =>
     usePrefs.getState().set('tableProfiles', {
@@ -120,196 +182,274 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
     if (joined) onClose();
   };
 
+  const join = joinSummary(s);
+  const house = houseSummary(s, start);
+  const open = seatTypes.filter((t) => t === 'HUMAN').length;
+  const ais = seatTypes.length - open;
+
   return (
     <Dialog
       open
       onOpenChange={(next) => (next ? undefined : onClose())}
-      title="New table"
-      width="xl"
+      title={<NameTitle kind="New table" value={s.name} onChange={(v) => set('name', v)} />}
+      actions={<PasswordButton value={s.password} onChange={(v) => set('password', v)} />}
+      width="2xl"
+      bare
       footer={
-        <>
-          <ProfilesMenu
-            saved={usePrefs.getState().tableProfiles}
-            onLoad={loadSaved}
-            onSave={(profile) => saveProfile(profile)}
-          />
-          <Button variant="primary" loading={busy} disabled={!server} onClick={() => void create()}>
-            Create table
-          </Button>
-        </>
+        <DialogFooter
+          profiles={
+            <ProfilesMenu
+              saved={usePrefs.getState().tableProfiles}
+              onLoad={loadSaved}
+              onSave={(profile) => saveProfile(profile)}
+            />
+          }
+          create={
+            <Button variant="primary" loading={busy} disabled={!server} onClick={() => void create()}>
+              Create table
+            </Button>
+          }
+        />
       }
     >
-      {error ? (
-        <div className="mb-4">
-          <ErrorLine error={error} />
-        </div>
-      ) : null}
-      <SettingsLayout
-        label="New table sections"
-        pages={[
-          { id: 'table', label: 'Table', icon: Swords },
-          { id: 'seats', label: 'Seats', icon: Users },
-          { id: 'match', label: 'Match', icon: Timer },
-          { id: 'join', label: 'Who may join', icon: ShieldCheck },
-          { id: 'custom', label: 'Custom options', icon: SlidersHorizontal, badge: customCount(s) },
-        ]}
-        current={page}
-        onSelect={setPage}
-      >
-        {page === 'table' ? (
-          <Group>
-            <Row
-              label="Name"
-              control={
-                <Input
-                  aria-label="Name"
-                  value={s.name}
-                  onChange={(e) => set('name', e.target.value)}
-                  className={WIDE}
-                />
-              }
-            />
-            <Row
-              label="Password"
-              hint="Leave empty for an open table."
-              control={
-                <Input
-                  aria-label="Password"
-                  value={s.password}
-                  onChange={(e) => set('password', e.target.value)}
-                  autoComplete="off"
-                  className={WIDE}
-                />
-              }
-            />
-            <Row
-              label="Game type"
-              control={
-                <RowSelect
-                  value={gameType?.name}
-                  onChange={(v) => set('gameType', v)}
-                  options={(server?.gameTypes ?? []).map((g) => ({ value: g.name, label: g.name }))}
-                  placeholder="Loading…"
-                  ariaLabel="Game type"
-                />
-              }
-            />
-            <Row
-              label="Deck type"
-              control={
-                <RowSelect
-                  value={server ? deckType : undefined}
-                  onChange={(v) => set('deckType', v)}
-                  options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
-                  placeholder="Loading…"
-                  ariaLabel="Deck type"
-                />
-              }
-            />
-            {multiplayer ? (
+      <DialogColumns
+        side={
+          <LobbyPreview
+            icon={formatIcon(currentFormat)}
+            name={s.name}
+            locked={!!s.password}
+            kind={`${gameType?.name ?? s.gameType} · ${deckType}`}
+            username={username}
+            seats={['you' as Pip, ...seatTypes.map((t): Pip => (t === 'HUMAN' ? 'open' : 'ai'))]}
+            facts={[
+              ['Match', `First to ${s.winsNeeded} win${s.winsNeeded > 1 ? 's' : ''}`],
+              ['Clock', clockText(s)],
+              ['Rules', changedText(house) ?? 'The format’s own'],
+              ['Joining', changedText(join) ?? 'Anyone'],
+            ]}
+            notes={
               <>
-                <Row
-                  label="Players"
-                  control={
-                    <Input
-                      type="number"
-                      aria-label="Players"
-                      min={gameType?.minPlayers}
-                      max={gameType?.maxPlayers}
-                      value={players}
-                      disabled={gameType?.minPlayers === gameType?.maxPlayers}
-                      onChange={(e) => set('players', Number(e.target.value) || 2)}
-                      className={`tabular ${WIDE}`}
-                    />
-                  }
-                />
-                <Row
-                  label="Range of influence"
-                  control={
-                    <RowSelect
-                      value={range}
-                      onChange={setRange}
-                      disabled={!gameType?.useRange}
-                      options={RANGES.map(([value, label]) => ({ value, label }))}
-                      ariaLabel="Range of influence"
-                    />
-                  }
-                />
-                <Row
-                  label="Attacks"
-                  control={
-                    <RowSelect
-                      value={attack}
-                      onChange={setAttack}
-                      disabled={!gameType?.useAttackOption}
-                      options={ATTACKS.map(([value, label]) => ({ value, label }))}
-                      ariaLabel="Attacks"
-                    />
-                  }
-                />
+                <b className="font-semibold text-fg-2">Starts from your last table.</b>{' '}
+                {open
+                  ? `${open === 1 ? 'One seat waits' : `${open} seats wait`} for players${ais ? '; ' : '.'}`
+                  : ''}
+                {ais
+                  ? `${open ? 'the' : 'The'} AI${ais > 1 ? 's take their seats' : ' takes its seat'} when you create the table.`
+                  : ''}
               </>
+            }
+          />
+        }
+      >
+        {error ? (
+          <div className="mt-4">
+            <ErrorLine error={error} />
+          </div>
+        ) : null}
+        <FormSection title="Format" note="the game type, as a format and how many play">
+          <TileGrid label="Format" cols={4}>
+            {tiles.map((t) => {
+              const f = formats.find((x) => x.format === t.format)!;
+              return (
+                <Tile
+                  key={t.format}
+                  selected={currentFormat === t.format}
+                  icon={formatIcon(t.format)}
+                  label={t.label}
+                  note={t.note}
+                  onSelect={() => chooseFormat(f)}
+                />
+              );
+            })}
+            {more.length ? (
+              <DropdownMenu
+                align="start"
+                trigger={
+                  <div className="contents">
+                    <Tile
+                      selected={inMore}
+                      icon={<Ellipsis />}
+                      label={inMore ? currentFormat : 'More'}
+                      note={inMore ? 'Choose another format' : more.map((f) => f.format).join(', ')}
+                      onSelect={() => undefined}
+                    />
+                  </div>
+                }
+              >
+                {more.map((f) => (
+                  <DropdownItem key={f.format} onSelect={() => chooseFormat(f)}>
+                    {f.format}
+                  </DropdownItem>
+                ))}
+              </DropdownMenu>
             ) : null}
-          </Group>
-        ) : page === 'seats' ? (
-          <Group>
-            <Seat
-              kind="you"
-              label="You"
-              name={username ?? ''}
-              control={
-                <div className={WIDE}>
-                  <DeckPicker value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
-                </div>
-              }
-            />
+          </TileGrid>
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-3">
+            {format && (format.types.duel || format.types.ffa) ? (
+              <SegmentedField<Seating>
+                label="Seats"
+                value={seating ?? 'duel'}
+                onChange={(v) => format && set('gameType', gameTypeFor(format, v))}
+                options={[
+                  { value: 'duel', label: 'Duel', disabled: !format.types.duel },
+                  { value: 'ffa', label: 'Free-for-all', disabled: !format.types.ffa },
+                ]}
+              />
+            ) : null}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="text-[12.5px] text-fg-muted">Deck type</span>
+              <Select
+                value={server ? deckType : undefined}
+                onChange={(v) => set('deckType', v)}
+                options={(server?.deckTypes ?? []).map((d) => ({ value: d, label: d }))}
+                placeholder="Loading…"
+                ariaLabel="Deck type"
+                className="max-w-80 min-w-0 flex-1"
+              />
+            </div>
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Players"
+          note={`${players} seats`}
+          aside={
+            gameType && gameType.minPlayers !== gameType.maxPlayers ? (
+              <Stepper
+                ariaLabel="Players"
+                value={players}
+                min={gameType.minPlayers}
+                max={gameType.maxPlayers}
+                onChange={(v) => set('players', v)}
+              />
+            ) : null
+          }
+        >
+          <SeatGrid>
+            <SeatCard kind="you" name="You" detail="Seat 1" username={username}>
+              <SeatDeck value={s.deck} onChange={(v) => set('deck', v)} ariaLabel="Your deck" />
+            </SeatCard>
             {seats.map((i) => {
               const type = seatTypes[i]!;
               const ai = type !== 'HUMAN';
               return (
-                <Seat
+                <SeatCard
                   key={i}
                   kind={ai ? 'ai' : 'open'}
-                  label={ai ? `Player ${i + 2}` : `Player ${i + 2} · waits for someone to join`}
                   name={ai ? seatName(i) : 'Open seat'}
-                  control={
-                    <RowSelect
-                      value={type}
-                      onChange={(v) => setSeat(i, { type: v })}
-                      options={types.map((t) => ({ value: t, label: PLAYER_TYPE_NAMES[t] ?? t }))}
-                      ariaLabel={`Player ${i + 2} type`}
-                    />
-                  }
-                  below={
+                  detail={
                     ai ? (
-                      <>
-                        <SkillInput value={s.seatSkills[i] ?? 2} onChange={(v) => setSeat(i, { skill: v })} />
-                        <div className="min-w-0 flex-1">
-                          <DeckPicker
-                            value={s.seatDecks[i] ?? null}
-                            onChange={(v) => setSeat(i, { deck: v })}
-                            noneLabel={i ? "Same as the seat before's" : 'Same as your deck'}
-                            ariaLabel={`Player ${i + 2} deck`}
-                          />
-                        </div>
-                      </>
-                    ) : null
+                      aiTypes.length > 1 ? (
+                        <AiTypeMenu value={type} types={aiTypes} onChange={(t) => setSeat(i, { type: t })} />
+                      ) : (
+                        aiName(type)
+                      )
+                    ) : (
+                      `Seat ${i + 2}`
+                    )
                   }
-                />
+                  onKind={
+                    aiTypes.length
+                      ? (toAi) =>
+                          setSeat(i, {
+                            type: toAi
+                              ? aiTypes.includes('COMPUTER_MAD')
+                                ? 'COMPUTER_MAD'
+                                : aiTypes[0]!
+                              : 'HUMAN',
+                          })
+                      : undefined
+                  }
+                >
+                  {ai ? (
+                    <>
+                      <SeatChip
+                        label="Skill"
+                        value={s.seatSkills[i] ?? 2}
+                        options={SKILLS}
+                        onChange={(v) => setSeat(i, { skill: v })}
+                      />
+                      <SeatDeck
+                        value={s.seatDecks[i] ?? null}
+                        onChange={(v) => setSeat(i, { deck: v })}
+                        noneLabel={i ? "Same as the seat before's" : 'Same as yours'}
+                        ariaLabel={`Player ${i + 2} deck`}
+                      />
+                    </>
+                  ) : null}
+                </SeatCard>
               );
             })}
-          </Group>
-        ) : page === 'match' ? (
-          <MatchPage
-            value={s}
-            onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))}
-            clockHint="Each player's clock for the match."
-          />
-        ) : page === 'join' ? (
-          <JoinRulesPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-        ) : (
-          <CustomOptionsPage value={s} onChange={(patch) => setS((prev) => ({ ...prev, ...patch }))} />
-        )}
-      </SettingsLayout>
+            {gameType && players < gameType.maxPlayers ? (
+              <AddSeatCard onAdd={() => set('players', players + 1)} />
+            ) : null}
+          </SeatGrid>
+          {multiplayer ? (
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-6 gap-y-3">
+              {gameType.useRange ? (
+                <SegmentedField
+                  label="Range of influence"
+                  value={range}
+                  onChange={setRange}
+                  options={[...RANGE_CHOICES]}
+                />
+              ) : null}
+              {gameType.useAttackOption ? (
+                <SegmentedField
+                  label="Attacks"
+                  value={attack}
+                  onChange={setAttack}
+                  options={[...ATTACK_CHOICES]}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </FormSection>
+
+        <FormSection title="Match">
+          <MatchFields value={s} onChange={patch} />
+          <div className="mt-4">
+            <Fold defaultOpen title="Who may join" summary={join}>
+              <JoinRows value={s} onChange={patch} />
+            </Fold>
+            <Fold defaultOpen title="House rules" summary={house}>
+              <HouseRows value={s} onChange={patch} start={start} />
+            </Fold>
+          </div>
+        </FormSection>
+      </DialogColumns>
     </Dialog>
+  );
+}
+
+/** an AI seat's kind, picked from the server's AI types */
+function AiTypeMenu({
+  value,
+  types,
+  onChange,
+}: {
+  value: PlayerType;
+  types: PlayerType[];
+  onChange: (type: PlayerType) => void;
+}) {
+  return (
+    <DropdownMenu
+      align="start"
+      trigger={
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-0.5 text-fg-muted hover:text-fg"
+        >
+          {aiName(value)}
+          <ChevronDown className="size-3" />
+        </button>
+      }
+    >
+      {types.map((t) => (
+        <DropdownItem key={t} onSelect={() => onChange(t)}>
+          {aiName(t)}
+        </DropdownItem>
+      ))}
+    </DropdownMenu>
   );
 }

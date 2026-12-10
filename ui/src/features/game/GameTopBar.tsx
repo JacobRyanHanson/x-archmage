@@ -441,7 +441,8 @@ function TableMenu() {
 
 /**
  * The answers given for you (remember.ts), each to forget on its own: what asks, and the answer (the order of
- * replacement effects too); all of them forgotten at once at the bottom.
+ * replacement effects too); all of them forgotten at once at the bottom. One line each, all the same width: the
+ * question is cut short first and the answer stays in view; hovering a row shows the whole of it.
  */
 function RememberedAnswers({ gameId }: { gameId: string }) {
   const rules = useRemember((s) => s.rules[gameId]) ?? [];
@@ -451,20 +452,38 @@ function RememberedAnswers({ gameId }: { gameId: string }) {
       {rules.length ? (
         <>
           <DropdownLabel>Click one to forget it</DropdownLabel>
-          {rules.map((r) => (
-            <DropdownItem key={r.key} icon={<X />} wrap onSelect={() => forget(gameId, r.key)}>
-              {/* the whole question and answer, never cut short: wrapped to a readable width (a long word breaks
-                  too), the arrow held to the question's last word and the answer's first, never alone on a line */}
-              <span className="block max-w-[26rem] wrap-break-word">
-                <span className="text-fg-2">
-                  {r.about ? `${r.about}: ` : ''}
-                  {r.question.replaceAll('{this}', r.about ?? 'it')}
-                </span>
-                {' → '}
-                <b className="text-fg">{r.label}</b>
-              </span>
-            </DropdownItem>
-          ))}
+          {rules.map((r) => {
+            const question = r.question.replaceAll('{this}', r.about ?? 'it');
+            return (
+              <DropdownItem key={r.key} icon={<X />} onSelect={() => forget(gameId, r.key)}>
+                <Tooltip
+                  side="left"
+                  wide
+                  title={r.about ?? 'Remembered answer'}
+                  content={
+                    <>
+                      {question} → <b className="text-fg">{r.label}</b>
+                      <span className="mt-1.5 block text-fg-muted">
+                        Answered for you each time. Click to forget it.
+                      </span>
+                    </>
+                  }
+                >
+                  {/* reaching back over the icon to the menu's edge, so the tooltip opens beside the menu, not on it */}
+                  <span className="-ml-9 flex w-[24.25rem] min-w-0 items-baseline gap-1.5 pl-9">
+                    <span className="min-w-0 flex-1 truncate text-fg-2">
+                      {r.about ? <span className="text-fg">{r.about}: </span> : null}
+                      {question}
+                    </span>
+                    <span aria-hidden className="shrink-0 text-fg-muted">
+                      →
+                    </span>
+                    <b className="max-w-[45%] shrink-0 truncate font-semibold text-fg">{r.label}</b>
+                  </span>
+                </Tooltip>
+              </DropdownItem>
+            );
+          })}
         </>
       ) : (
         <DropdownLabel>None yet: switch on Remember at a prompt</DropdownLabel>

@@ -17,6 +17,12 @@ export async function gamePrefs(): Promise<GamePrefs> {
   return { ...cachedDefaults, ...(usePrefs.getState().userData ?? {}) };
 }
 
+/** the server preferences' defaults (the old client's), to reset to and to tell a changed one by */
+export async function defaultGamePrefs(): Promise<GamePrefs> {
+  cachedDefaults ??= await bridgeApi<GamePrefs>('getDefaultGamePrefs');
+  return cachedDefaults;
+}
+
 function restoreKey(host: string, username: string): string {
   return `${host.toLowerCase()}|${username}`;
 }

@@ -21,6 +21,7 @@ import { CAVERN_ANY, CAVERN_COLORLESS, CAVERN_ID, previewAnswer, usePreviewWalk 
 import { setPreviewSink } from '@/features/game/actions';
 import { PopupWall } from './PopupWall';
 import { CHOOSE_OPTION_CANCEL_ID, CHOOSE_OPTION_DONE_ID } from '@/features/game/model';
+import { useRemember, type Rule } from '@/features/game/remember';
 import {
   byId,
   fixtureCard,
@@ -106,6 +107,7 @@ const SCREENS: Record<string, string> = {
   'game-zone': "Zone window — a fourteen-card graveyard (click Mizzix's graveyard)",
   'game-stack': 'Stack — twelve spells and abilities',
   'game-status': 'Game table — every player status at once',
+  'game-remembered': 'Game table — remembered answers, one very long (Game menu → Remembered answers)',
   permanents: 'Battlefield — every permanent state',
   prompts: 'Prompt pill — every mode',
   'hand-big': 'Hand — twelve cards, some playable, one special action',
@@ -1242,6 +1244,39 @@ const PREVIEW_NOTES: Record<string, [NoteType, string, number?]> = {
   ],
 };
 
+/** remembered answers to list in the game menu: short ones, one switched off, and one very long question and answer */
+function usePreviewRemembered(screen: string, session: PreviewSession | null) {
+  useLayoutEffect(() => {
+    if (screen !== 'game-remembered' || !session) return;
+    const gameId = session.gameId;
+    const rule = (key: string, kind: Rule['kind'], question: string, about: string | null, label: string) =>
+      ({ key, kind, question, about, method: 'sendPlayerString', value: null, text: null, label }) as Rule;
+    useRemember.setState((r) => ({
+      rules: {
+        ...r.rules,
+        [gameId]: [
+          rule('a', 'ability', 'Use the triggered ability of {this}?', 'Anafenza, the Foremost', 'Yes'),
+          rule('b', 'choice', 'Pay {2}?', 'Smothering Tithe', 'No'),
+          rule(
+            'c',
+            'choice',
+            'At the beginning of your upkeep, choose one that hasn’t been chosen this game: each opponent sacrifices ' +
+              'a nonland permanent of their choice with the greatest mana value among permanents they control; or ' +
+              'return up to two target creature cards with total mana value 6 or less from your graveyard to the ' +
+              'battlefield tapped; or exile the top five cards of your library and you may play them until your next turn',
+            'The Archmage’s Unbelievably Long-Named Legendary Saga of Endless Upkeep Decisions',
+            'Return up to two target creature cards with total mana value 6 or less from your graveyard to the ' +
+              'battlefield tapped, and they gain haste until end of turn',
+          ),
+          rule('d', 'ability', 'Pay {1}?', 'Rhystic Study', 'Don’t pay'),
+          rule('e', 'triggerOrder', 'Order on the stack', 'Soul Warden', 'Soul Warden first'),
+        ],
+      },
+    }));
+    return () => useRemember.setState((r) => ({ rules: { ...r.rules, [gameId]: [] } }));
+  }, [screen, session]);
+}
+
 function PreviewBody({ screen, session }: { screen: string; session: PreviewSession | null }) {
   // the log lives beside the session in the store, as in a live game: put there before the table first shows. Only
   // the first time: a walk-through's next step (a new log) updates it in place, and the table stays mounted
@@ -1259,6 +1294,7 @@ function PreviewBody({ screen, session }: { screen: string; session: PreviewSess
   usePreviewGameEnd(screen, session);
   usePreviewMessages(screen);
   usePreviewPopups(screen, session);
+  usePreviewRemembered(screen, session);
   // nothing in a preview goes to the server: answers move a walk-through on, where the stop has one (walks.ts)
   useEffect(() => {
     setPreviewSink((method, args) => previewAnswer(screen, method, args));

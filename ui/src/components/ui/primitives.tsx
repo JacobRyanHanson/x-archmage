@@ -375,6 +375,8 @@ export function Dialog({
   footer,
   width = 'md',
   dismissible = true,
+  actions,
+  bare = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -382,10 +384,14 @@ export function Dialog({
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  width?: 'sm' | 'md' | 'lg' | 'xl';
+  width?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   dismissible?: boolean;
+  /** buttons in the header, before the close button */
+  actions?: ReactNode;
+  /** the body edge to edge, its own scrolling (a dialog with columns that scroll on their own) */
+  bare?: boolean;
 }) {
-  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', '2xl': 'max-w-6xl' };
   return (
     <RadixDialog.Root
       open={open}
@@ -402,8 +408,13 @@ export function Dialog({
             widths[width],
           )}
         >
-          <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-1">
-            <div className="flex flex-col gap-1">
+          <div
+            className={clsx(
+              'flex justify-between gap-4 px-6',
+              bare ? 'items-center border-b border-line py-3.5' : 'items-start pt-5 pb-1',
+            )}
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <RadixDialog.Title className="text-lg font-semibold text-fg">{title}</RadixDialog.Title>
               {description ? (
                 <RadixDialog.Description className="text-sm text-fg-2">{description}</RadixDialog.Description>
@@ -411,6 +422,7 @@ export function Dialog({
                 <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
               )}
             </div>
+            {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
             {dismissible ? (
               <RadixDialog.Close asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Close">
@@ -419,7 +431,9 @@ export function Dialog({
               </RadixDialog.Close>
             ) : null}
           </div>
-          {children ? (
+          {children && bare ? (
+            <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+          ) : children ? (
             // the top padding doubles as a fade, so content scrolled up under the title softens instead of cutting off
             <div className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_8px)] px-6 pt-2 pb-5">
               {children}

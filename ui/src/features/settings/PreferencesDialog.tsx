@@ -1,11 +1,15 @@
 /**
- * Preferences (PreferencesDialog, docs/spec/client-behavior.md §9). Everything is edited on a copy: Save keeps it
- * and sends the whole UserData to the server (updatePreferencesForServer, a no-op when offline); closing without
- * saving drops the changes. Choosing an avatar is the exception: it is kept and sent at once, as before.
+ * Preferences (PreferencesDialog, docs/spec/client-behavior.md §9). Every change applies at once: this client's
+ * settings are kept as they change, and the server's (UserData) are kept and sent to it a moment later
+ * (updatePreferencesForServer, a no-op when offline), and again when the dialog closes. A gold dot marks a setting
+ * not at its default; the footer resets the section shown.
  *
- * Sections: the server's game settings (the old Main tab's game options), phases and priority, the avatar, and
- * this client's own display, sound and chat/log settings. The old GUI size, theme, image and network tabs
- * configured the Swing client and have no counterpart here.
+ * A search box looks through every section at once: sections without a match dim in the list, the rest show
+ * their matching rows.
+ *
+ * Sections: the server's game settings (the old Main tab's game options), phases and priority, hotkeys, the avatar
+ * and table, and this client's own display, sound and chat/log settings. The old GUI size, theme, image and network
+ * tabs configured the Swing client and have no counterpart here.
  */
 import {
   bindingFrom,
@@ -27,20 +31,31 @@ import {
   ListChecks,
   MessageSquareText,
   Monitor,
+  Search,
   UserRound,
   Users,
   Volume2,
+  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { AVATAR_IDS, avatarUrl } from '@/components/mtg/avatars';
 import { Button, Dialog, Segmented, Spinner, Tooltip } from '@/components/ui/primitives';
 import { useTableSurfaces, type TableSurface } from '@/features/game/table-backgrounds';
 import { customTableId, removePicture, useCustomImages } from '@/state/customImages';
 import { AddPictureTile, DeleteMenu } from './PictureUpload';
-import { Group, Row, SettingsLayout, SwitchRow, type SettingsPage } from '@/components/ui/settings';
+import { Group, Row, SettingsSearch, SwitchRow } from '@/components/ui/settings';
+import { useSearchMatch } from '@/components/ui/settingsSearch';
 import { useApp } from '@/state/app';
 import {
   PLAYER_COLORS,
+  PREFERENCE_DEFAULTS,
   usePrefs,
   type CardSize,
   type Prefs,
@@ -48,7 +63,7 @@ import {
   type TableBackground,
 } from '@/state/prefs';
 import type { ProfanityLevel } from '@/state/profanity';
-import { gamePrefs, pushPreferencesToServer, type StopStep, type StopTurn } from '@/state/session';
+import { defaultGamePrefs, pushPreferencesToServer, type StopStep, type StopTurn } from '@/state/session';
 import { closePreferences, usePreferencesDialog } from './preferences-store';
 
 /** ClientSettings.GamePrefs: the UserData the server keeps (§1.4) */
@@ -73,131 +88,342 @@ export interface ServerPrefs {
   [key: string]: unknown;
 }
 
-/** this client's settings edited here */
-const CLIENT_KEYS = [
-  'uiScale',
-  'reducedMotion',
-  'hoverDelayMs',
-  'battlefieldCardSize',
-  'handScroll',
-  'tableBackground',
-  'profanityFilter',
-  'myColor',
-  'gameLogAutoSave',
-  'draftLogAutoSave',
-  'draftLimitedAutoSave',
-  'sounds',
-  'soundVolume',
-  'hotkeys',
-  'hotkeysAlt',
-] as const;
-type ClientPrefs = Pick<Prefs, (typeof CLIENT_KEYS)[number]>;
-
-const clientPrefs = (): ClientPrefs => {
-  const all = usePrefs.getState();
-  return Object.fromEntries(CLIENT_KEYS.map((k) => [k, all[k]])) as ClientPrefs;
-};
+type ClientKey = keyof typeof PREFERENCE_DEFAULTS;
 
 type Section = 'game' | 'phases' | 'hotkeys' | 'avatar' | 'display' | 'sound' | 'chat';
-const SECTIONS: SettingsPage<Section>[] = [
-  { id: 'game', label: 'Game', icon: Gamepad2 },
-  { id: 'phases', label: 'Phases & priority', icon: ListChecks },
-  { id: 'hotkeys', label: 'Hotkeys', icon: Keyboard },
-  { id: 'avatar', label: 'Avatar', icon: UserRound },
-  { id: 'display', label: 'Display', icon: Monitor },
-  { id: 'sound', label: 'Sound', icon: Volume2 },
-  { id: 'chat', label: 'Chat & logs', icon: MessageSquareText },
+
+/** each section: its name, a line on it, and the settings it holds (what its Reset puts back) */
+const SECTIONS: {
+  id: Section;
+  label: string;
+  icon: LucideIcon;
+  about: string;
+  server?: (keyof ServerPrefs)[];
+  client?: ClientKey[];
+}[] = [
+  {
+    id: 'game',
+    label: 'Game',
+    icon: Gamepad2,
+    about: 'How the game asks you things, and what it does for you.',
+    server: [
+      'allowRequestShowHandCards',
+      'confirmEmptyManaPool',
+      'askMoveToGraveOrder',
+      'autoTargetLevel',
+      'autoOrderTrigger',
+      'useSameSettingsForReplacementEffects',
+    ],
+  },
+  {
+    id: 'phases',
+    label: 'Phases & priority',
+    icon: ListChecks,
+    about: 'Where the game stops for you, and when it passes for you.',
+    server: [
+      'yourTurn',
+      'opponentTurn',
+      'stopOnDeclareAttackers',
+      'stopOnDeclareBlockersWithAnyPermanents',
+      'stopOnDeclareBlockersWithZeroPermanents',
+      'stopOnStackNewObjects',
+      'stopOnAllMainPhases',
+      'stopOnAllEndPhases',
+      'passPriorityCast',
+      'passPriorityActivation',
+    ],
+  },
+  {
+    id: 'hotkeys',
+    label: 'Hotkeys',
+    icon: Keyboard,
+    about: 'Click a key, then press the new one. Esc keeps the old key; Backspace removes it.',
+    client: ['hotkeys', 'hotkeysAlt'],
+  },
+  {
+    id: 'avatar',
+    label: 'Avatar & table',
+    icon: UserRound,
+    about: 'How other players see you, and the table you play on.',
+    client: ['tableBackground'],
+  },
+  {
+    id: 'display',
+    label: 'Display',
+    icon: Monitor,
+    about: 'Sizes, cards and motion.',
+    client: ['uiScale', 'battlefieldCardSize', 'handScroll', 'hoverDelayMs', 'reducedMotion'],
+  },
+  {
+    id: 'sound',
+    label: 'Sound',
+    icon: Volume2,
+    about: 'What plays, and how loud.',
+    client: ['sounds', 'soundVolume'],
+  },
+  {
+    id: 'chat',
+    label: 'Chat & logs',
+    icon: MessageSquareText,
+    about: 'How chat looks to you, and what gets saved.',
+    client: ['profanityFilter', 'gameLogAutoSave', 'draftLogAutoSave', 'draftLimitedAutoSave'],
+  },
 ];
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** hotkeys are kept as changes over the defaults: compare what they come to */
+const clientValue = (prefs: Prefs, key: ClientKey): unknown =>
+  key === 'hotkeys'
+    ? { ...DEFAULT_HOTKEYS, ...prefs.hotkeys }
+    : key === 'hotkeysAlt'
+      ? { ...DEFAULT_ALT_HOTKEYS, ...prefs.hotkeysAlt }
+      : prefs[key];
 
 export function PreferencesDialog() {
   const open = usePreferencesDialog((s) => s.open);
   return open ? <PreferencesBody /> : null;
 }
 
+/** what the dialog's settings read and write */
+interface Edit {
+  server: ServerPrefs | null;
+  defaults: ServerPrefs | null;
+  setS: <K extends keyof ServerPrefs>(key: K, value: ServerPrefs[K]) => void;
+  setC: <K extends ClientKey | 'myColor'>(key: K, value: Prefs[K]) => void;
+  /** whether a server setting differs from its default */
+  changedS: (key: keyof ServerPrefs) => boolean;
+  /** whether a client setting differs from its default */
+  changedC: (key: ClientKey) => boolean;
+}
+
+/** the server hears of changes a moment after the last one (one Preferences dialog at a time) */
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+
 function PreferencesBody() {
   const [section, setSection] = useState<Section>('game');
-  const [server, setServer] = useState<ServerPrefs | null>(null);
-  const [client, setClient] = useState<ClientPrefs>(clientPrefs);
-  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
+  const [defaults, setDefaults] = useState<ServerPrefs | null>(null);
+  const userData = usePrefs((s) => s.userData);
+  const prefs = usePrefs();
+  const searchBox = useRef<HTMLInputElement>(null);
+  const main = useRef<HTMLDivElement>(null);
+  const [counts, setCounts] = useState<Partial<Record<Section, number>>>({});
+
   useEffect(() => {
     let live = true;
-    void gamePrefs().then((p) => live && setServer(p as ServerPrefs));
+    void defaultGamePrefs().then((p) => live && setDefaults(p as ServerPrefs));
     return () => {
       live = false;
     };
   }, []);
 
-  const setS = <K extends keyof ServerPrefs>(key: K, value: ServerPrefs[K]) =>
-    setServer((s) => (s ? { ...s, [key]: value } : s));
-  const setC = <K extends keyof ClientPrefs>(key: K, value: ClientPrefs[K]) =>
-    setClient((c) => ({ ...c, [key]: value }));
+  // the server hears of the last changes when the dialog closes, if it hasn't yet
+  useEffect(
+    () => () => {
+      if (pushTimer === null) return;
+      clearTimeout(pushTimer);
+      pushPreferencesToServer().catch(reportError);
+    },
+    [],
+  );
+
+  // "/" finds a setting; Esc in the search box clears it before it closes the dialog
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const box = searchBox.current;
+      if (!box) return;
+      if (e.key === 'Escape' && document.activeElement === box && box.value) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setQuery('');
+      } else if (
+        e.key === '/' &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault();
+        box.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const searching = query.trim() !== '';
+  // how many rows each section shows for the search (read from what's on screen)
+  useLayoutEffect(() => {
+    if (!searching || !main.current) return setCounts({});
+    const next: Partial<Record<Section, number>> = {};
+    for (const s of SECTIONS)
+      next[s.id] = main.current.querySelectorAll(`[data-section="${s.id}"] [data-row]`).length;
+    setCounts(next);
+  }, [query, searching, defaults]);
+
+  const server = defaults ? ({ ...defaults, ...(userData ?? {}) } as ServerPrefs) : null;
+  const edit: Edit = {
+    server,
+    defaults,
+    setS: (key, value) => {
+      const p = usePrefs.getState();
+      p.set('userData', { ...(p.userData ?? {}), [key]: value });
+      if (pushTimer !== null) clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        pushTimer = null;
+        pushPreferencesToServer().catch(reportError);
+      }, 400);
+    },
+    setC: (key, value) => usePrefs.getState().set(key, value),
+    changedS: (key) => !!server && !!defaults && !same(server[key], defaults[key]),
+    changedC: (key) => !same(clientValue(prefs, key), PREFERENCE_DEFAULTS[key]),
+  };
+
+  const changedIn = (id: Section) => {
+    const s = SECTIONS.find((x) => x.id === id)!;
+    return (s.server ?? []).some(edit.changedS) || (s.client ?? []).some(edit.changedC);
+  };
+  const shown = searching
+    ? (SECTIONS.find((s) => counts[s.id]) ?? SECTIONS[0]!)
+    : SECTIONS.find((s) => s.id === section)!;
+  const reset = () => {
+    for (const key of shown.server ?? []) if (edit.changedS(key)) edit.setS(key, defaults![key]);
+    for (const key of shown.client ?? [])
+      if (edit.changedC(key)) edit.setC(key, PREFERENCE_DEFAULTS[key] as never);
+  };
 
   /** the avatar is kept and sent at once (PreferencesDialog's avatar click) */
   const chooseAvatar = (id: number) => {
-    setS('avatarId', id);
-    const prefs = usePrefs.getState();
-    prefs.set('userData', { ...(prefs.userData ?? {}), avatarId: id });
+    const p = usePrefs.getState();
+    p.set('userData', { ...(p.userData ?? {}), avatarId: id });
     pushPreferencesToServer().catch(reportError);
   };
 
-  const save = async () => {
-    if (!server) return;
-    setSaving(true);
-    usePrefs.getState().patch({ ...client, userData: server });
-    try {
-      await pushPreferencesToServer();
-      closePreferences();
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const body = (id: Section) =>
+    !server && (id === 'game' || id === 'phases' || id === 'avatar') ? (
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
+    ) : id === 'game' ? (
+      <GameSection edit={edit} />
+    ) : id === 'phases' ? (
+      <PhasesSection edit={edit} />
+    ) : id === 'hotkeys' ? (
+      <HotkeysSection prefs={prefs} edit={edit} />
+    ) : id === 'avatar' ? (
+      <AvatarSection selected={server!.avatarId} onChoose={chooseAvatar} prefs={prefs} edit={edit} />
+    ) : id === 'display' ? (
+      <DisplaySection prefs={prefs} edit={edit} />
+    ) : id === 'sound' ? (
+      <SoundSection prefs={prefs} edit={edit} />
+    ) : (
+      <ChatSection prefs={prefs} edit={edit} />
+    );
 
   return (
     <Dialog
       open
       onOpenChange={(next) => (next ? undefined : closePreferences())}
       title="Preferences"
-      width="xl"
+      width="2xl"
+      bare
       footer={
-        <>
-          <Button variant="secondary" className="flex-1" onClick={closePreferences}>
-            Cancel
+        <div className="grid w-full grid-cols-2 gap-3 [&>*]:w-full">
+          <Button variant="secondary" disabled={!changedIn(shown.id)} onClick={reset}>
+            Reset {shown.label} to defaults
           </Button>
-          <Button
-            variant="primary"
-            className="flex-1"
-            onClick={() => void save()}
-            loading={saving}
-            disabled={!server}
-          >
-            Save
+          <Button variant="primary" onClick={closePreferences}>
+            Done
           </Button>
-        </>
+        </div>
       }
     >
-      <SettingsLayout label="Preference sections" pages={SECTIONS} current={section} onSelect={setSection}>
-        {!server && (section === 'game' || section === 'phases' || section === 'avatar') ? (
-          <div className="flex justify-center py-12">
-            <Spinner />
-          </div>
-        ) : section === 'game' ? (
-          <GameSection prefs={server!} set={setS} />
-        ) : section === 'phases' ? (
-          <PhasesSection prefs={server!} set={setS} />
-        ) : section === 'avatar' ? (
-          <AvatarSection selected={server!.avatarId} onChoose={chooseAvatar} />
-        ) : section === 'display' ? (
-          <DisplaySection prefs={client} set={setC} />
-        ) : section === 'hotkeys' ? (
-          <HotkeysSection prefs={client} set={setC} />
-        ) : section === 'sound' ? (
-          <SoundSection prefs={client} set={setC} />
-        ) : (
-          <ChatSection prefs={client} set={setC} />
-        )}
-      </SettingsLayout>
+      <div className="grid h-[min(40rem,72vh)] min-h-0 grid-cols-[14.5rem_minmax(0,1fr)]">
+        <nav
+          aria-label="Preference sections"
+          className="flex min-h-0 flex-col gap-0.5 border-r border-line bg-bg-1 px-3 py-3.5"
+        >
+          <label
+            className={clsx(
+              'mb-2.5 flex h-[34px] items-center gap-2 rounded-lg bg-bg-0 px-2.5 text-fg-muted shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
+              'focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)]',
+            )}
+          >
+            <Search className="size-4 shrink-0" />
+            <input
+              ref={searchBox}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-muted"
+            />
+            <kbd className="rounded-[4px] px-1 text-[11px] font-medium shadow-[inset_0_0_0_1px_var(--color-line-strong)]">
+              {query ? 'Esc' : '/'}
+            </kbd>
+          </label>
+          {SECTIONS.map((s) => {
+            const on = s.id === shown.id;
+            const none = searching && !counts[s.id];
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={on ? 'page' : undefined}
+                onClick={() => {
+                  setSection(s.id);
+                  if (searching)
+                    main.current
+                      ?.querySelector(`[data-section="${s.id}"]`)
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className={clsx(
+                  'relative flex h-[34px] shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors',
+                  on && !searching ? 'bg-bg-3 text-fg' : 'text-fg-2 hover:bg-bg-2',
+                  none && 'opacity-35',
+                )}
+              >
+                {on && !searching ? (
+                  <span className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full bg-accent" />
+                ) : null}
+                <s.icon className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                {searching ? (
+                  counts[s.id] ? (
+                    <span className="tabular text-xs text-fg-muted">{counts[s.id]}</span>
+                  ) : null
+                ) : changedIn(s.id) ? (
+                  <span aria-label="changed from the default" className="size-1.5 rounded-full bg-accent" />
+                ) : null}
+              </button>
+            );
+          })}
+          <span className="flex-1" />
+          <span className="flex items-center gap-2 px-2.5 py-2 text-xs text-fg-muted">
+            <i className="size-[7px] rounded-full bg-success shadow-[0_0_8px_var(--color-success)]" />
+            Changes apply right away
+          </span>
+        </nav>
+        <div
+          ref={main}
+          className="min-h-0 overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)] px-8 pb-12"
+        >
+          <SettingsSearch query={query}>
+            {(searching ? SECTIONS : [shown]).map((s) => (
+              <section
+                key={s.id}
+                data-section={s.id}
+                className={clsx('scroll-mt-2', searching && 'not-has-[[data-row]]:hidden')}
+              >
+                <h2 className="mt-5 text-lg font-semibold text-fg">{s.label}</h2>
+                {searching ? null : <p className="mt-0.5 mb-1 text-[13px] text-fg-muted">{s.about}</p>}
+                {body(s.id)}
+              </section>
+            ))}
+            {searching && Object.values(counts).every((n) => !n) ? (
+              <p className="py-16 text-center text-sm text-fg-muted">No setting matches “{query.trim()}”.</p>
+            ) : null}
+          </SettingsSearch>
+        </div>
+      </div>
     </Dialog>
   );
 }
@@ -209,10 +435,11 @@ function reportError(err: unknown) {
     .showMessage('Error', `Error: couldn't save preferences. Please try once again.\n\n${String(err)}`);
 }
 
-/* ------------------------------------------------------------------ rows */
-
-type SetServer = <K extends keyof ServerPrefs>(key: K, value: ServerPrefs[K]) => void;
-type SetClient = <K extends keyof ClientPrefs>(key: K, value: ClientPrefs[K]) => void;
+/** something other than a row that a search can still find (a grid of pictures or check boxes) */
+function Findable({ search, children }: { search: string; children: ReactNode }) {
+  const matches = useSearchMatch();
+  return matches(search) ? <div data-row="">{children}</div> : null;
+}
 
 /* ------------------------------------------------------------------ sections */
 
@@ -222,60 +449,78 @@ const TARGET_LEVELS = [
   { value: '2', label: 'All' },
 ] as const;
 
-function GameSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
+/** a server setting's switch */
+function ServerSwitch({
+  edit,
+  k,
+  label,
+  hint,
+}: {
+  edit: Edit;
+  k: keyof ServerPrefs;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <SwitchRow
+      label={label}
+      hint={hint}
+      checked={edit.server![k] as boolean}
+      onChange={(v) => edit.setS(k, v)}
+      changed={edit.changedS(k)}
+    />
+  );
+}
+
+function GameSection({ edit }: { edit: Edit }) {
+  const level = String(edit.server!.autoTargetLevel) as '0' | '1' | '2';
   return (
     <>
       <Group>
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="allowRequestShowHandCards"
           label="Allow requests to see your hand"
-          hint="Players and spectators of your matches can ask to see your hand cards; you still decide each time."
-          checked={prefs.allowRequestShowHandCards}
-          onChange={(v) => set('allowRequestShowHandCards', v)}
+          hint="Players and spectators can ask to see it; you decide each time."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="confirmEmptyManaPool"
           label="Confirm passing with mana in your pool"
-          hint="Ask before passing priority on an empty stack while you still have mana in your mana pool."
-          checked={prefs.confirmEmptyManaPool}
-          onChange={(v) => set('confirmEmptyManaPool', v)}
+          hint="Asks before you pass on an empty stack with mana in your pool."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="askMoveToGraveOrder"
           label="Choose the order cards go to your graveyard"
-          hint="When several cards go to the graveyard at the same time, you set their order."
-          checked={prefs.askMoveToGraveOrder}
-          onChange={(v) => set('askMoveToGraveOrder', v)}
+          hint="When several cards go there at once, you set their order."
         />
         <Row
           label="Auto-choose targets"
-          hint={
-            <>
-              When there is only one possible outcome, the targets can be chosen for you. <b>Off</b>: you
-              choose every target. <b>Most</b>: all but feel-bad effects (discard, destroy, sacrifice, exile)
-              that target you, a card you own, or a permanent or spell you control. <b>All</b>: everything
-              that can be automated.
-            </>
-          }
+          hint="Picks a lone target for you; Most still asks for harmful ones."
+          changed={edit.changedS('autoTargetLevel')}
           control={
             <Segmented<'0' | '1' | '2'>
               size="sm"
-              value={String(prefs.autoTargetLevel) as '0' | '1' | '2'}
-              onChange={(v) => set('autoTargetLevel', Number(v))}
+              value={level}
+              onChange={(v) => edit.setS('autoTargetLevel', Number(v))}
               options={TARGET_LEVELS.map((t) => ({ value: t.value, label: t.label }))}
             />
           }
         />
       </Group>
       <Group title="Triggers and replacement effects">
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="autoOrderTrigger"
           label="Auto-order identical triggers"
-          hint="Triggers with the same rules text go on the stack in the default order. You can change this during a game."
-          checked={prefs.autoOrderTrigger}
-          onChange={(v) => set('autoOrderTrigger', v)}
+          hint="Same-text triggers go on the stack in the default order."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="useSameSettingsForReplacementEffects"
           label="Same replacement-effect choice for cards with the same name"
-          hint="An auto-choice you set up for one card applies to all others with its name. You can change this during a game."
-          checked={prefs.useSameSettingsForReplacementEffects}
-          onChange={(v) => set('useSameSettingsForReplacementEffects', v)}
+          hint="A choice set for one card applies to all cards with its name."
         />
       </Group>
     </>
@@ -292,86 +537,459 @@ const STEPS: { key: StopStep; label: string }[] = [
   { key: 'endOfTurn', label: 'End of turn' },
 ];
 
-function PhasesSection({ prefs, set }: { prefs: ServerPrefs; set: SetServer }) {
+function PhasesSection({ edit }: { edit: Edit }) {
+  const prefs = edit.server!;
   const toggle = (turn: StopTurn, step: StopStep) =>
-    set(turn, { ...prefs[turn], [step]: !prefs[turn][step] });
+    edit.setS(turn, { ...prefs[turn], [step]: !prefs[turn][step] });
   return (
     <>
-      <Group title="Stop at these steps (when no skip is active and you have something to play)">
-        <div className="grid grid-cols-[1fr_7.5rem_7.5rem] items-center px-4 py-2 text-xs font-medium text-fg-muted">
-          <span>Step</span>
-          <span className="text-center">Your turn</span>
-          <span className="text-center">Opponents’ turns</span>
-        </div>
-        {STEPS.map((s) => (
-          <div
-            key={s.key}
-            className="grid grid-cols-[1fr_7.5rem_7.5rem] items-center px-4 py-1.5 text-sm text-fg"
-          >
-            <span>{s.label}</span>
+      <Group title="Stop at these steps, if you have something to play">
+        <Findable search={`stop at steps ${STEPS.map((s) => s.label).join(' ')} your turn opponents’ turns`}>
+          <div className="grid grid-cols-[1fr_7.5rem_7.5rem] items-center py-2 text-xs font-medium text-fg-muted">
+            <span>Step</span>
             {(['yourTurn', 'opponentTurn'] as const).map((turn) => (
-              <span key={turn} className="flex justify-center">
-                <CheckBox
-                  checked={prefs[turn][s.key]}
-                  onChange={() => toggle(turn, s.key)}
-                  label={`${s.label}, ${turn === 'yourTurn' ? 'your turn' : 'opponents’ turns'}`}
-                />
+              <span key={turn} className="flex items-center justify-center gap-1.5">
+                {turn === 'yourTurn' ? 'Your turn' : 'Opponents’ turns'}
+                {edit.changedS(turn) ? (
+                  <span aria-label="changed from the default" className="size-1.5 rounded-full bg-accent" />
+                ) : null}
               </span>
             ))}
           </div>
-        ))}
+          {STEPS.map((s) => (
+            <div
+              key={s.key}
+              className="grid grid-cols-[1fr_7.5rem_7.5rem] items-center border-t border-line py-1.5 text-sm text-fg"
+            >
+              <span>{s.label}</span>
+              {(['yourTurn', 'opponentTurn'] as const).map((turn) => (
+                <span key={turn} className="flex justify-center">
+                  <CheckBox
+                    checked={prefs[turn][s.key]}
+                    onChange={() => toggle(turn, s.key)}
+                    label={`${s.label}, ${turn === 'yourTurn' ? 'your turn' : 'opponents’ turns'}`}
+                  />
+                </span>
+              ))}
+            </div>
+          ))}
+        </Findable>
       </Group>
-      <Group title="Skips (they don’t stop when you have nothing to play)">
-        <SwitchRow
+      <Group title="Skips, when you have nothing to play">
+        <ServerSwitch
+          edit={edit}
+          k="stopOnDeclareAttackers"
           label="Stop skipping at declare attackers"
-          hint="If you have creatures that can attack."
-          checked={prefs.stopOnDeclareAttackers}
-          onChange={(v) => set('stopOnDeclareAttackers', v)}
+          hint="When you have a creature that can attack this turn."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="stopOnDeclareBlockersWithAnyPermanents"
           label="Stop skipping when attacked, if you can block"
-          hint="When attacked and at declare blockers, if any of your creatures can block an attacker (not past flying, shadow, landwalk, or can't be blocked)."
-          checked={prefs.stopOnDeclareBlockersWithAnyPermanents}
-          onChange={(v) => set('stopOnDeclareBlockersWithAnyPermanents', v)}
+          hint="At declare blockers, if one of your creatures can block."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="stopOnDeclareBlockersWithZeroPermanents"
           label="Stop skipping when attacked, even with no blockers"
-          hint="Also when none of your creatures can block an attacker, if you have something to play."
-          checked={prefs.stopOnDeclareBlockersWithZeroPermanents}
-          onChange={(v) => set('stopOnDeclareBlockersWithZeroPermanents', v)}
+          hint="Also when none can block, if you have something to play."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="stopOnStackNewObjects"
           label="Skip to stack resolved (F10) stops on new objects"
-          hint="On: stop when something new is added to the stack. Off: stop when the stack is empty."
-          checked={prefs.stopOnStackNewObjects}
-          onChange={(v) => set('stopOnStackNewObjects', v)}
+          hint="On: when something joins the stack. Off: when it’s empty."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="stopOnAllMainPhases"
           label="Skip to main step (F7) stops on every main step"
-          hint="On: any player’s main steps. Off: only your own."
-          checked={prefs.stopOnAllMainPhases}
-          onChange={(v) => set('stopOnAllMainPhases', v)}
+          hint="On: every player’s main steps. Off: only yours."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="stopOnAllEndPhases"
           label="Skip to end step (F5) stops on every end step"
-          hint="On: any player’s end steps. Off: only opponents’."
-          checked={prefs.stopOnAllEndPhases}
-          onChange={(v) => set('stopOnAllEndPhases', v)}
+          hint="On: every player’s end step. Off: only opponents’."
         />
       </Group>
       <Group title="Priority">
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="passPriorityCast"
           label="Pass priority after casting a spell"
-          hint="Priority is passed for you once you have put a spell on the stack."
-          checked={prefs.passPriorityCast}
-          onChange={(v) => set('passPriorityCast', v)}
+          hint="Passed for you once your spell is on the stack."
         />
-        <SwitchRow
+        <ServerSwitch
+          edit={edit}
+          k="passPriorityActivation"
           label="Pass priority after activating an ability"
-          hint="Priority is passed for you once you have put an activated ability on the stack."
-          checked={prefs.passPriorityActivation}
-          onChange={(v) => set('passPriorityActivation', v)}
+          hint="Passed for you once your ability is on the stack."
         />
+      </Group>
+    </>
+  );
+}
+
+function AvatarSection({
+  selected,
+  onChoose,
+  prefs,
+  edit,
+}: {
+  selected: number;
+  onChoose: (id: number) => void;
+  prefs: Prefs;
+  edit: Edit;
+}) {
+  const pictures = useCustomImages((s) => s.avatar);
+  const own = prefs.customAvatar;
+  const setOwn = (id: string | null) => usePrefs.getState().set('customAvatar', id);
+  return (
+    <>
+      <Group title="Avatar">
+        <Findable search="avatar picture">
+          <div
+            role="radiogroup"
+            aria-label="Avatar"
+            className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-3 py-3"
+          >
+            {AVATAR_IDS.map((id) => (
+              <DeleteMenu key={id}>
+                <AvatarTile
+                  src={avatarUrl(id)}
+                  label={`Avatar ${id}`}
+                  selected={!own && id === selected}
+                  shown={!!own && id === selected}
+                  onSelect={() => {
+                    setOwn(null);
+                    onChoose(id);
+                  }}
+                />
+              </DeleteMenu>
+            ))}
+            {pictures.map((p, i) => (
+              <DeleteMenu key={p.id} onDelete={() => removePicture('avatar', p.id)}>
+                <AvatarTile
+                  src={p.url}
+                  label={`Your picture ${i + 1}`}
+                  selected={own === p.id}
+                  onSelect={() => setOwn(p.id)}
+                />
+              </DeleteMenu>
+            ))}
+            <AddPictureTile kind="avatar" onAdded={setOwn} shape="aspect-square rounded-lg" />
+          </div>
+        </Findable>
+      </Group>
+      <TableSection prefs={prefs} edit={edit} />
+    </>
+  );
+}
+
+/**
+ * The table surfaces as tiles to pick from, then your own pictures (any number, only you see them) and a tile to add
+ * one. Right-click one of your pictures to delete it; the built-in surfaces stay.
+ */
+function TableSection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
+  const surfaces = useTableSurfaces();
+  const set = (id: TableBackground) => edit.setC('tableBackground', id);
+  const remove = (id: TableBackground) => {
+    if (prefs.tableBackground === id) set('walnut');
+    return removePicture('table', id.slice('custom:'.length));
+  };
+  return (
+    <Group title="Table">
+      <Findable search="table background surface picture">
+        <div role="radiogroup" aria-label="Table" className="grid grid-cols-4 gap-3 py-3">
+          {surfaces.map((t) => (
+            <DeleteMenu key={t.id} onDelete={t.id.startsWith('custom:') ? () => remove(t.id) : undefined}>
+              <TableTile surface={t} selected={t.id === prefs.tableBackground} onSelect={() => set(t.id)} />
+            </DeleteMenu>
+          ))}
+          <AddPictureTile
+            kind="table"
+            onAdded={(id) => set(customTableId(id))}
+            shape="aspect-[16/10] rounded-md"
+            label="Add picture"
+          />
+        </div>
+      </Findable>
+    </Group>
+  );
+}
+
+const SCALES = ['0.9', '1', '1.1', '1.25'] as const;
+const CARD_SIZES: { value: CardSize; label: string }[] = [
+  { value: 'sm', label: 'Small' },
+  { value: 'md', label: 'Medium' },
+  { value: 'lg', label: 'Large' },
+];
+
+function DisplaySection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
+  const scale = (SCALES.find((s) => Number(s) === prefs.uiScale) ?? '1') as (typeof SCALES)[number];
+  return (
+    <Group>
+      <Row
+        label="Interface size"
+        hint="Text and controls throughout the app."
+        changed={edit.changedC('uiScale')}
+        control={
+          <Segmented
+            size="sm"
+            value={scale}
+            onChange={(v) => edit.setC('uiScale', Number(v))}
+            options={SCALES.map((s) => ({ value: s, label: `${Math.round(Number(s) * 100)}%` }))}
+          />
+        }
+      />
+      <Row
+        label="Battlefield card size"
+        hint="How big permanents are on the table."
+        changed={edit.changedC('battlefieldCardSize')}
+        control={
+          <Segmented
+            size="sm"
+            value={prefs.battlefieldCardSize}
+            onChange={(v) => edit.setC('battlefieldCardSize', v)}
+            options={CARD_SIZES}
+          />
+        }
+      />
+      <SwitchRow
+        label="Scroll a full hand"
+        hint="A hand too wide to fit wraps into rows you scroll."
+        checked={prefs.handScroll}
+        onChange={(v) => edit.setC('handScroll', v)}
+        changed={edit.changedC('handScroll')}
+      />
+      <Row
+        label="Card preview delay"
+        hint="How long you point at a card before its preview opens."
+        changed={edit.changedC('hoverDelayMs')}
+        control={
+          <Slider
+            label="Card preview delay"
+            value={prefs.hoverDelayMs}
+            min={0}
+            max={1500}
+            step={50}
+            onChange={(v) => edit.setC('hoverDelayMs', v)}
+            text={`${prefs.hoverDelayMs} ms`}
+          />
+        }
+      />
+      <SwitchRow
+        label="Reduce motion"
+        hint="Fewer animations: cards and dialogs appear without moving."
+        checked={prefs.reducedMotion}
+        onChange={(v) => edit.setC('reducedMotion', v)}
+        changed={edit.changedC('reducedMotion')}
+      />
+    </Group>
+  );
+}
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  text,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+  text: string;
+}) {
+  return (
+    <span className="flex items-center gap-3">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={label}
+        className="w-40 accent-[var(--color-accent)]"
+      />
+      <span className="tabular w-14 text-right text-sm text-fg-2">{text}</span>
+    </span>
+  );
+}
+
+/** Every keyboard shortcut, by where it works: two keys per action; a key taken by another action there leaves it. */
+function HotkeysSection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
+  const all: HotkeySet = {
+    first: { ...DEFAULT_HOTKEYS, ...prefs.hotkeys },
+    second: { ...DEFAULT_ALT_HOTKEYS, ...prefs.hotkeysAlt },
+  };
+  const save = (next: HotkeySet) => {
+    edit.setC('hotkeys', next.first);
+    edit.setC('hotkeysAlt', next.second);
+  };
+  return (
+    <>
+      {(Object.keys(SCOPE_LABELS) as HotkeyScope[]).map((scope) => (
+        <Group key={scope} title={SCOPE_LABELS[scope]}>
+          {HOTKEY_LABELS.filter((h) => h.scope === scope).map(({ id, label }) => (
+            <Row
+              key={id}
+              label={label}
+              changed={
+                !same(all.first[id], DEFAULT_HOTKEYS[id]) || !same(all.second[id], DEFAULT_ALT_HOTKEYS[id])
+              }
+              control={
+                <div className="flex gap-1.5">
+                  <KeyCapture
+                    value={all.first[id]}
+                    onChange={(b) => save(rebind(all, id, 'first', b))}
+                    label={label}
+                  />
+                  <KeyCapture
+                    value={all.second[id]}
+                    onChange={(b) => save(rebind(all, id, 'second', b))}
+                    label={`${label} (second key)`}
+                  />
+                </div>
+              }
+            />
+          ))}
+        </Group>
+      ))}
+    </>
+  );
+}
+
+/** the old Sounds tab: its four groups, plus how loud */
+const SOUND_GROUPS: { key: keyof SoundGroups; label: string; hint: string }[] = [
+  {
+    key: 'game',
+    label: 'Game sounds',
+    hint: 'Attacks, blocks, permanents coming and going, wins and losses.',
+  },
+  { key: 'skip', label: 'Skip button sounds', hint: 'Passing with the skip buttons or their keys.' },
+  { key: 'draft', label: 'Draft sounds', hint: 'Picks, new boosters and the countdown while drafting.' },
+  {
+    key: 'other',
+    label: 'Other sounds',
+    hint: 'Players joining or leaving, starts, whispers and decks submitted.',
+  },
+];
+
+function SoundSection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
+  return (
+    <Group>
+      {SOUND_GROUPS.map((g) => (
+        <SwitchRow
+          key={g.key}
+          label={g.label}
+          hint={g.hint}
+          checked={prefs.sounds[g.key]}
+          onChange={(v) => edit.setC('sounds', { ...prefs.sounds, [g.key]: v })}
+          changed={prefs.sounds[g.key] !== PREFERENCE_DEFAULTS.sounds[g.key]}
+        />
+      ))}
+      <Row
+        label="Volume"
+        hint="How loud every sound plays."
+        changed={edit.changedC('soundVolume')}
+        control={
+          <Slider
+            label="Volume"
+            value={prefs.soundVolume}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(v) => edit.setC('soundVolume', v)}
+            text={`${Math.round(prefs.soundVolume * 100)}%`}
+          />
+        }
+      />
+    </Group>
+  );
+}
+
+const PROFANITY: { value: ProfanityLevel; label: string }[] = [
+  { value: '0', label: 'Off' },
+  { value: '1', label: 'On' },
+  { value: '2', label: 'Strict' },
+];
+
+function ChatSection({ prefs, edit }: { prefs: Prefs; edit: Edit }) {
+  const logs = [
+    ['gameLogAutoSave', 'Save game logs', 'Each game’s log, when the game ends.'],
+    ['draftLogAutoSave', 'Save draft logs', 'Every pick of each draft.'],
+    [
+      'draftLimitedAutoSave',
+      'Save limited decks on submit',
+      'A .dck of each deck you submit after a draft or sealed.',
+    ],
+  ] as const;
+  return (
+    <>
+      <Group title="Chat">
+        <Row
+          label="Your colour"
+          hint="Your name in chat and the log, and your player badge."
+          control={
+            <div role="radiogroup" aria-label="Your colour" className="flex flex-wrap justify-end gap-1.5">
+              {PLAYER_COLORS.map((c) => (
+                <Tooltip key={c.value} content={c.label}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.myColor === c.value}
+                    aria-label={c.label}
+                    onClick={() => edit.setC('myColor', c.value)}
+                    className={clsx(
+                      'grid size-6 cursor-pointer place-items-center rounded-full transition-[box-shadow,transform] duration-150 hover:scale-110',
+                      prefs.myColor === c.value
+                        ? 'shadow-[0_0_0_2px_var(--color-bg-2),0_0_0_4px_currentColor]'
+                        : 'shadow-[inset_0_0_0_1px_rgb(0_0_0/0.25)]',
+                    )}
+                    style={{ background: c.value, color: c.value }}
+                  >
+                    {prefs.myColor === c.value ? (
+                      <Check className="size-3.5 text-bg-0" strokeWidth={3} />
+                    ) : null}
+                  </button>
+                </Tooltip>
+              ))}
+            </div>
+          }
+        />
+        <Row
+          label="Profanity filter"
+          hint="Hides chat messages with swearing; whisper yourself “profanity 0”, 1 or 2 too."
+          changed={edit.changedC('profanityFilter')}
+          control={
+            <Segmented
+              size="sm"
+              value={prefs.profanityFilter}
+              onChange={(v) => edit.setC('profanityFilter', v)}
+              options={PROFANITY}
+            />
+          }
+        />
+      </Group>
+      <Group title="Saved to the gamelogs folder">
+        {logs.map(([key, label, hint]) => (
+          <SwitchRow
+            key={key}
+            label={label}
+            hint={hint}
+            checked={prefs[key]}
+            onChange={(v) => edit.setC(key, v)}
+            changed={edit.changedC(key)}
+          />
+        ))}
       </Group>
     </>
   );
@@ -396,48 +1014,6 @@ function CheckBox({ checked, onChange, label }: { checked: boolean; onChange: ()
     </button>
   );
 }
-
-function AvatarSection({ selected, onChoose }: { selected: number; onChoose: (id: number) => void }) {
-  const pictures = useCustomImages((s) => s.avatar);
-  const own = usePrefs((s) => s.customAvatar);
-  const setOwn = (id: string | null) => usePrefs.getState().set('customAvatar', id);
-  return (
-    <Group>
-      <div
-        role="radiogroup"
-        aria-label="Avatar"
-        className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-3 p-4"
-      >
-        {AVATAR_IDS.map((id) => (
-          <DeleteMenu key={id}>
-            <AvatarTile
-              src={avatarUrl(id)}
-              label={`Avatar ${id}`}
-              selected={!own && id === selected}
-              shown={!!own && id === selected}
-              onSelect={() => {
-                setOwn(null);
-                onChoose(id);
-              }}
-            />
-          </DeleteMenu>
-        ))}
-        {pictures.map((p, i) => (
-          <DeleteMenu key={p.id} onDelete={() => removePicture('avatar', p.id)}>
-            <AvatarTile
-              src={p.url}
-              label={`Your picture ${i + 1}`}
-              selected={own === p.id}
-              onSelect={() => setOwn(p.id)}
-            />
-          </DeleteMenu>
-        ))}
-        <AddPictureTile kind="avatar" onAdded={setOwn} shape="aspect-square rounded-lg" />
-      </div>
-    </Group>
-  );
-}
-
 /** an avatar to pick; `shown`: the built-in one other players see while you show a picture of your own */
 function AvatarTile({
   src,
@@ -485,46 +1061,6 @@ function AvatarTile({
   );
 }
 
-const SCALES = ['0.9', '1', '1.1', '1.25'] as const;
-const CARD_SIZES: { value: CardSize; label: string }[] = [
-  { value: 'sm', label: 'Small' },
-  { value: 'md', label: 'Medium' },
-  { value: 'lg', label: 'Large' },
-];
-
-/**
- * The table surfaces as tiles to pick from, then your own pictures (any number, only you see them) and a tile to add
- * one. Right-click one of your pictures to delete it; the built-in surfaces stay.
- */
-function TableSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  const surfaces = useTableSurfaces();
-  const remove = (id: TableBackground) => {
-    if (prefs.tableBackground === id) set('tableBackground', 'walnut');
-    return removePicture('table', id.slice('custom:'.length));
-  };
-  return (
-    <Group title="Table">
-      <div role="radiogroup" aria-label="Table" className="grid grid-cols-4 gap-3 p-4">
-        {surfaces.map((t) => (
-          <DeleteMenu key={t.id} onDelete={t.id.startsWith('custom:') ? () => remove(t.id) : undefined}>
-            <TableTile
-              surface={t}
-              selected={t.id === prefs.tableBackground}
-              onSelect={() => set('tableBackground', t.id)}
-            />
-          </DeleteMenu>
-        ))}
-        <AddPictureTile
-          kind="table"
-          onAdded={(id) => set('tableBackground', customTableId(id))}
-          shape="aspect-[16/10] rounded-md"
-          label="Add picture"
-        />
-      </div>
-    </Group>
-  );
-}
-
 function TableTile({
   surface,
   selected,
@@ -558,127 +1094,6 @@ function TableTile({
       </span>
       <span className={clsx('text-xs', selected ? 'text-fg' : 'text-fg-2')}>{surface.label}</span>
     </button>
-  );
-}
-
-function DisplaySection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  const scale = (SCALES.find((s) => Number(s) === prefs.uiScale) ?? '1') as (typeof SCALES)[number];
-  return (
-    <>
-      <Group>
-        <Row
-          label="Interface size"
-          hint="Text and controls throughout the app."
-          control={
-            <Segmented
-              size="sm"
-              value={scale}
-              onChange={(v) => set('uiScale', Number(v))}
-              options={SCALES.map((s) => ({ value: s, label: `${Math.round(Number(s) * 100)}%` }))}
-            />
-          }
-        />
-        <Row
-          label="Battlefield card size"
-          control={
-            <Segmented
-              size="sm"
-              value={prefs.battlefieldCardSize}
-              onChange={(v) => set('battlefieldCardSize', v)}
-              options={CARD_SIZES}
-            />
-          }
-        />
-        <SwitchRow
-          label="Scroll a full hand"
-          hint="When your hand holds more cards than fit side by side, they wrap into rows you scroll instead of overlapping."
-          checked={prefs.handScroll}
-          onChange={(v) => set('handScroll', v)}
-        />
-        <Row
-          label="Card preview delay"
-          hint="How long you point at a card in a game before its large preview opens."
-          control={
-            <span className="flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={1500}
-                step={50}
-                value={prefs.hoverDelayMs}
-                onChange={(e) => set('hoverDelayMs', Number(e.target.value))}
-                aria-label="Card preview delay"
-                className="w-40 accent-[var(--color-accent)]"
-              />
-              <span className="tabular w-14 text-right text-sm text-fg-2">{prefs.hoverDelayMs} ms</span>
-            </span>
-          }
-        />
-        <SwitchRow
-          label="Reduce motion"
-          hint="Fewer animations: cards and dialogs appear without moving."
-          checked={prefs.reducedMotion}
-          onChange={(v) => set('reducedMotion', v)}
-        />
-      </Group>
-      <TableSection prefs={prefs} set={set} />
-    </>
-  );
-}
-
-/**
- * Every keyboard shortcut, by where it works: two keys per action (each a key plus Ctrl, Alt or Shift); a key taken
- * by another action in the same place leaves it there.
- */
-function HotkeysSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  const all: HotkeySet = {
-    first: { ...DEFAULT_HOTKEYS, ...prefs.hotkeys },
-    second: { ...DEFAULT_ALT_HOTKEYS, ...prefs.hotkeysAlt },
-  };
-  const save = (next: HotkeySet) => {
-    set('hotkeys', next.first);
-    set('hotkeysAlt', next.second);
-  };
-  return (
-    <>
-      <p className="mb-4 text-xs text-fg-muted">
-        Click a key, then press the new one (with Ctrl, Alt or Shift if you like). Esc keeps the old key;
-        Backspace removes it.
-      </p>
-      {(Object.keys(SCOPE_LABELS) as HotkeyScope[]).map((scope) => (
-        <Group key={scope} title={SCOPE_LABELS[scope]}>
-          {HOTKEY_LABELS.filter((h) => h.scope === scope).map(({ id, label }) => (
-            <Row
-              key={id}
-              label={label}
-              control={
-                <div className="flex gap-1.5">
-                  <KeyCapture
-                    value={all.first[id]}
-                    onChange={(b) => save(rebind(all, id, 'first', b))}
-                    label={label}
-                  />
-                  <KeyCapture
-                    value={all.second[id]}
-                    onChange={(b) => save(rebind(all, id, 'second', b))}
-                    label={`${label} (second key)`}
-                  />
-                </div>
-              }
-            />
-          ))}
-        </Group>
-      ))}
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => save({ first: DEFAULT_HOTKEYS, second: DEFAULT_ALT_HOTKEYS })}
-        >
-          Reset all keys
-        </Button>
-      </div>
-    </>
   );
 }
 
@@ -729,153 +1144,6 @@ function KeyCapture({
     >
       {listening ? 'Press a key…' : bindingText(value)}
     </button>
-  );
-}
-
-/** the old Sounds tab: its four groups, plus how loud */
-const SOUND_GROUPS: { key: keyof SoundGroups; label: string; hint: string }[] = [
-  {
-    key: 'game',
-    label: 'Game sounds',
-    hint: 'Attacks, blocks, permanents entering and leaving, taps, wins and losses.',
-  },
-  {
-    key: 'skip',
-    label: 'Skip button sounds',
-    hint: 'Passing with the skip buttons or their keys, and the left answer button.',
-  },
-  {
-    key: 'draft',
-    label: 'Draft sounds',
-    hint: 'Picks, new boosters and the countdown warnings while drafting or sideboarding.',
-  },
-  {
-    key: 'other',
-    label: 'Other sounds',
-    hint: 'Players joining or leaving your table, your game or tournament starting, whispers and submitted decks.',
-  },
-];
-
-function SoundSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  return (
-    <>
-      <Group>
-        {SOUND_GROUPS.map((g) => (
-          <SwitchRow
-            key={g.key}
-            label={g.label}
-            hint={g.hint}
-            checked={prefs.sounds[g.key]}
-            onChange={(v) => set('sounds', { ...prefs.sounds, [g.key]: v })}
-          />
-        ))}
-      </Group>
-      <Group>
-        <Row
-          label="Volume"
-          control={
-            <span className="flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={prefs.soundVolume}
-                onChange={(e) => set('soundVolume', Number(e.target.value))}
-                aria-label="Volume"
-                className="w-40 accent-[var(--color-accent)]"
-              />
-              <span className="tabular w-10 text-right text-sm text-fg-2">
-                {Math.round(prefs.soundVolume * 100)}%
-              </span>
-            </span>
-          }
-        />
-      </Group>
-    </>
-  );
-}
-
-const PROFANITY: { value: ProfanityLevel; label: string }[] = [
-  { value: '0', label: 'Off' },
-  { value: '1', label: 'On' },
-  { value: '2', label: 'Strict' },
-];
-
-function ChatSection({ prefs, set }: { prefs: ClientPrefs; set: SetClient }) {
-  return (
-    <>
-      <Group title="Chat">
-        <Row
-          label="Your colour"
-          hint="Your name in chat and the game log, and your player badge. Other players see their own choices."
-          control={
-            <div role="radiogroup" aria-label="Your colour" className="flex flex-wrap justify-end gap-1.5">
-              {PLAYER_COLORS.map((c) => (
-                <Tooltip key={c.value} content={c.label}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={prefs.myColor === c.value}
-                    aria-label={c.label}
-                    onClick={() => set('myColor', c.value)}
-                    className={clsx(
-                      'grid size-6 cursor-pointer place-items-center rounded-full transition-[box-shadow,transform] duration-150 hover:scale-110',
-                      prefs.myColor === c.value
-                        ? 'shadow-[0_0_0_2px_var(--color-bg-2),0_0_0_4px_currentColor]'
-                        : 'shadow-[inset_0_0_0_1px_rgb(0_0_0/0.25)]',
-                    )}
-                    style={{ background: c.value, color: c.value }}
-                  >
-                    {prefs.myColor === c.value ? (
-                      <Check className="size-3.5 text-bg-0" strokeWidth={3} />
-                    ) : null}
-                  </button>
-                </Tooltip>
-              ))}
-            </div>
-          }
-        />
-        <Row
-          label="Profanity filter"
-          hint={
-            <>
-              Hides chat messages with swearing. Whispering yourself{' '}
-              <code className="text-fg-2">profanity 0</code>, <code className="text-fg-2">1</code> or{' '}
-              <code className="text-fg-2">2</code> also sets it.
-            </>
-          }
-          control={
-            <Segmented
-              size="sm"
-              value={prefs.profanityFilter}
-              onChange={(v) => set('profanityFilter', v)}
-              options={PROFANITY}
-            />
-          }
-        />
-      </Group>
-      <Group title="Saved to the gamelogs folder">
-        <SwitchRow
-          label="Save game logs"
-          hint="Each game’s log is saved when the game ends."
-          checked={prefs.gameLogAutoSave}
-          onChange={(v) => set('gameLogAutoSave', v)}
-        />
-        <SwitchRow
-          label="Save draft logs"
-          hint="Every pick of each draft."
-          checked={prefs.draftLogAutoSave}
-          onChange={(v) => set('draftLogAutoSave', v)}
-        />
-        <SwitchRow
-          label="Save limited decks on submit"
-          hint="A .dck file of each deck you submit after a draft or sealed."
-          checked={prefs.draftLimitedAutoSave}
-          onChange={(v) => set('draftLimitedAutoSave', v)}
-        />
-      </Group>
-    </>
   );
 }
 

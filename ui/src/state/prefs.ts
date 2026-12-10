@@ -215,30 +215,38 @@ interface PrefsActions {
   removeServer: (id: string) => void;
 }
 
+/** the defaults of the settings Preferences edits (all but your chat colour, picked at random): what it resets to */
+export const PREFERENCE_DEFAULTS = {
+  uiScale: 1,
+  reducedMotion: false,
+  hoverDelayMs: 300,
+  battlefieldCardSize: 'md',
+  tableBackground: 'walnut',
+  handScroll: false,
+  sounds: { game: true, draft: true, skip: true, other: true },
+  hotkeys: DEFAULT_HOTKEYS,
+  hotkeysAlt: DEFAULT_ALT_HOTKEYS,
+  soundVolume: 0.8,
+  profanityFilter: '0',
+  gameLogAutoSave: true,
+  draftLogAutoSave: true,
+  draftLimitedAutoSave: true,
+} satisfies Partial<Prefs>;
+
 export const usePrefs = create<Prefs & PrefsActions>()(
   persist(
     (set) => ({
       servers: DEFAULT_SERVERS,
       lastServerId: DEFAULT_SERVERS[0]!.id,
       username: '',
-      uiScale: 1,
-      reducedMotion: false,
-      hoverDelayMs: 300,
-      battlefieldCardSize: 'md',
-      tableBackground: 'walnut',
+      ...PREFERENCE_DEFAULTS,
       customAvatar: null,
       sidePanelCollapsed: false,
       handCollapsed: false,
-      handScroll: false,
       boardCollapsed: false,
       boardZoom: 1,
-      sounds: { game: true, draft: true, skip: true, other: true },
-      hotkeys: DEFAULT_HOTKEYS,
-      hotkeysAlt: DEFAULT_ALT_HOTKEYS,
-      soundVolume: 0.8,
       ignoreList: {},
       myColor: randomPlayerColor(),
-      profanityFilter: '0',
       tableFilters: '',
       tableProfiles: {},
       tournamentProfiles: {},
@@ -247,9 +255,6 @@ export const usePrefs = create<Prefs & PrefsActions>()(
       draftPilesToggle: true,
       draftSortAscending: true,
       draftView: 'cardView',
-      gameLogAutoSave: true,
-      draftLogAutoSave: true,
-      draftLimitedAutoSave: true,
       deckEditorGrids: { main: DECK_GRID_DEFAULTS, side: DECK_GRID_DEFAULTS },
       deckEditorSearchNames: true,
       deckEditorSearchTypes: true,

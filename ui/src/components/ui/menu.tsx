@@ -18,8 +18,6 @@ const icon = 'absolute left-2 flex size-4 items-center justify-center text-fg-2 
 /** a count beside a label: the Zones tab's dropdown and its items */
 export const countChip =
   'tabular rounded-[5px] bg-white/[0.08] px-1.5 text-[11px] leading-[18px] font-semibold text-fg-2';
-/** a row whose text wraps: as tall as its lines, the icon beside the first */
-const wrapItem = 'h-auto min-h-8 items-start py-1.5 [&>[data-slot=icon]]:mt-0.5';
 const separator = 'my-1 h-px bg-line';
 const label = 'px-2 pt-1.5 pb-1 text-2xs font-medium tracking-wide text-fg-muted uppercase';
 
@@ -31,8 +29,6 @@ interface ItemProps {
   count?: number;
   danger?: boolean;
   disabled?: boolean;
-  /** long text wraps onto more lines (the row grows) instead of being cut short */
-  wrap?: boolean;
   onSelect?: () => void;
 }
 
@@ -50,8 +46,7 @@ function ItemBody({
   icon: glyph,
   shortcut,
   count,
-  wrap,
-}: Pick<ItemProps, 'children' | 'icon' | 'shortcut' | 'count' | 'wrap'>) {
+}: Pick<ItemProps, 'children' | 'icon' | 'shortcut' | 'count'>) {
   return (
     <>
       {glyph ? (
@@ -59,7 +54,7 @@ function ItemBody({
           {glyph}
         </span>
       ) : null}
-      <span className={clsx('min-w-0 flex-1', wrap ? 'leading-5' : 'truncate')}>{children}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
       {count !== undefined ? <span className={clsx(countChip, 'ml-4')}>{count}</span> : null}
       {shortcut ? <Kbd className="ml-4">{shortcut}</Kbd> : null}
     </>
@@ -171,11 +166,7 @@ export function PointMenu({
 
 export function DropdownItem({ danger, disabled, onSelect, ...body }: ItemProps) {
   return (
-    <Drop.Item
-      disabled={disabled}
-      onSelect={onSelect}
-      className={clsx(item, danger && dangerItem, body.wrap && wrapItem)}
-    >
+    <Drop.Item disabled={disabled} onSelect={onSelect} className={clsx(item, danger && dangerItem)}>
       <ItemBody {...body} />
     </Drop.Item>
   );
