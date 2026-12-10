@@ -140,47 +140,45 @@ describe('host store', () => {
     expect(connects).toEqual([[local, 'Lyra', '']]);
   });
 
-  it('connecting to this computer: uses the server already there, else hosts on that port and waits for it', async () => {
+  it('connecting to this computer: goes in to a server already there, else hosts on that port and leaves it to Play', async () => {
     expect(isThisComputer('localhost')).toBe(true);
     expect(isThisComputer(' 127.0.0.1 ')).toBe(true);
     expect(isThisComputer('beta.xmage.today')).toBe(false);
 
     // another program already listens there: nothing to start
     local.listening = true;
-    expect(await ensureLocalServer(17171)).toBeNull();
+    expect(await ensureLocalServer(17171)).toEqual({ go: true });
     expect(calls).toEqual([['listening', 17171]]);
 
-    // nothing there: hosting starts on that port (the other port moves out of the way) and Connect waits
+    // nothing there: hosting starts on that port (the other port moves out of the way), the host panel opens, and
+    // Connect stops there: "Play on my server" goes in once it runs
     local.listening = false;
     calls.length = 0;
     useHost.setState({ panelOpen: false });
-    const waiting = ensureLocalServer(17171);
-    await vi.waitFor(() => expect(calls.at(-1)?.[0]).toBe('start'));
+    expect(await ensureLocalServer(17171)).toEqual({ go: false, problem: null });
     expect(calls).toEqual([
       ['listening', 17171],
       ['start', { port: 17171, secondaryPort: 17279 }],
     ]);
     expect(useHost.getState().panelOpen).toBe(true);
-    receiveHostStatus(status('preparingCards', 17171));
-    receiveHostStatus(status('running', 17171));
-    expect(await waiting).toBeNull();
 
-    // running there already: straight through
+    // still starting: the same
+    receiveHostStatus(status('starting', 17171));
     calls.length = 0;
-    expect(await ensureLocalServer(17171)).toBeNull();
+    expect(await ensureLocalServer(17171)).toEqual({ go: false, problem: null });
+    expect(calls).toEqual([]);
+
+    // running there already: straight in
+    receiveHostStatus(status('running', 17171));
+    expect(await ensureLocalServer(17171)).toEqual({ go: true });
     expect(calls).toEqual([]);
   });
 
-  it('says why when the server on this computer does not start', async () => {
-    const waiting = ensureLocalServer(17171);
-    await vi.waitFor(() => expect(calls.at(-1)?.[0]).toBe('start'));
-    receiveHostStatus({
-      ...status('failed', 17171),
-      server: { state: 'error', message: 'Port 17179 is in use.' },
-    });
-    expect(await waiting).toBe('Port 17179 is in use.');
-
+  it('says why when Connect cannot use this computer', async () => {
     useHost.setState({ status: status('running', 17271) });
-    expect(await ensureLocalServer(17171)).toMatch(/hosting on port 17271/);
+    expect(await ensureLocalServer(17171)).toMatchObject({
+      go: false,
+      problem: expect.stringMatching(/hosting on port 17271/),
+    });
   });
 });

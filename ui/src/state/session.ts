@@ -109,6 +109,9 @@ export function replaceNoticesSince(before: number, notice: Omit<Notice, 'id'>):
 /** the last successful login, kept in memory only, for "Reconnect" after a lost connection */
 let lastConnection: { server: ServerEntry; username: string; password: string } | null = null;
 
+/** the server of the last successful login (the one a lost connection was to) */
+export const lastServer = (): ServerEntry | null => lastConnection?.server ?? null;
+
 /**
  * "Connection lost" → Reconnect (CLIENT_RECONNECT → MageFrame.performConnect(true)): the same server and login
  * again; a failure is reported as a toast.

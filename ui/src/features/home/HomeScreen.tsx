@@ -57,12 +57,13 @@ export function HomeScreen() {
     event.preventDefault();
     if (!server || !username.trim()) return;
     prefs.patch({ username: username.trim(), lastServerId: server.id });
-    // a server on this computer: the one already running there, or Host a server starts one first
+    // a server on this computer: the one already running there goes straight in; else Host a server starts one, and
+    // its "Play on my server" takes you in once it runs
     if (isThisComputer(server.host)) {
       setStarting(true);
-      const problem = await ensureLocalServer(server.port).finally(() => setStarting(false));
-      if (problem) {
-        useApp.getState().notify({ tone: 'danger', title: problem });
+      const local = await ensureLocalServer(server.port).finally(() => setStarting(false));
+      if (!local.go) {
+        if (local.problem) useApp.getState().notify({ tone: 'danger', title: local.problem });
         return;
       }
     }

@@ -83,6 +83,27 @@ function stepOf(track: HTMLElement | null): number {
   return first ? first.offsetHeight + GAP : 0;
 }
 
+/**
+ * Whether the reel's first card is wholly out of the backdrop. The reels are turned, so a reel's own end is not the
+ * screen's edge (the left one's top is well inside it): what counts is where the card is drawn.
+ */
+function firstGone(track: HTMLElement | null, frame: HTMLElement | null, up: boolean): boolean {
+  const first = track?.firstElementChild;
+  if (!first || !frame) return false;
+  const card = first.getBoundingClientRect();
+  const view = frame.getBoundingClientRect();
+  return up ? card.bottom <= view.top : card.top >= view.bottom;
+}
+
+/** whether the reel's last card is drawn wholly past the backdrop's far edge, so a card joining after it is never seen */
+function lastHidden(track: HTMLElement | null, frame: HTMLElement | null, up: boolean): boolean {
+  const last = track?.lastElementChild;
+  if (!last || !frame) return false;
+  const card = last.getBoundingClientRect();
+  const view = frame.getBoundingClientRect();
+  return up ? card.top >= view.bottom : card.bottom <= view.top;
+}
+
 function place(track: HTMLElement | null, offset: number, up: boolean) {
   if (track) track.style.transform = `translateY(${up ? -offset : offset}px)`;
 }
@@ -90,8 +111,8 @@ function place(track: HTMLElement | null, offset: number, up: boolean) {
 /**
  * One reel. Moving up, its cards stack from the top and the first one leaves over the top edge; moving down, they
  * stack from the bottom (column-reverse) and the first one leaves under the bottom edge. Either way the first card
- * is dropped once it is a whole card's step out, a new one joins at the far end, and the offset steps back by the
- * same amount in the same frame, so nothing jumps.
+ * is dropped once it is a whole card's step on and drawn wholly off the screen (firstGone), a new one joins at the
+ * far end, and the offset steps back by that step in the same frame, so nothing jumps.
  */
 function Reel({ take, up, stagger }: { take: () => ShowcaseCard | null; up: boolean; stagger: number }) {
   // reduced motion (the in-app preference or the OS setting) holds the reels still
@@ -130,17 +151,27 @@ function Reel({ take, up, stagger }: { take: () => ShowcaseCard | null; up: bool
         offset.current = stagger * s;
       }
       const busy = adding.current || dropped.current > 0;
-      // until the reel reaches past both ends (it is turned, so a little more than its height), a card at a time
-      const short = !!reel && !!box.current && reel.offsetHeight < box.current.clientHeight * 1.3 + 2 * s;
+      // the backdrop: the reels are turned, so a reel's own ends are not the screen's edges (each sits in or past them by
+      // its place across the screen); whether a card is seen is where it is drawn in this
+      const view = box.current?.parentElement?.parentElement ?? null;
+      // until the reel reaches past both ends (a little more than its height), and while its last card is not yet out
+      // of sight past the far edge, a card at a time: a card always joins unseen
+      const short =
+        !!reel &&
+        !!box.current &&
+        (reel.offsetHeight < box.current.clientHeight * 1.3 + 2 * s || !lastHidden(reel, view, up));
+      // a card joining at the far end moves nothing already drawn, so the reel keeps moving while it does
       if (short && !busy) {
         const next = take();
         if (next) {
           adding.current = true;
           setItems((all) => [...all, { key: nextKey++, card: next }]);
         }
-      } else if (s && !reduced) {
+      }
+      if (s && !reduced) {
         offset.current += (s / SECONDS_PER_CARD) * dt;
-        if (offset.current >= s && !busy) {
+        // a card's step on, and out of sight: a card always leaves unseen
+        if (offset.current >= s && !adding.current && dropped.current === 0 && firstGone(reel, view, up)) {
           const next = take();
           if (next) {
             dropped.current = s;

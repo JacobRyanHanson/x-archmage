@@ -7,15 +7,16 @@ import { dropWaiting, openWaiting } from '@/features/lobby/waiting-store';
 import { dropOnlineEditors, openServerEditor } from '@/features/deckeditor/editor-store';
 import { dropDrafts, onDraftCallback, openDraft } from '@/features/draft/draft-store';
 import { dropTournaments, showTournament } from '@/features/tournament/tournament-store';
-import { loadHostStatus, receiveHostStatus } from '@/features/host/host-store';
+import { loadHostStatus, receiveHostStatus, stoppedByYou } from '@/features/host/host-store';
 import { bridge, bridgeApi, session } from '@/bridge/client';
 import type { CallbackPayload, ChatMessage, ClientEvent, TableClientMessage } from '@/bridge/types';
 import { useApp } from './app';
+import { lastServer } from './session';
 import { useChats } from './chats';
 import { saveGameLog } from './gameLog';
 import { CHAT_SOUNDS, playSound } from './sounds';
 import { useGames } from './games';
-import { currentHost, usePrefs } from './prefs';
+import { currentHost, currentServer, usePrefs } from './prefs';
 import { filterLine, levelFromSelfWhisper } from './profanity';
 
 export function startEventRouting(): () => void {
@@ -114,7 +115,12 @@ function onDisconnected(askToReconnect: boolean, keepMySessionActive: boolean): 
     connection: s.connection === 'connecting' ? 'connecting' : 'offline',
     mainRoomId: null,
     route: { screen: 'home' },
-    reconnectOffer: askToReconnect ? { keepMySessionActive } : null,
+    // no reconnect offer when you stopped the server yourself (hosting it on this computer)
+    // (the server of this page's last login, else the one chosen on the login page)
+    reconnectOffer:
+      askToReconnect && !stoppedByYou(lastServer() ?? currentServer(usePrefs.getState()) ?? null)
+        ? { keepMySessionActive }
+        : null,
   }));
 }
 

@@ -52,8 +52,15 @@ export const useHost = create<HostState>()(
 );
 
 /** a `hostStatus` event */
+/** the port of the hosted server you stopped yourself (Stop, on this page or another), until hosting starts again */
+let stoppedPort: number | null = null;
+
 export function receiveHostStatus(status: HostStatus): void {
   if (useHost.getState().preview) return;
+  // every open page hears it: hosting stopped by someone here (only Stop leads to "stopping"; a crash is "failed")
+  const before = useHost.getState().status;
+  if (status.phase === 'stopping') stoppedPort = status.port ?? before?.port ?? stoppedPort;
+  if (status.phase === 'starting') stoppedPort = null;
   useHost.setState({ status });
 }
 
@@ -86,6 +93,7 @@ export async function startHosting(): Promise<void> {
   const { port, secondaryPort, preview } = useHost.getState();
   if (preview) return;
   useHost.setState({ error: null });
+  stoppedPort = null;
   try {
     const options: HostOptions = { port, secondaryPort };
     receiveHostStatus(await hostApi<HostStatus>('start', options));
@@ -94,8 +102,16 @@ export async function startHosting(): Promise<void> {
   }
 }
 
+/**
+ * A lost connection to `server` is one you caused by stopping the hosted server it was on (this computer, the port you
+ * stopped): nothing to offer a reconnect for.
+ */
+export const stoppedByYou = (server: ServerEntry | null): boolean =>
+  !!server && stoppedPort != null && isThisComputer(server.host) && server.port === stoppedPort;
+
 export async function stopHosting(): Promise<void> {
   if (useHost.getState().preview) return;
+  stoppedPort = useHost.getState().status?.port ?? useHost.getState().port;
   useHost.setState({ error: null });
   try {
     receiveHostStatus(await hostApi<HostStatus>('stop'));
@@ -120,44 +136,36 @@ function secondaryFor(port: number): number {
   return portsProblem(port, chosen) ? port + 8 : chosen;
 }
 
+/** what Connect does on this computer: go in now, or not (with what went wrong, or none: the host panel takes over) */
+export type LocalServer = { go: true } | { go: false; problem: string | null };
+
 /**
- * Connecting to a server on this computer (`port`): when this computer's hosted server runs there, or another
- * program already listens there, nothing to do; otherwise hosting starts on that port (the host panel shows its
- * steps) and this waits until the server runs. Null when the server is there, else what went wrong.
+ * Connecting to a server on this computer (`port`). When this computer's hosted server runs there, or another program
+ * already listens there, Connect goes in. Otherwise hosting starts on that port (or is starting there already): the
+ * host panel opens and shows its steps, and "Play on my server" takes you in once it runs, when you choose.
  */
-export async function ensureLocalServer(port: number): Promise<string | null> {
-  if (useHost.getState().preview) return null;
+export async function ensureLocalServer(port: number): Promise<LocalServer> {
+  if (useHost.getState().preview) return { go: true };
   const hosted = useHost.getState().status;
-  if (hosted?.phase === 'running' && hosted.port === port) return null;
+  if (hosted?.phase === 'running' && hosted.port === port) return { go: true };
   const starting = isHosting(hosted) && hosted?.port === port;
   if (!starting) {
-    if (await hostApi<boolean>('listening', port).catch(() => false)) return null;
+    if (await hostApi<boolean>('listening', port).catch(() => false)) return { go: true };
     if (isHosting(hosted))
-      return `You're hosting on port ${hosted!.port}, and nothing runs on port ${port}. Connect to port ${hosted!.port}, or stop hosting first.`;
+      return {
+        go: false,
+        problem: `You're hosting on port ${hosted!.port}, and nothing runs on port ${port}. Connect to port ${hosted!.port}, or stop hosting first.`,
+      };
     const secondaryPort = secondaryFor(port);
     const problem = portsProblem(port, secondaryPort);
-    if (problem) return problem;
+    if (problem) return { go: false, problem };
     useHost.setState({ port, secondaryPort });
     await startHosting();
     const refused = useHost.getState().error;
-    if (refused) return refused;
+    if (refused) return { go: false, problem: refused };
   }
   openHostPanel();
-  return new Promise((resolve) => {
-    const settle = (status: HostStatus | null) => {
-      const phase = status?.phase;
-      if (phase === 'running') resolve(null);
-      else if (phase === 'failed') resolve(status?.server.message ?? "The server couldn't start.");
-      else if (phase === 'idle' || phase === 'stopping')
-        resolve('Hosting stopped before the server was running.');
-      else return false;
-      return true;
-    };
-    if (settle(useHost.getState().status)) return;
-    const unsubscribe = useHost.subscribe((s) => {
-      if (settle(s.status)) unsubscribe();
-    });
-  });
+  return { go: false, problem: null };
 }
 
 /** the server list entry for this computer's server (127.0.0.1 at the hosted port) */
