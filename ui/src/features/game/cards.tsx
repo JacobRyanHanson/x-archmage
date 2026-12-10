@@ -15,16 +15,15 @@ import {
   Swords,
   Zap,
 } from 'lucide-react';
-import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { CardView, CounterView, PermanentView } from '@/bridge/types';
 import { CardBack } from '@/components/mtg/CardBack';
 import { CardImage } from '@/components/mtg/CardImage';
 import { CARD_ROUNDED, CARD_SHAPE } from '@/components/mtg/cardGeometry';
-import { useDelayedHover } from '@/components/mtg/CardLink';
 import { COUNTERS, KEYWORDS } from '@/components/mtg/glossary';
 import { Tooltip } from '@/components/ui/primitives';
 import { HintTarget, ManaCost } from '@/components/mtg/RichText';
-import { clickIdOf, sendUUID } from './actions';
+import { clickHandler, pinHandler, useInspectHover } from './cardInput';
 import {
   ATTACHMENT_PEEK,
   ATTACK_STEP,
@@ -35,11 +34,8 @@ import {
   tileSizeVars,
 } from './layout';
 import { showsPT, type Marks, type PermanentGroup } from './model';
-import { useTable } from './table-store';
 
 /* ------------------------------------------------------------------ shared */
-
-export const TILE_WIDTH = { sm: 76, md: 92, lg: 112 } as const;
 
 /** Highlight → ring. Colour is never the only signal: selected gets a check, targets pulse, playable glows. */
 function markClass(marks: Marks, extra?: { attacking?: boolean; blocking?: boolean }): string {
@@ -103,39 +99,6 @@ function MarkBadges({ marks, inset }: { marks: Marks; inset?: boolean }) {
       </span>
     </Tooltip>
   ) : null;
-}
-
-/**
- * Hover-to-inspect with the user's delay (Arena/MTGO default 300 ms). `anchor` is the element the preview stands
- * over (a card raised from your hand); without one it goes beside the pointer.
- */
-export function useInspectHover(card: CardView | null, anchor?: RefObject<Element | null>) {
-  return useDelayedHover<CardView>(
-    () => card,
-    (shown) => useTable.getState().inspect(shown, { anchor: anchor?.current }),
-    (shown) => useTable.getState().release(shown),
-  );
-}
-
-/** A click sends the card to the server, exactly as it always did. */
-export function clickHandler(gameId: string, card: CardView | null) {
-  return (event: MouseEvent) => {
-    if (!card || event.button !== 0) return;
-    sendUUID(gameId, clickIdOf(card));
-  };
-}
-
-/**
- * A middle click pins the card's preview open (where it stands, or above `anchor`), or unpins it when it is the one
- * pinned; the flip key turns it over. A left click is left to the game: it never pins, so no preview stands over the
- * next land or creature you are about to click; a right click to a card's own menu (trigger order).
- */
-export function pinHandler(card: CardView | null, anchor?: RefObject<Element | null>) {
-  return (event: MouseEvent) => {
-    if (!card || event.button !== 1) return;
-    event.preventDefault();
-    useTable.getState().togglePin(card, { anchor: anchor?.current });
-  };
 }
 
 /* ------------------------------------------------------------- counters */
@@ -620,7 +583,7 @@ export const HandCard = memo(function HandCard({
       data-object-id={card.id}
       aria-label={card.displayName || card.name}
       onClick={clickHandler(gameId, card)}
-      onAuxClick={pinHandler(card, self)}
+      onAuxClick={(e) => pinHandler(card, self)(e)}
       onPointerEnter={() => {
         hover.onPointerEnter();
         onHover?.(true);

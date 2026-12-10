@@ -13,7 +13,7 @@ window.addEventListener('contextmenu', (event) => {
   if (!isTypingTarget(event.target)) event.preventDefault();
 });
 
-// A middle click on a card pins its preview (cards.pinHandler): never the browser's autoscroll or paste.
+// A middle click on a card pins its preview (cardInput.pinHandler): never the browser's autoscroll or paste.
 window.addEventListener('mousedown', (event) => {
   if (
     event.button === 1 &&

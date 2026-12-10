@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cx } from '@/components/ui/primitives';
+import { cx } from '@/components/ui/classes';
 import { useAvatar } from './useAvatar';
 
 /** a round avatar picture, or `fallback` (a flag, an icon) in the same place when the player has none */

@@ -24,6 +24,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { PlayerView } from '@/bridge/types';
+import { plainText } from '@/components/mtg/markup';
 import { RichText } from '@/components/mtg/RichText';
 import {
   ContextItem,
@@ -35,6 +36,7 @@ import {
 } from '@/components/ui/menu';
 import { useGames, type GameSession } from '@/state/games';
 import { playerAction, sendBoolean, sendString } from './actions';
+import { RememberSwitch } from './ChoiceBanner';
 import {
   confirmSide,
   promptButtons,
@@ -46,6 +48,8 @@ import {
   type PromptButtons,
 } from './model';
 import { activePassMode, PASS_MODES } from './passModes';
+import { promptControls } from './promptControls';
+import { promptKey, rememberServer, useRemember } from './remember';
 import { useTable } from './table-store';
 
 const AUTO_CLOSE_MS = 8000;
@@ -60,22 +64,6 @@ const ANSWER_ICONS: Record<string, LucideIcon> = {
   Cancel: X,
   Mulligan: Shuffle,
   'Close game': LogOut,
-};
-
-/**
- * Keyboard entry points into the visible prompt, kept in sync with what is shown: F2/Space confirm, Enter pass,
- * Ctrl+Z undo, and `key` for the per-button keys (Esc for No/Cancel, a letter for custom answers and specials).
- */
-export const promptControls: {
-  confirm: () => void;
-  pass: () => void;
-  undo: () => void;
-  key: (e: KeyboardEvent) => boolean;
-} = {
-  confirm: () => {},
-  pass: () => {},
-  undo: () => {},
-  key: () => false,
 };
 
 /** every answer on the right is the same size, so they line up whatever their label: icon · label · key */
@@ -270,6 +258,9 @@ export function PromptBar({
   // auto-answer menu
   const ordered = [...answers].sort((x, y) => Number(x.primary) - Number(y.primary));
   const replies = [
+    ...(promptKey(session)
+      ? [<RememberSwitch key="remember" gameId={session.gameId} session={session} size="min-w-32 px-2" />]
+      : []),
     ...(specialAnswer ? [<AnswerButton key="special" answer={specialAnswer} />] : []),
     ...ordered.map((a) => (
       <AutoAnswerMenu key={a.side} session={session} side={a.side} onClick={a.onClick}>
@@ -445,14 +436,14 @@ function AutoAnswerMenu({
       : (session.feedback?.message ?? '');
   const yes = side === 'left';
   const word = yes ? 'YES' : 'NO';
+  const key = promptKey(session);
   return (
     <ContextMenu trigger={children}>
       <ContextItem
         disabled={!originalId}
         onSelect={() => {
-          playerAction(session.gameId, yes ? 'REQUEST_AUTO_ANSWER_ID_YES' : 'REQUEST_AUTO_ANSWER_ID_NO', {
-            string: `${originalId}#${autoText}`,
-          });
+          // as the Remember switch: the server's own auto-answer, in the list of remembered answers
+          if (key) useRemember.getState().arm(session.gameId, key.key);
           onClick();
         }}
       >
@@ -460,17 +451,21 @@ function AutoAnswerMenu({
       </ContextItem>
       <ContextItem
         onSelect={() => {
-          playerAction(session.gameId, yes ? 'REQUEST_AUTO_ANSWER_TEXT_YES' : 'REQUEST_AUTO_ANSWER_TEXT_NO', {
-            string: autoText,
-          });
+          rememberServer(
+            session.gameId,
+            yes ? 'REQUEST_AUTO_ANSWER_TEXT_YES' : 'REQUEST_AUTO_ANSWER_TEXT_NO',
+            { string: autoText },
+            plainText(autoText),
+            `${yes ? 'Yes' : 'No'}, whatever asks`,
+          );
           onClick();
         }}
       >
         Always answer {word} for this text
       </ContextItem>
       <ContextSeparator />
-      <ContextItem onSelect={() => playerAction(session.gameId, 'REQUEST_AUTO_ANSWER_RESET_ALL')}>
-        Reset all yes/no auto-answers
+      <ContextItem onSelect={() => useRemember.getState().forgetAll(session.gameId)}>
+        Forget all remembered answers
       </ContextItem>
     </ContextMenu>
   );

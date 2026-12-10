@@ -4,7 +4,6 @@
  * revealed or looked-at cards, which keep their last content after the game stops sending them until the turn ends.
  * Cards send their id on click like everywhere.
  */
-import { cardFromSimple } from '@/components/mtg/simpleCard';
 import {
   BookOpen,
   ChevronDown,
@@ -26,22 +25,11 @@ import {
   DropdownMenu,
   DropdownSeparator,
 } from '@/components/ui/menu';
-import type { CardsView, GameView, SimpleCardView, SimpleCardsView } from '@/bridge/types';
+import type { CardsView, GameView, SimpleCardsView } from '@/bridge/types';
 import { ZoneCard } from './cards';
 import type { Highlighting, ZoneName } from './model';
 import { useTable, type StaleWindow } from './table-store';
-
-export type ZoneKind =
-  | 'graveyard'
-  | 'exile'
-  | 'sideboard'
-  | 'library'
-  | 'command'
-  | 'named-exile'
-  | 'revealed'
-  | 'lookedAt'
-  | 'companion'
-  | 'hand';
+import { isEmpty, type ZoneKind, type ZoneOption } from './zoneOptions';
 
 const ZONE_OF: Record<ZoneKind, ZoneName> = {
   graveyard: 'GRAVEYARD',
@@ -57,19 +45,12 @@ const ZONE_OF: Record<ZoneKind, ZoneName> = {
 };
 
 const simple = (cards: SimpleCardsView) => cards as unknown as CardsView;
-/** cards that came as set and number only (looked-at cards, other players' hands): the card database fills in the
- rest, as the hand strip does */
-const fromSimple = (cards: CardsView | SimpleCardsView) =>
-  Object.fromEntries(
-    Object.entries(cards).map(([id, card]) => [id, cardFromSimple(card as unknown as SimpleCardView)]),
-  );
 /** a window that was showing these very cards already */
 const sameCards = (a: StaleWindow | undefined, b: StaleWindow) => {
   if (!a) return false;
   const ids = Object.keys(a.cards);
   return ids.length === Object.keys(b.cards).length && ids.every((id) => id in b.cards);
 };
-const isEmpty = (cards: CardsView | null | undefined) => !Object.keys(cards ?? {}).length;
 
 /**
  * Keeps revealed and looked-at cards after the game stops sending them, and brings forward whatever newly appears:
@@ -141,61 +122,6 @@ const ICONS: Record<ZoneKind, LucideIcon> = {
   companion: Crown,
   hand: Hand,
 };
-
-export interface ZoneOption {
-  id: string;
-  kind: ZoneKind;
-  owner: string;
-  zone: string;
-  cards: CardsView;
-}
-
-/**
- * Every zone the player can look at, grouped by owner: graveyards, exiles, command zones, own sideboard, a
- * visible top of library, then named exile zones, what the game has revealed or let them look at, and companions.
- */
-export function zoneOptions(
-  game: GameView | null,
-  windows: StaleWindow[],
-  myId: string | null,
-): ZoneOption[] {
-  if (!game) return [];
-  const out: ZoneOption[] = [];
-  const add = (id: string, kind: ZoneKind, owner: string, zone: string, cards: CardsView | undefined) =>
-    out.push({
-      id,
-      kind,
-      owner,
-      zone,
-      cards: cards ?? {},
-    });
-  for (const p of game.players) {
-    const own = (kind: ZoneKind, zone: string, cards: CardsView | undefined) =>
-      add(`${kind}:${p.playerId}`, kind, p.name, zone, cards);
-    own('graveyard', 'Graveyard', p.graveyard);
-    own('exile', 'Exile', p.exile);
-    if ((p.commandList ?? []).length)
-      own(
-        'command',
-        'Command zone',
-        Object.fromEntries(p.commandList.map((o) => [String(o.id), o as never])),
-      );
-    if (p.playerId === myId && !isEmpty(p.sideboard)) own('sideboard', 'Outside the game', p.sideboard);
-    if (p.topCard) own('library', 'Top of library', { [p.topCard.id]: p.topCard });
-  }
-  // a named exile zone the server keeps after it empties (e.g. after Norin the Wary returns) is not listed
-  for (const e of game.exiles ?? [])
-    if (e?.id && !isEmpty(e.cards)) add(`named-exile:${e.id}`, 'named-exile', e.name, '', e.cards);
-  for (const w of windows)
-    if (w.kind === 'revealed') add(w.id, w.kind, w.source, 'Revealed', w.cards);
-    else add(w.id, w.kind, w.source, 'Looked at', fromSimple(w.cards));
-  for (const c of game.companion ?? []) add(`companion:${c.name}`, 'companion', c.name, '', c.cards);
-  // the hands other players let you see (a watcher sees them in the hand strip)
-  if (myId)
-    for (const [name, cards] of Object.entries(game.watchedHands ?? {}))
-      add(`hand:${name}`, 'hand', name, 'Hand', fromSimple(cards));
-  return out;
-}
 
 /** The Zones tab: a dropdown naming the zone on show, a search box, then its cards as a grid. */
 export function ZonesView({

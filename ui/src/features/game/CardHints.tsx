@@ -10,7 +10,7 @@ import { RichText } from '@/components/mtg/RichText';
 import { Segmented, Select } from '@/components/ui/primitives';
 import { SearchField } from '@/components/ui/SearchField';
 import { usePrefs } from '@/state/prefs';
-import { tintFor } from './PlayerPlate';
+import { tintFor } from './playerTint';
 import { useTable } from './table-store';
 
 const HINT_START_MARK = '<br/><hintstart/>';

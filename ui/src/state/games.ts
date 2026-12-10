@@ -114,6 +114,8 @@ interface GamesActions {
   clearDialog: (gameId: string) => void;
   /** an answer to the current question was sent */
   markAnswered: (gameId: string) => void;
+  /** the client answered the prompt itself (a remembered answer): it reads `text` until the game moves on */
+  answeredFor: (gameId: string, text: string) => void;
   handle: (payload: CallbackPayload) => void;
   appendChat: (chatId: string, message: ChatMessage) => boolean;
   /**
@@ -172,6 +174,8 @@ function newSession(gameId: string, init: Partial<GameSession> & Pick<GameSessio
  */
 function feedbackNeeded(gameId: string) {
   setTimeout(() => {
+    // answered already (a remembered answer): nothing needs them
+    if (useGames.getState().games[gameId]?.feedback?.answered) return;
     const route = useApp.getState().route;
     const looking =
       typeof document !== 'undefined' &&
@@ -376,6 +380,16 @@ export const useGames = create<GamesState & GamesActions>()((set, get) => {
           feedback: current.feedback && { ...current.feedback, answered: true },
         }));
     },
+    answeredFor: (gameId, text) =>
+      patch(gameId, (current) => ({
+        feedback: {
+          mode: 'INFORM',
+          message: text,
+          messageId: current.dialog?.messageId ?? current.feedback?.messageId ?? current.messageId,
+          answered: true,
+        },
+        dialog: null,
+      })),
     closeNote: (gameId, id) =>
       set((state) => {
         const log = state.logs[gameId];

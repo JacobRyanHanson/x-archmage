@@ -1,11 +1,13 @@
 import clsx from 'clsx';
 import { ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, MapPin, type LucideIcon } from 'lucide-react';
-import { createContext, Fragment, useContext, type ReactNode } from 'react';
+import { Fragment, useContext, type ReactNode } from 'react';
 import { hoverUnderline } from '@/components/ui/classes';
 import { Tooltip } from '@/components/ui/primitives';
 import { splitKeywords, symbolHelp } from './glossary';
 import { CardLink } from './CardLink';
 import { urlDecode } from './cardLinks';
+import { HINT_ICON_RE, parse, parser, symbolClass } from './markup';
+import { TermHintContext, type TermHint } from './termHint';
 
 /**
  * Renders XMage text: mana/tap symbols like `{2}{W/U}{T}` become Mana-font glyphs (shape-coded, so color is
@@ -13,25 +15,6 @@ import { urlDecode } from './cardLinks';
  */
 
 const SYMBOL_RE = /\{([^{}]{1,12})\}/g;
-
-const SPECIAL: Record<string, string> = {
-  T: 'tap',
-  Q: 'untap',
-  '∞': 'infinity',
-  '½': '1-2',
-  CHAOS: 'chaos',
-  PW: 'planeswalker',
-  A: 'acorn',
-  TK: 'ticket',
-};
-
-export function symbolClass(raw: string): string | null {
-  const symbol = raw.toUpperCase().trim();
-  if (SPECIAL[symbol]) return SPECIAL[symbol];
-  const compact = symbol.replace(/\//g, '').toLowerCase();
-  if (/^(\d{1,2}|[wubrgcxyzse]|[wubrg2c][wubrgp]|[wubrgc][wubrg]p|h[wubrg])$/.test(compact)) return compact;
-  return null;
-}
 
 export function ManaSymbol({
   symbol,
@@ -82,17 +65,6 @@ export function ManaCost({
   );
 }
 
-export interface TermHint {
-  term: ReactNode;
-  help: string;
-}
-
-/**
- * Where hovered glossary terms report to. The card preview provides one and shows the explanation in its own
- * panel; without a provider a term falls back to a regular tooltip.
- */
-export const TermHintContext = createContext<((hint: TermHint | null) => void) | null>(null);
-
 export function HintTarget({ term, help, children }: TermHint & { children: ReactNode }) {
   const report = useContext(TermHintContext);
   if (!report)
@@ -141,7 +113,6 @@ const HINT_ICONS: Record<string, { icon: LucideIcon; label: string; className: s
   DUNGEON_ROOM_CURRENT: { icon: MapPin, label: 'Current room', className: 'text-accent' },
   DUNGEON_ROOM_NEXT: { icon: ArrowRight, label: 'Next room', className: 'text-fg-muted' },
 };
-const HINT_ICON_RE = /ICON_(GOOD|BAD|RESTRICT|REQUIRE|DUNGEON_ROOM_CURRENT|DUNGEON_ROOM_NEXT)/g;
 const TOKEN_RE = new RegExp(`${SYMBOL_RE.source}|${HINT_ICON_RE.source}`, 'g');
 
 function HintIcon({ kind }: { kind: string }) {
@@ -277,18 +248,6 @@ function tuneColor(color: string): string {
   return named[color.toLowerCase()] ?? color;
 }
 
-const parser = typeof DOMParser === 'undefined' ? null : new DOMParser();
-
-/**
- * XMage writes some entities without their semicolon (`Modes` joins modal choices with `"&bull "`, and a few card
- * texts use `&mdash `). HTML only forgives that for a handful of legacy Latin-1 names, so these would show literally.
- */
-const BARE_ENTITY_RE = /&(bull|mdash)(?![\w;])/g;
-
-function parse(domParser: DOMParser, text: string): HTMLElement {
-  return domParser.parseFromString(`<body>${text.replace(BARE_ENTITY_RE, '&$1;')}</body>`, 'text/html').body;
-}
-
 /**
  * Rendered text by its source: the log and chat redraw the same lines over and over, and parsing their markup each
  * time was most of the cost. React elements are plain descriptions, so one rendering serves every place the text
@@ -340,11 +299,3 @@ export function RichText({
  * shows its card on hover, which tells two of a name apart.
  */
 const withoutShortIds = (text: string) => text.replace(/(<\/font>)\s*\[[0-9a-f]{3}\]/gi, '$1');
-
-/** Strips markup for plain-text contexts (titles, aria labels, search). */
-export function plainText(text: string | null | undefined): string {
-  if (!text) return '';
-  const bare = text.replace(HINT_ICON_RE, '');
-  if (!parser) return bare.replace(/<[^>]*>/g, '');
-  return parse(parser, bare).textContent ?? '';
-}

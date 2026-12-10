@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cards } from '@/bridge/client';
-import { imageUrl } from '@/components/mtg/CardImage';
+import { imageUrl } from '@/components/mtg/imageUrl';
 import { useApp } from '@/state/app';
 import { usePrefs } from '@/state/prefs';
 

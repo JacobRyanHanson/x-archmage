@@ -2,8 +2,7 @@ import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixPopover from '@radix-ui/react-popover';
 import * as RadixSwitch from '@radix-ui/react-switch';
 import * as RadixTooltip from '@radix-ui/react-tooltip';
-import clsx, { type ClassValue } from 'clsx';
-import { extendTailwindMerge } from 'tailwind-merge';
+import clsx from 'clsx';
 import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react';
 import {
   useEffect,
@@ -18,18 +17,12 @@ import {
   type ThHTMLAttributes,
 } from 'react';
 import { fuzzyFilter } from '@/lib/fuzzy';
-import { keyCap, keyCapPlain, sectionLabel } from './classes';
+import { cx, keyCap, keyCapPlain, sectionLabel } from './classes';
 
 /* ------------------------------------------------------------------ Button */
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
-
-/** clsx + conflict resolution, so a caller's `rounded-full` or `h-10` beats a component's default. */
-const twMerge = extendTailwindMerge({ extend: { theme: { text: ['2xs'] } } });
-export function cx(...classes: ClassValue[]): string {
-  return twMerge(clsx(classes));
-}
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:

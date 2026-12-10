@@ -2,11 +2,10 @@ import clsx from 'clsx';
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardView } from '@/bridge/types';
 import { CARD_SHAPE } from './cardGeometry';
+import { imageUrl, type ImageKey, type ImageVersion } from './imageUrl';
 import { colorLetters } from './manaColors';
 import { ManaCost, RichText } from './RichText';
 import { useTypeLine } from './typeLine';
-
-export type ImageVersion = 'small' | 'normal' | 'large' | 'png' | 'art_crop';
 
 /**
  * Scryfall full-card sizes (px wide); `srcSet` lets the browser pick by display size × device pixel ratio. `small`
@@ -17,13 +16,6 @@ const FULL_CARD_WIDTHS: [ImageVersion, number][] = [
   ['large', 672],
   ['png', 745],
 ];
-
-export interface ImageKey {
-  name: string;
-  set: string;
-  number: string;
-  imageNumber?: number;
-}
 
 /** Same identity the former client used for image lookup (ImageCache#getKey). */
 function imageKeyOf(
@@ -116,17 +108,6 @@ function useDeviceSize(enabled: boolean) {
     };
   }, [enabled]);
   return [ref, size] as const;
-}
-
-export function imageUrl(key: ImageKey, version: ImageVersion = 'normal'): string {
-  const params = new URLSearchParams({
-    name: key.name,
-    set: key.set ?? '',
-    number: key.number ?? '0',
-    imageNumber: String(key.imageNumber ?? 0),
-    version,
-  });
-  return `/img/card?${params.toString()}`;
 }
 
 /**

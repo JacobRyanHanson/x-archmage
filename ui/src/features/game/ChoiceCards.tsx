@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { AbilityView, CardView } from '@/bridge/types';
-import { plainText } from '@/components/mtg/RichText';
+import { plainText } from '@/components/mtg/markup';
 import { Tooltip } from '@/components/ui/primitives';
 import { countChip } from '@/components/ui/menu';
 import { SearchHeaderRow } from '@/components/ui/SearchField';

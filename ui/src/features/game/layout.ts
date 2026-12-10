@@ -20,6 +20,9 @@ const GROUP_GAP = ITEM_GAP + SEGMENT_GAP + ITEM_GAP;
 /** smallest card that stays legible (art, P/T badge, counters) */
 export const READABLE_WIDTH = 60;
 
+/** a permanent tile's width at each battlefield card size (Preferences) */
+export const TILE_WIDTH = { sm: 76, md: 92, lg: 112 } as const;
+
 /** each card behind a stack's front card peeks out this far up and to the right */
 export const STACK_STEP = 4;
 /** at most this many cards show behind a stack's front card */

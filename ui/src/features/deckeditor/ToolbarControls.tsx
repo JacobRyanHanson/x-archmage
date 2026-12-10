@@ -2,7 +2,8 @@
 import clsx from 'clsx';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, LayoutGrid, List } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cx, Segmented, Tooltip } from '@/components/ui/primitives';
+import { cx } from '@/components/ui/classes';
+import { Segmented, Tooltip } from '@/components/ui/primitives';
 
 /** list or cards, as icons */
 export function ViewToggle<T extends string>({

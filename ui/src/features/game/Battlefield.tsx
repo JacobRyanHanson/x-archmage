@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerView } from '@/bridge/types';
 import { usePrefs } from '@/state/prefs';
-import { PermanentTile, TILE_WIDTH, type TileContext } from './cards';
+import { PermanentTile, type TileContext } from './cards';
 import {
   ATTACK_STEP,
   COMBAT_OUTLINE,
@@ -20,6 +20,7 @@ import {
   neededHeight,
   READABLE_WIDTH,
   SEGMENT_GAP,
+  TILE_WIDTH,
   tileSizeVars,
 } from './layout';
 import { observeSize } from './resize';

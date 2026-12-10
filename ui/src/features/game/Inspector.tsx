@@ -19,14 +19,8 @@ import type { CardView, GameView, PermanentView } from '@/bridge/types';
 import { CardImage } from '@/components/mtg/CardImage';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
 import { KEYWORDS } from '@/components/mtg/glossary';
-import {
-  HintTarget,
-  ManaCost,
-  RichText,
-  Term,
-  TermHintContext,
-  type TermHint,
-} from '@/components/mtg/RichText';
+import { HintTarget, ManaCost, RichText, Term } from '@/components/mtg/RichText';
+import { TermHintContext, type TermHint } from '@/components/mtg/termHint';
 import { FLIP_PILL, flipsUpsideDown, otherFaceName, otherFaceOf } from '@/components/mtg/faces';
 import { KeyHint } from '@/components/ui/KeyHint';
 import { useTypeLine } from '@/components/mtg/typeLine';

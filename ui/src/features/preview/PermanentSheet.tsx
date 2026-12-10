@@ -2,7 +2,8 @@
  * Every state a battlefield permanent can be in, side by side with captions, for design review.
  */
 import type { PermanentView } from '@/bridge/types';
-import { PermanentTile, TILE_WIDTH, type TileContext } from '@/features/game/cards';
+import { PermanentTile, type TileContext } from '@/features/game/cards';
+import { TILE_WIDTH } from '@/features/game/layout';
 import type { Marks, PermanentGroup } from '@/features/game/model';
 import { tableSurface } from '@/features/game/table-backgrounds';
 import { usePrefs } from '@/state/prefs';

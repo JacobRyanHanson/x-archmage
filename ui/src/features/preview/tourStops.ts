@@ -50,7 +50,7 @@ export const MATCH_TOUR: { group: string; stops: [key: string, label: string][] 
       ['pop-landtype', 'Choose a basic land type'],
       ['pop-cardname', 'Choose a card name (search, card on hover)'],
       ['dlg-dungeon', 'Choose a dungeon'],
-      ['pop-replacement', 'Replacement effects: which first (Remember answer)'],
+      ['pop-replacement', 'Replacement effects: which first (Remember)'],
       ['dlg-pile', 'Choose a pile'],
       ['dlg-multi', 'Divide damage among targets, a player among them (a card on hover)'],
       [

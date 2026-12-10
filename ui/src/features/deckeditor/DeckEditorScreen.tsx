@@ -36,7 +36,7 @@ import { DECK_EDITOR_SPLITS, usePrefs, type DeckEditorSplits } from '@/state/pre
 import { useCountdownSound } from '@/state/sounds';
 import { CardSelector } from './CardSelector';
 import { CardPreview } from './CardDetails';
-import { DragGhost } from './deckDrag';
+import { DragGhost } from './DragGhost';
 import { DeckGrid } from './DeckGrid';
 import {
   addCards,

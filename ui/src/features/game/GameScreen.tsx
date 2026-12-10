@@ -136,6 +136,20 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     OPPONENTS_PAD_TOP +
     Math.max(MIN_PLATE_HEIGHT, ...others.map((p) => needs[`plate:${p.playerId}`] ?? 0)) +
     MIN_CARD_LINE_HEIGHT;
+  // before the panes that read it (opponentPane)
+  const sides = useMemo(() => {
+    const attacking = new Set<string>();
+    const blocking = new Set<string>();
+    for (const group of game.combat ?? []) {
+      Object.keys(group.attackers ?? {}).forEach((id) => attacking.add(id));
+      Object.keys(group.blockers ?? {}).forEach((id) => blocking.add(id));
+    }
+    const marks = (id: string) => hl.marks(id, 'BATTLEFIELD');
+    const mine: TileContext = { gameId: session.gameId, marks, attacking, blocking, forward: 1 };
+    const theirs: TileContext = { ...mine, forward: -1 };
+    return { mine, theirs };
+  }, [game.combat, hl, session.gameId]);
+
   const opponentPane = (player: PlayerView) => (
     <OpponentPane
       key={player.playerId}
@@ -184,19 +198,6 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
   const boardZoom = usePrefs((st) => st.boardZoom);
   const table = useRef<HTMLDivElement>(null);
   useTableZoom(table, boardZoom);
-
-  const sides = useMemo(() => {
-    const attacking = new Set<string>();
-    const blocking = new Set<string>();
-    for (const group of game.combat ?? []) {
-      Object.keys(group.attackers ?? {}).forEach((id) => attacking.add(id));
-      Object.keys(group.blockers ?? {}).forEach((id) => blocking.add(id));
-    }
-    const marks = (id: string) => hl.marks(id, 'BATTLEFIELD');
-    const mine: TileContext = { gameId: session.gameId, marks, attacking, blocking, forward: 1 };
-    const theirs: TileContext = { ...mine, forward: -1 };
-    return { mine, theirs };
-  }, [game.combat, hl, session.gameId]);
 
   const myBoard = me ? (
     <Battlefield

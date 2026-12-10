@@ -5,6 +5,7 @@ import type { PlayerView } from '@/bridge/types';
 import { PromptBar } from '@/features/game/PromptBar';
 import { tableSurface } from '@/features/game/table-backgrounds';
 import type { GameSession } from '@/state/games';
+import { useRemember } from '@/features/game/remember';
 import { usePrefs } from '@/state/prefs';
 import { previewGame } from './fixtures';
 
@@ -47,8 +48,60 @@ function samples(): Sample[] {
       label: 'Yes / no question',
       session: with_({
         game: quiet,
-        feedback: { mode: 'QUESTION', message: 'Use the triggered ability of Thragtusk?', messageId: ++id },
-        options: { originalId: 'x', autoAnswerMessage: 'Use the triggered ability of Thragtusk?' },
+        feedback: {
+          mode: 'QUESTION',
+          message: 'Use the triggered ability of Thragtusk?',
+          messageId: ++id,
+          options: { originalId: 'x', autoAnswerMessage: 'Use the triggered ability of {this}?' },
+        },
+        options: { originalId: 'x', autoAnswerMessage: 'Use the triggered ability of {this}?' },
+      }),
+    },
+    {
+      label: 'Yes / no, Remember switched on: Yes or No is given for you from now on',
+      session: with_({
+        gameId: 'preview-remember-on',
+        game: quiet,
+        feedback: {
+          mode: 'QUESTION',
+          message: 'Use the triggered ability of Powerbalance?',
+          messageId: ++id,
+          options: { originalId: 'y', autoAnswerMessage: 'Use the triggered ability of {this}?' },
+        },
+        options: { originalId: 'y', autoAnswerMessage: 'Use the triggered ability of {this}?' },
+      }),
+    },
+    {
+      label: 'Answered for you (a remembered answer)',
+      session: with_({
+        game: quiet,
+        feedback: { mode: 'INFORM', message: 'Remembered: Mizzix', messageId: ++id, answered: true },
+      }),
+    },
+    {
+      label: 'Card order: keep the order shown, now and every time',
+      session: with_({
+        game: quiet,
+        targets: [],
+        feedback: {
+          mode: 'INFORM',
+          message: 'Select a card ORDER to put on the TOP of your library (last one chosen will be topmost)',
+          messageId: ++id,
+          required: true,
+          options: { secondMessage: 'Mirri’s Guile' },
+        },
+        options: { secondMessage: 'Mirri’s Guile' },
+        dialog: {
+          kind: 'targetCards',
+          messageId: id,
+          message: 'Select a card ORDER to put on the TOP of your library',
+          cards: Object.fromEntries(
+            Object.values(game.myHand)
+              .slice(0, 3)
+              .map((c) => [c.id, c]),
+          ),
+          required: true,
+        },
       }),
     },
     {
@@ -73,7 +126,13 @@ function samples(): Sample[] {
     {
       label: 'Choosing targets',
       session: with_({
-        feedback: { mode: 'CANCEL', message: 'Select target creature', messageId: ++id },
+        targets: [],
+        feedback: {
+          mode: 'CANCEL',
+          message: 'Select target creature',
+          messageId: ++id,
+          options: { secondMessage: 'Path to Exile' },
+        },
         options: { secondMessage: 'Path to Exile' },
       }),
     },
@@ -113,6 +172,11 @@ function samples(): Sample[] {
     },
   ];
 }
+
+// the sample with Remember switched on (its own game id, so the other samples' switches stay off)
+useRemember.setState((s) => ({
+  armed: { ...s.armed, 'preview-remember-on': 'yesno|Use the triggered ability of {this}?||' },
+}));
 
 export function PromptSheet() {
   const surface = tableSurface(usePrefs((s) => s.tableBackground));

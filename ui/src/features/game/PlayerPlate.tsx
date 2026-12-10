@@ -36,19 +36,12 @@ import { usePrefs } from '@/state/prefs';
 import { sendManaType, sendUUID, type ManaType } from './actions';
 import { formatClock, type Highlighting } from './model';
 import { usePlayerAvatar } from '@/components/mtg/useAvatar';
+import { tintFor } from './playerTint';
 import { useTable } from './table-store';
-import type { ZoneKind } from './ZoneWindows';
+import type { ZoneKind } from './zoneOptions';
 
 /** the pool's six kinds of mana, WUBRG then colorless */
 const POOL = [...MANA_COLORS, COLORLESS] satisfies { key: keyof PlayerView['manaPool']; type: ManaType }[];
-
-const AVATAR_TINTS = ['#4FA6EE', '#F2694F', '#4DB877', '#A897C2', '#E2B356', '#F0E4C0'];
-
-export function tintFor(name: string): string {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
-  return AVATAR_TINTS[Math.abs(hash) % AVATAR_TINTS.length]!;
-}
 
 // memo: the table re-renders whenever it shares out room again (each resize); a plate only when its player changes
 export const PlayerPlate = memo(function PlayerPlate({

@@ -1,4 +1,12 @@
 /** Class strings shared where a component doesn't fit (a grid header row, a button, a `<dt>`). */
+import clsx, { type ClassValue } from 'clsx';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+/** clsx + conflict resolution, so a caller's `rounded-full` or `h-10` beats a component's default. */
+const twMerge = extendTailwindMerge({ extend: { theme: { text: ['2xs'] } } });
+export function cx(...classes: ClassValue[]): string {
+  return twMerge(clsx(classes));
+}
 
 /** something that shows more on hover (a rules term, a card's name): dotted underline, gold while hovered */
 export const hoverUnderline =

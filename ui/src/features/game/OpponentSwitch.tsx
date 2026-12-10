@@ -8,7 +8,7 @@ import { LayoutGrid } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { PlayerView } from '@/bridge/types';
 import { Tooltip } from '@/components/ui/primitives';
-import { tintFor } from './PlayerPlate';
+import { tintFor } from './playerTint';
 
 export interface OpponentView {
   /** the opponent shown alone, or null for everyone */

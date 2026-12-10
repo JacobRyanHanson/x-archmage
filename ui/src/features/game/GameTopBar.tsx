@@ -17,6 +17,7 @@ import {
   StepBack,
   StepForward,
   Square,
+  Trash2,
   Undo,
   X,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ import {
   stopWatching,
 } from './actions';
 import { turnText } from './model';
+import { useRemember } from './remember';
 import { OpponentSwitch, type OpponentView } from './OpponentSwitch';
 import { PhaseStrip } from './PhaseStrip';
 import { useTableSurfaces } from './table-backgrounds';
@@ -219,17 +221,7 @@ function PlayerMenu({
           Use first mana ability when tapping lands
         </DropdownCheck>
       </DropdownSub>
-      <DropdownSub label="Auto-answers" icon={<Undo />}>
-        <DropdownItem onSelect={() => playerAction(gameId, 'RESET_AUTO_SELECT_REPLACEMENT_EFFECTS')}>
-          Reset replacement effect choices
-        </DropdownItem>
-        <DropdownItem onSelect={() => playerAction(gameId, 'TRIGGER_AUTO_ORDER_RESET_ALL')}>
-          Reset triggered ability order
-        </DropdownItem>
-        <DropdownItem onSelect={() => playerAction(gameId, 'REQUEST_AUTO_ANSWER_RESET_ALL')}>
-          Reset yes/no auto-answers
-        </DropdownItem>
-      </DropdownSub>
+      <RememberedAnswers gameId={gameId} />
       <DropdownSub label="Rollback" icon={<RotateCcw />} disabled={!game.rollbackTurnsAllowed}>
         {[
           [0, 'To the start of this turn'],
@@ -437,6 +429,40 @@ function TableMenu() {
           </DropdownTile>
         ))}
       </div>
+    </DropdownSub>
+  );
+}
+
+/**
+ * The answers given for you (remember.ts), each to forget on its own: what asks, and the answer (the order of
+ * replacement effects too); all of them forgotten at once at the bottom.
+ */
+function RememberedAnswers({ gameId }: { gameId: string }) {
+  const rules = useRemember((s) => s.rules[gameId]) ?? [];
+  const forget = useRemember((s) => s.forget);
+  return (
+    <DropdownSub label="Remembered answers" icon={<Undo />}>
+      {rules.length ? (
+        <>
+          <DropdownLabel>Click one to forget it</DropdownLabel>
+          {rules.map((r) => (
+            <DropdownItem key={r.key} icon={<X />} onSelect={() => forget(gameId, r.key)}>
+              {r.about ? `${r.about}: ` : ''}
+              {r.question.replaceAll('{this}', r.about ?? 'it')} → <b>{r.label}</b>
+            </DropdownItem>
+          ))}
+        </>
+      ) : (
+        <DropdownLabel>None yet: switch on Remember at a prompt</DropdownLabel>
+      )}
+      <DropdownSeparator />
+      <DropdownItem
+        icon={<Trash2 />}
+        disabled={!rules.length}
+        onSelect={() => useRemember.getState().forgetAll(gameId)}
+      >
+        Forget all answers
+      </DropdownItem>
     </DropdownSub>
   );
 }

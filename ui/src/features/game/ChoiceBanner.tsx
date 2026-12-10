@@ -8,12 +8,22 @@
 import * as RadixPopover from '@radix-ui/react-popover';
 import clsx from 'clsx';
 import { Check, ChevronDown, Minus, Plus, Square, X, type LucideIcon } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { AbilityView, ChoiceHintType, GameView, PlayerView } from '@/bridge/types';
 import { CardLink } from '@/components/mtg/CardLink';
 import { CardLinksAbove } from '@/components/mtg/cardLinks';
 import { COLORLESS, MANA_BY_LETTER, MANA_COLORS } from '@/components/mtg/manaColors';
-import { ManaSymbol, plainText, RichText } from '@/components/mtg/RichText';
+import { plainText } from '@/components/mtg/markup';
+import { ManaSymbol, RichText } from '@/components/mtg/RichText';
 import { TypeIcon } from '@/components/mtg/TypeIcon';
 import { CARD_TYPE_ICONS } from '@/components/mtg/cardTypeIconPaths';
 import { LAND_TYPE_ICONS, type TypeIconPaths } from '@/components/mtg/typeIconPaths';
@@ -22,9 +32,10 @@ import { KeyHint } from '@/components/ui/KeyHint';
 import { ContextItem, ContextMenu, ContextSeparator } from '@/components/ui/menu';
 import { Select, Tooltip } from '@/components/ui/primitives';
 import { useGames, type GameDialog, type GameSession } from '@/state/games';
-import { playerAction, sendBoolean, sendInteger, sendString, sendUUID } from './actions';
+import { sendBoolean, sendInteger, sendString, sendUUID } from './actions';
 import { useDialogEscape } from './layers';
 import { useModePicks, type ModePick } from './modePicks';
+import { isServerRemember, keepOrder, promptKey, rememberServer, useRemember } from './remember';
 
 const CHOOSE_OPTION_DONE_ID = '33e72ad6-17ae-4bfb-a097-6e7aa06b49e9';
 const CHOOSE_OPTION_CANCEL_ID = '0125bd0c-5610-4eba-bc80-fc6d0a7b9de6';
@@ -86,18 +97,27 @@ export function BannerButton({ action: a }: { action: BannerAction }) {
  * right. A gold line across the top says the game is waiting on you.
  */
 export function BannerShell({
+  gameId,
   title,
   sub,
   actions,
   aside,
 }: {
+  /** the game asking: the "Remember" switch shows for a prompt that can be answered the same way again */
+  gameId?: string;
   title: ReactNode;
   sub?: ReactNode;
   actions: BannerAction[];
-  /** before the answers: the options, a running total, a "remember" switch */
+  /** before the answers: the options, a running total */
   aside?: ReactNode;
 }) {
   const question = useRef<HTMLDivElement>(null);
+  const shown = useContext(BannerSession);
+  const stored = useGames((s) => (gameId ? s.games[gameId] : undefined));
+  const session = shown ?? stored;
+  // Remember goes first among the answers, as on the prompt bar
+  const remember =
+    gameId && session && promptKey(session) ? <RememberSwitch gameId={gameId} session={session} /> : null;
   return (
     // a card named in the banner shows above its name, as over a hand card: the banner is at the screen's foot
     <CardLinksAbove.Provider value>
@@ -119,9 +139,10 @@ export function BannerShell({
         {/* the options take what room is left, on one line (Options): the banner keeps the prompt's height */}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
           {aside}
-          {aside && actions.length ? (
+          {aside && (remember || actions.length) ? (
             <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line-strong" />
           ) : null}
+          {remember}
           {actions.map((a) => (
             <BannerButton key={a.label} action={a} />
           ))}
@@ -191,7 +212,7 @@ function Pill({
       onClick={onClick ?? undefined}
       aria-pressed={selected}
       className={clsx(
-        'flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium transition-colors',
+        'flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium transition-colors',
         selected
           ? clsx(
               'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_rgb(226_179_86/0.6)]',
@@ -224,6 +245,57 @@ function Pill({
   );
 }
 
+/**
+ * "Remember": the answer given next is given for you whenever the game asks this again (remember.ts); at a card-order
+ * prompt, "Keep this order" puts the cards back as shown, now and every time. Shown only where an answer can be
+ * reused, first among the answers and looking like them (as Cancel; gold while on). `size` is the bar's own answer
+ * size.
+ */
+export function RememberSwitch({
+  gameId,
+  session: given,
+  size = 'min-w-28 px-2.5',
+}: {
+  gameId: string;
+  session?: GameSession;
+  size?: string;
+}) {
+  const stored = useGames((s) => s.games[gameId]);
+  const session = given ?? stored;
+  const armed = useRemember((s) => s.armed[gameId] ?? null);
+  const k = session ? promptKey(session) : null;
+  if (!k) return null;
+  const order = k.kind === 'order';
+  const on = !order && armed === k.key;
+  const label = order ? 'Keep this order' : 'Remember';
+  return (
+    <Tooltip
+      title={order ? 'Keep this order' : 'Remember this answer'}
+      content={
+        order
+          ? 'Puts the cards back in the order shown, now and whenever this asks again this game.'
+          : `Your next answer is given for you whenever ${k.about ? `${k.about} asks` : 'the game asks'} this again this game. The game menu's Remembered answers lists them, to forget one.`
+      }
+    >
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => (order ? keepOrder(gameId) : useRemember.getState().arm(gameId, on ? null : k.key))}
+        className={clsx(
+          'flex h-8 shrink-0 items-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors',
+          size,
+          on
+            ? 'bg-accent/15 text-accent shadow-[inset_0_0_0_1px_rgb(226_179_86/0.6)] hover:bg-accent/25'
+            : 'text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-white/6',
+        )}
+      >
+        {on ? <Check className="size-4" /> : <Square className="size-4 text-fg-2" />}
+        <span className="flex-1 truncate text-center">{label}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 /** what a list choice asks for, from its question: "Choose a creature type" → "Creature type" */
 function choiceKind(message: string): string | null {
   const m = /^choose (?:a |an |the |one )?(.+?)(?: to .*| for .*)?$/i.exec(plainText(message).trim());
@@ -238,7 +310,18 @@ function shortLabel(text: string): string {
 
 /* ------------------------------------------------------------ the choices */
 
+/** the session a choice banner shows (the game's own, or a preview's that is not in the store) */
+const BannerSession = createContext<GameSession | null>(null);
+
 export function ChoiceBanner({ session }: { session: GameSession }) {
+  return (
+    <BannerSession.Provider value={session}>
+      <ChoiceBannerBody session={session} />
+    </BannerSession.Provider>
+  );
+}
+
+function ChoiceBannerBody({ session }: { session: GameSession }) {
   const dialog = session.dialog;
   if (!dialog) return null;
   const close = () => useGames.getState().clearDialog(session.gameId);
@@ -361,6 +444,7 @@ function AbilityBanner({
   ].sort((a, b) => (a.number ?? 99) - (b.number ?? 99));
   return (
     <BannerShell
+      gameId={gameId}
       title={<RichText text={title} />}
       sub={about ? <RichText text={about} /> : 'Click one, or press its number'}
       aside={
@@ -550,7 +634,12 @@ function Options({
       {caps !== false || !crowded ? (
         <div className={clsx('flex min-w-0 justify-end gap-2', caps === false && 'flex-wrap')}>
           {items.map((item, i) => (
-            <span key={i} className="flex min-w-0 shrink-0" style={{ maxWidth: caps ? caps[i] : undefined }}>
+            // an option with its card on hover sits in the hover's own wrapper: that shrinks too, to the cap
+            <span
+              key={i}
+              className="flex min-w-0 shrink-0 [&>*]:min-w-0"
+              style={{ maxWidth: caps ? caps[i] : undefined }}
+            >
               {item}
             </span>
           ))}
@@ -688,16 +777,18 @@ function ListBanner({
     );
   };
   // a switch that reads and lights up like the options beside it
-  const specialSwitch = choice.specialEnabled ? (
-    <Pill
-      label={choice.specialText ?? ''}
-      icon={special ? undefined : <Square className="size-3.5 shrink-0 text-fg-2" />}
-      selected={special}
-      tipTitle={choice.specialText ?? undefined}
-      tip={choice.specialHint ? <RichText text={choice.specialHint} /> : ''}
-      onClick={() => setSpecial((on) => !on)}
-    />
-  ) : null;
+  // the server's own "Remember answer" (replacement effect order) gives way to the Remember switch, which lists it
+  const specialSwitch =
+    choice.specialEnabled && !isServerRemember(choice) ? (
+      <Pill
+        label={choice.specialText ?? ''}
+        icon={special ? undefined : <Square className="size-3.5 shrink-0 text-fg-2" />}
+        selected={special}
+        tipTitle={choice.specialText ?? undefined}
+        tip={choice.specialHint ? <RichText text={choice.specialHint} /> : ''}
+        onClick={() => setSpecial((on) => !on)}
+      />
+    ) : null;
 
   const dropdown = (
     <Select
@@ -729,6 +820,7 @@ function ListBanner({
 
   return (
     <BannerShell
+      gameId={gameId}
       title={<RichText text={title} />}
       sub={sub ? <RichText text={sub} /> : searchable ? 'Type to find one' : 'Click one, or press its number'}
       aside={
@@ -833,6 +925,7 @@ function AmountBanner({
   const [title, about] = splitMessage(dialog.message);
   return (
     <BannerShell
+      gameId={gameId}
       title={<RichText text={title} />}
       sub={about ? <RichText text={about} /> : `From ${dialog.min} to ${max ?? 'any number'}`}
       aside={
@@ -965,6 +1058,7 @@ function SplitBanner({
   const headed = groups.filter((g) => g.player).length > 1 || groups.some((g) => g.own !== undefined);
   return (
     <BannerShell
+      gameId={gameId}
       // how much is given so far by the question, as a choice of several cards counts its picks ("(1 of 2)")
       title={
         <>
@@ -1047,6 +1141,7 @@ function PileBanner({
   const [title, about] = splitMessage(dialog.message);
   return (
     <BannerShell
+      gameId={gameId}
       title={<RichText text={title} />}
       sub={about ? <RichText text={about} /> : 'The piles are in the side panel'}
       actions={[
@@ -1077,7 +1172,13 @@ export function TriggerOrderMenu({
     <ContextMenu trigger={trigger}>
       <ContextItem
         onSelect={() => {
-          playerAction(gameId, 'TRIGGER_AUTO_ORDER_ABILITY_FIRST', { uuid: ability.id });
+          rememberServer(
+            gameId,
+            'TRIGGER_AUTO_ORDER_ABILITY_FIRST',
+            { uuid: ability.id },
+            name,
+            `${name} first`,
+          );
           sendUUID(gameId, ability.id);
           clear();
         }}
@@ -1086,7 +1187,13 @@ export function TriggerOrderMenu({
       </ContextItem>
       <ContextItem
         onSelect={() => {
-          playerAction(gameId, 'TRIGGER_AUTO_ORDER_ABILITY_LAST', { uuid: ability.id });
+          rememberServer(
+            gameId,
+            'TRIGGER_AUTO_ORDER_ABILITY_LAST',
+            { uuid: ability.id },
+            name,
+            `${name} last`,
+          );
           sendUUID(gameId, null);
           clear();
         }}
@@ -1097,7 +1204,7 @@ export function TriggerOrderMenu({
         disabled={!ruleText}
         onSelect={() => {
           if (!ruleText) return;
-          playerAction(gameId, 'TRIGGER_AUTO_ORDER_NAME_FIRST', { string: ruleText });
+          rememberServer(gameId, 'TRIGGER_AUTO_ORDER_NAME_FIRST', { string: ruleText }, ruleText, 'First');
           sendUUID(gameId, ability.id);
           clear();
         }}
@@ -1108,7 +1215,7 @@ export function TriggerOrderMenu({
         disabled={!ruleText}
         onSelect={() => {
           if (!ruleText) return;
-          playerAction(gameId, 'TRIGGER_AUTO_ORDER_NAME_LAST', { string: ruleText });
+          rememberServer(gameId, 'TRIGGER_AUTO_ORDER_NAME_LAST', { string: ruleText }, ruleText, 'Last');
           sendUUID(gameId, null);
           clear();
         }}
@@ -1118,7 +1225,7 @@ export function TriggerOrderMenu({
       <ContextSeparator />
       <ContextItem
         onSelect={() => {
-          playerAction(gameId, 'TRIGGER_AUTO_ORDER_RESET_ALL');
+          useRemember.getState().forgetKind(gameId, 'triggerOrder');
           clear();
         }}
       >

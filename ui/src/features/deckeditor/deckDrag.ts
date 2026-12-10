@@ -4,11 +4,9 @@
  * in front of it. Here the card itself (or a small stack, for several) follows the pointer, the grid under it
  * lights up, and on release the cards fly from where they were to where they land.
  */
-import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import type { CardView } from '@/bridge/types';
 import { cardHeight } from '@/components/mtg/cardGeometry';
-import { CardImage } from '@/components/mtg/CardImage';
 import type { Zone } from './editor-store';
 
 interface Drag {
@@ -35,6 +33,12 @@ let ghost: HTMLElement | null = null;
 function placeGhost(drag: Drag): void {
   if (ghost)
     ghost.style.transform = `translate(${pointer.x - drag.grabX}px, ${pointer.y - drag.grabY}px) rotate(-2deg) scale(1.04)`;
+}
+
+/** DragGhost's element, put where the pointer is */
+export function attachGhost(el: HTMLElement | null, drag: Drag): void {
+  ghost = el;
+  placeGhost(drag);
 }
 
 /** each grid's move handler, so a drop can reach the grid under the pointer */
@@ -176,44 +180,5 @@ export function land(id: string, el: HTMLElement | null): void {
       { transform: 'none', transformOrigin: 'top left', zIndex: 20 },
     ],
     { duration: 320, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)' },
-  );
-}
-
-/* ------------------------------------------------------------------ the ghost */
-
-/** The dragged card under the pointer, with up to two more behind it for a several-card drag. */
-export function DragGhost() {
-  const drag = useDeckDrag((s) => s.drag);
-  if (!drag) return null;
-  const behind = Math.min(drag.ids.length - 1, 2);
-  return createPortal(
-    <div
-      aria-hidden
-      // its position is the pointer's, set outside React (placeGhost) so a move never re-renders it
-      ref={(el) => {
-        ghost = el;
-        placeGhost(drag);
-      }}
-      className="pointer-events-none fixed top-0 left-0 z-[100]"
-      style={{ width: drag.width, height: drag.height }}
-    >
-      {Array.from({ length: behind }, (_, i) => (
-        <CardImage
-          key={i}
-          card={drag.view}
-          displayWidth={drag.width}
-          shaped
-          className="absolute inset-0 size-full shadow-[0_0_0_1px_rgba(0,0,0,0.6)] brightness-75"
-          style={{ transform: `translate(${(behind - i) * 6}px, ${(behind - i) * 6}px)` }}
-        />
-      ))}
-      <CardImage
-        card={drag.view}
-        displayWidth={drag.width}
-        shaped
-        className="relative size-full shadow-[0_18px_40px_rgba(0,0,0,0.6),0_0_0_1px_rgba(0,0,0,0.5)]"
-      />
-    </div>,
-    document.body,
   );
 }

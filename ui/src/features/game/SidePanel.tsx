@@ -20,7 +20,8 @@ import {
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { UserRequestMessage } from '@/bridge/types';
-import { actorColor, ChatComposer, ChatLine, useFeed } from '@/components/chat/Chat';
+import { ChatComposer, ChatLine } from '@/components/chat/Chat';
+import { actorColor, useFeed } from '@/components/chat/feed';
 import { Button, Tooltip } from '@/components/ui/primitives';
 import { answerRequest, requestButtons } from '@/features/shell/requests';
 import { useApp } from '@/state/app';
@@ -36,7 +37,8 @@ import { ChoiceCardsView } from './ChoiceCards';
 import { choiceKey, choiceTab } from './choiceTab';
 import { stackTopFirst, type Highlighting } from './model';
 import { useTable, type SidePanelTab as Tab } from './table-store';
-import { zoneOptions, ZonesView } from './ZoneWindows';
+import { ZonesView } from './ZoneWindows';
+import { zoneOptions } from './zoneOptions';
 
 /** the tabs, in the header's order: icons, named by tooltips */
 const TABS: { key: Tab; label: string; Icon: LucideIcon }[] = [

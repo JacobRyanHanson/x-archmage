@@ -6,9 +6,10 @@
 import clsx from 'clsx';
 import { memo, useState } from 'react';
 import type { ChatMessage } from '@/bridge/types';
-import { actorColor, ChatComposer, ChatLine, useFeed } from '@/components/chat/Chat';
-import { sectionLabel } from '@/components/ui/classes';
-import { cx, SectionTitle } from '@/components/ui/primitives';
+import { ChatComposer, ChatLine } from '@/components/chat/Chat';
+import { actorColor, useFeed } from '@/components/chat/feed';
+import { cx, sectionLabel } from '@/components/ui/classes';
+import { SectionTitle } from '@/components/ui/primitives';
 import { clockTime } from '@/lib/time';
 import { useApp } from '@/state/app';
 import { sendChatMessage } from '@/state/chatSend';

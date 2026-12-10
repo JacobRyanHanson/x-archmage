@@ -11,7 +11,8 @@ import { CARD_ASPECT, CARD_ROUNDED, cardHeight as heightOf } from '@/components/
 import { cardFromSimple } from '@/components/mtg/simpleCard';
 import { useCatalogReady } from '@/state/catalog';
 import { usePrefs } from '@/state/prefs';
-import { clickHandler, pinHandler, HandCard, useInspectHover } from './cards';
+import { clickHandler, pinHandler, useInspectHover } from './cardInput';
+import { HandCard } from './cards';
 import { handsOf, type Highlighting } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';

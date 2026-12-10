@@ -10,7 +10,7 @@ import type { GameSession } from '@/state/games';
 import { playerAction } from './actions';
 import { escapeLayers, isModal } from './layers';
 import { PASS_MODES } from './passModes';
-import { promptControls } from './PromptBar';
+import { promptControls } from './promptControls';
 import { boundTo, matches, released } from '@/state/hotkeys';
 import { canTurnOver } from '@/components/mtg/faces';
 import { usePrefs } from '@/state/prefs';

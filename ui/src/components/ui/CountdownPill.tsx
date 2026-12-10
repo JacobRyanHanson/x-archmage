@@ -1,6 +1,7 @@
 import { Hourglass } from 'lucide-react';
 import { minutesSeconds } from '@/lib/time';
-import { cx, Tooltip } from './primitives';
+import { cx } from './classes';
+import { Tooltip } from './primitives';
 
 /**
  * A server clock in the top bar: MM:SS, orange from `warnAt` seconds, red from 10. `idle` shows instead, muted, while

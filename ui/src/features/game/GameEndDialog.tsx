@@ -14,7 +14,7 @@ import { useApp, type GameEnd } from '@/state/app';
 import { toMillis } from '@/state/gameLog';
 import { usePrefs } from '@/state/prefs';
 import { usePlayerAvatar } from '@/components/mtg/useAvatar';
-import { tintFor } from './PlayerPlate';
+import { tintFor } from './playerTint';
 
 /** how long from start to end, at least a minute; nothing if either is missing */
 function timeTaken(start: unknown, end: unknown): string | null {
