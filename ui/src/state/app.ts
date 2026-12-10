@@ -29,6 +29,8 @@ export interface GameEnd {
   gameId?: string;
   /** the game's log as it stood at the end, for "Save log" */
   log: LogEntry[];
+  /** shown by the app the moment you were out (conceded, quit, lost while the others play on), before the server's */
+  early?: boolean;
 }
 
 export interface MessageDialog {
@@ -50,6 +52,9 @@ interface AppState {
   notices: Notice[];
   messageDialogs: MessageDialog[];
   gameEnd: GameEnd | null;
+  /** the games whose Defeat was shown early, with how you went out ("You conceded on turn 5."): the server's summary
+   * replaces it while it shows, and isn't shown after; the prompt bar says it, with Leave table */
+  endedEarly: Record<string, string>;
   userRequests: UserRequestMessage[];
   /** the game whose chat shows its requests (the side panel's), so they don't also come up as a dialog */
   requestsInChat: string | null;
@@ -85,6 +90,7 @@ export const useApp = create<AppState & AppActions>()((set) => ({
   notices: [],
   messageDialogs: [],
   gameEnd: null,
+  endedEarly: {},
   userRequests: [],
   requestsInChat: null,
   reconnectOffer: null,
@@ -108,7 +114,14 @@ export const useApp = create<AppState & AppActions>()((set) => ({
   showMessage: (title, message) =>
     set((state) => ({ messageDialogs: [...state.messageDialogs, { id: nextId++, title, message }] })),
   closeMessage: (id) => set((state) => ({ messageDialogs: state.messageDialogs.filter((m) => m.id !== id) })),
-  showGameEnd: (gameEnd) => set({ gameEnd }),
+  showGameEnd: (gameEnd) =>
+    set((s) => ({
+      gameEnd,
+      endedEarly:
+        gameEnd.early && gameEnd.gameId
+          ? { ...s.endedEarly, [gameEnd.gameId]: gameEnd.view.gameInfo }
+          : s.endedEarly,
+    })),
   closeGameEnd: () => set({ gameEnd: null }),
   pushUserRequest: (request) => set((state) => ({ userRequests: [...state.userRequests, request] })),
   dropUserRequest: (request) =>

@@ -34,6 +34,7 @@ import {
   DropdownMenu,
   DropdownSeparator,
 } from '@/components/ui/menu';
+import { useApp } from '@/state/app';
 import { useGames, type GameSession } from '@/state/games';
 import { playerAction, sendBoolean, sendString } from './actions';
 import { RememberSwitch } from './ChoiceBanner';
@@ -66,9 +67,9 @@ const ANSWER_ICONS: Record<string, LucideIcon> = {
   'Close game': LogOut,
 };
 
-/** every answer on the right is the same size, so they line up whatever their label: icon · label · key */
+/** every answer on the right is at least the same size, so they line up; a long label (Leave table) widens it: icon · label · key */
 const ANSWER_SIZE =
-  'flex h-8 w-32 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold transition-colors';
+  'flex h-8 min-w-32 max-w-56 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold transition-colors';
 /** the quiet buttons at the left of the answers (pass modes, undo) */
 const UTILITY =
   'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors hover:bg-white/6';
@@ -120,15 +121,24 @@ export function PromptBar({
   const rawTone = promptTone(session.game, feedback);
   const tone: Tone = rawTone === 'combat' || rawTone === 'main' || rawTone === 'other' ? rawTone : 'idle';
   const isPlayer = session.mode === 'play';
+  // out of a game that goes on (you conceded, quit or lost in a free-for-all): any prompt left is stale, the bar says
+  // how you went out and offers only Leave table
+  const outLine = useApp((s) => (isPlayer ? s.endedEarly[session.gameId] : undefined));
+  const out = isPlayer && feedback?.mode !== 'END' && (!!me?.hasLeft || !!outLine);
 
+  // a game you watched closes by itself after a while; a game you played stays until you leave (Leave table)
   useEffect(() => {
-    if (feedback?.mode !== 'END') return;
+    if (feedback?.mode !== 'END' || isPlayer) return;
     const id = window.setTimeout(onCloseGame, AUTO_CLOSE_MS);
     return () => window.clearTimeout(id);
-  }, [feedback?.mode, feedback?.messageId, onCloseGame]);
+  }, [feedback?.mode, feedback?.messageId, onCloseGame, isPlayer]);
 
-  const buttons: PromptButtons | null = feedback ? promptButtons(session, feedback, me) : null;
-  const hidden = feedback ? answered === feedback.messageId : true;
+  const buttons: PromptButtons | null = out
+    ? { left: null, right: 'Close game', special: null, undo: false }
+    : feedback
+      ? promptButtons(session, feedback, me)
+      : null;
+  const hidden = out ? false : feedback ? answered === feedback.messageId : true;
   const answer = (fn: () => void) => {
     if (!feedback) return;
     setAnswered(feedback.messageId);
@@ -142,26 +152,30 @@ export function PromptBar({
       playSound('buttonCancel');
     });
   const right = () => {
-    if (feedback?.mode === 'END') return onCloseGame();
+    if (out || feedback?.mode === 'END') return onCloseGame();
     if (session.dialog?.kind === 'targetCards') useGames.getState().clearDialog(session.gameId);
     answer(() => sendBoolean(session.gameId, false));
   };
   const special = () => answer(() => sendString(session.gameId, 'special'));
   const undo = () => playerAction(session.gameId, 'UNDO');
 
-  const serverSecond = feedback ? secondaryText(session, feedback, me?.name ?? null) : null;
-  const second = serverSecond ?? promptInfo(session, buttons, me);
+  const serverSecond = feedback && !out ? secondaryText(session, feedback, me?.name ?? null) : null;
+  const second = out
+    ? 'The game goes on without you: watch the rest, or leave the table.'
+    : (serverSecond ?? promptInfo(session, buttons, me));
+  const message = out ? (outLine ?? 'You are out of the game.') : feedback?.message;
 
   // the obvious answer is gold (Keep over Mulligan too); its alternative is quiet
   const leftPrimary = !!buttons?.left && (!buttons.right || AFFIRMATIVE.has(buttons.left));
   const rightPrimary =
     !!buttons?.right &&
-    (feedback?.mode === 'SELECT' ||
+    (out ||
+      feedback?.mode === 'SELECT' ||
       feedback?.mode === 'END' ||
       (!buttons.left && buttons.right !== 'Cancel') ||
       (AFFIRMATIVE.has(buttons.right) && !leftPrimary));
   const confirm = buttons ? confirmSide(buttons) : null;
-  const priorityPass = feedback?.mode === 'SELECT' && buttons?.right === 'Done';
+  const priorityPass = !out && feedback?.mode === 'SELECT' && buttons?.right === 'Done';
   const stackSize = Object.keys(session.game?.stack ?? {}).length;
 
   // every button names its key: the confirm key (F2) for the affirmative, the pass key (Enter) to pass or close, Esc
@@ -174,7 +188,7 @@ export function PromptBar({
     ),
   );
   const keyFor = (label: string, side: 'left' | 'right'): { hint: string | null; key: string | null } => {
-    if (side === 'right' && (priorityPass || feedback?.mode === 'END'))
+    if (side === 'right' && (priorityPass || out || feedback?.mode === 'END'))
       return { hint: passHint(), key: null };
     if (confirm === side) return { hint: shortcutOf('confirm') ?? null, key: null };
     if (NEGATIVE.has(label)) return { hint: 'Esc', key: 'Escape' };
@@ -199,7 +213,9 @@ export function PromptBar({
           ? 'Resolve'
           : 'Pass'
         : buttons.right === 'Close game'
-          ? 'Close'
+          ? isPlayer
+            ? 'Leave table'
+            : 'Close'
           : buttons.right,
       icon: priorityPass ? ChevronsRight : (ANSWER_ICONS[buttons.right] ?? X),
       primary: rightPrimary,
@@ -229,7 +245,7 @@ export function PromptBar({
     };
     promptControls.pass = () => {
       if (hidden || !buttons || !buttons.right) return;
-      if (feedback?.mode === 'SELECT' || feedback?.mode === 'END') right();
+      if (out || feedback?.mode === 'SELECT' || feedback?.mode === 'END') right();
     };
     promptControls.undo = () => {
       if (buttons?.undo) undo();
@@ -245,7 +261,7 @@ export function PromptBar({
   });
 
   // out of the game (conceded, lost, left): nothing to pass any more, you only watch the rest
-  const canPass = isPlayer && !!me && !me.hasLeft && feedback?.mode !== 'END';
+  const canPass = isPlayer && !!me && !me.hasLeft && !out && feedback?.mode !== 'END';
   const passControl = canPass ? <PassModeControl gameId={session.gameId} me={me!} /> : null;
   const undoButton = buttons?.undo ? (
     <button type="button" className={UTILITY} onClick={undo}>
@@ -258,15 +274,19 @@ export function PromptBar({
   // auto-answer menu
   const ordered = [...answers].sort((x, y) => Number(x.primary) - Number(y.primary));
   const replies = [
-    ...(promptKey(session)
+    ...(!out && promptKey(session)
       ? [<RememberSwitch key="remember" gameId={session.gameId} session={session} size="min-w-32 px-2" />]
       : []),
     ...(specialAnswer ? [<AnswerButton key="special" answer={specialAnswer} />] : []),
-    ...ordered.map((a) => (
-      <AutoAnswerMenu key={a.side} session={session} side={a.side} onClick={a.onClick}>
-        <AnswerButton answer={a} />
-      </AutoAnswerMenu>
-    )),
+    ...ordered.map((a) =>
+      out ? (
+        <AnswerButton key={a.side} answer={a} />
+      ) : (
+        <AutoAnswerMenu key={a.side} session={session} side={a.side} onClick={a.onClick}>
+          <AnswerButton answer={a} />
+        </AutoAnswerMenu>
+      ),
+    ),
   ];
   const utilities = passControl || undoButton;
 
@@ -287,15 +307,15 @@ export function PromptBar({
         <div className="min-w-0 flex-1" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={feedback?.messageId ?? 'none'}
+              key={out ? 'out' : (feedback?.messageId ?? 'none')}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
               transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
             >
               <p className="text-[15px] leading-snug font-medium text-pretty text-fg">
-                {feedback ? (
-                  <RichText text={feedback.message} />
+                {message ? (
+                  <RichText text={message} />
                 ) : (
                   <span className="text-fg-muted">Waiting for the game…</span>
                 )}

@@ -48,6 +48,7 @@ import {
   stopReplay,
   stopWatching,
 } from './actions';
+import { showDefeat } from './earlyEnd';
 import { turnText } from './model';
 import { useRemember } from './remember';
 import { OpponentSwitch, type OpponentView } from './OpponentSwitch';
@@ -294,7 +295,10 @@ function PlayerMenu({
             title: 'Concede this game?',
             body: 'You will lose this game. The match continues.',
             action: 'Concede game',
-            run: () => playerAction(gameId, 'CONCEDE'),
+            run: () => {
+              playerAction(gameId, 'CONCEDE');
+              showDefeat(gameId, 'conceded');
+            },
           })
         }
       >
@@ -308,7 +312,10 @@ function PlayerMenu({
             title: 'Concede the match?',
             body: 'You will leave and lose the whole match.',
             action: 'Concede match',
-            run: () => quitMatch(gameId),
+            run: () => {
+              quitMatch(gameId);
+              showDefeat(gameId, 'quit');
+            },
           })
         }
       >
@@ -445,9 +452,17 @@ function RememberedAnswers({ gameId }: { gameId: string }) {
         <>
           <DropdownLabel>Click one to forget it</DropdownLabel>
           {rules.map((r) => (
-            <DropdownItem key={r.key} icon={<X />} onSelect={() => forget(gameId, r.key)}>
-              {r.about ? `${r.about}: ` : ''}
-              {r.question.replaceAll('{this}', r.about ?? 'it')} → <b>{r.label}</b>
+            <DropdownItem key={r.key} icon={<X />} wrap onSelect={() => forget(gameId, r.key)}>
+              {/* the whole question and answer, never cut short: wrapped to a readable width (a long word breaks
+                  too), the arrow held to the question's last word and the answer's first, never alone on a line */}
+              <span className="block max-w-[26rem] wrap-break-word">
+                <span className="text-fg-2">
+                  {r.about ? `${r.about}: ` : ''}
+                  {r.question.replaceAll('{this}', r.about ?? 'it')}
+                </span>
+                {' → '}
+                <b className="text-fg">{r.label}</b>
+              </span>
             </DropdownItem>
           ))}
         </>

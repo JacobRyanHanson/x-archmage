@@ -17,6 +17,7 @@ import { playerAction } from './actions';
 import { Battlefield } from './Battlefield';
 import type { TileContext } from './cards';
 import { CombatArrows } from './CombatArrows';
+import { showDefeat } from './earlyEnd';
 import { GameTopBar } from './GameTopBar';
 import { COLLAPSED_HEIGHT, Hand, HAND_HEIGHT_CSS } from './Hand';
 import { useGameHotkeys } from './hotkeys';
@@ -179,18 +180,15 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
     useGames.getState().close(session.gameId);
   }, [session.gameId, onClose]);
 
-  // a game you played ends in the Victory / Defeat window (END_GAME_INFO, GameEndDialog) instead of the prompt's
-  // Close: closing that window leaves the table (for the lobby, or the tournament's panel). Watching or a replay
-  // keeps the prompt's Close and its 8 s timer.
-  // Its window is this game's (END_GAME_INFO may come before or after the prompt's end); the next game's table,
-  // opened while it still shows, is left alone.
-  const ended = isPlayer && session.feedback?.mode === 'END';
-  const endShown = useApp((s) => s.gameEnd?.gameId === session.gameId);
-  const sawEnd = useRef(false);
+  // a game you played ends in the Victory / Defeat window (END_GAME_INFO, GameEndDialog); out of a game that goes on
+  // (a free-for-all you conceded or lost), Defeat shows at once (showDefeat). Closing it keeps the table: the
+  // prompt then says how it ended, with Leave table. Watching or a replay keeps the prompt's Close and its 8 s timer.
+  const lost = isPlayer && !!me?.hasLeft && session.feedback?.mode !== 'END';
   useEffect(() => {
-    if (endShown) sawEnd.current = true;
-    else if (sawEnd.current) close();
-  }, [endShown, close]);
+    if (lost) showDefeat(session.gameId, 'lost'); // nothing if Defeat showed already (Concede)
+  }, [lost, session.gameId]);
+  // out of the game (or conceding): a choice left open is stale, the prompt bar takes its place
+  const out = useApp((s) => isPlayer && (!!me?.hasLeft || !!s.endedEarly[session.gameId]));
 
   useGameHotkeys(session, me, chatInput);
   /** the arrows' reach: the table below the top bar, side panel included (stack items) */
@@ -336,14 +334,10 @@ export function GameTable({ session, onClose }: { session: GameSession; onClose:
               {/* what the game asks, a banner across the table just above your hand: it takes its own room (the boards
               make way, nothing is covered) */}
               {/* the server's choices are asked in it too; choosing cards keeps the prompt's own Done / Cancel */}
-              {session.dialog && session.dialog.kind !== 'targetCards' ? (
+              {session.dialog && session.dialog.kind !== 'targetCards' && !out ? (
                 <ChoiceBanner session={session} />
               ) : (
-                <PromptBar
-                  session={ended ? { ...session, feedback: null } : session}
-                  me={isPlayer ? me : null}
-                  onCloseGame={close}
-                />
+                <PromptBar session={session} me={isPlayer ? me : null} onCloseGame={close} />
               )}
               {/* your hand: always the table's bottom edge, at one height whatever the prompt shows */}
               <div

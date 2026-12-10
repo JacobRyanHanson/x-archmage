@@ -172,8 +172,11 @@ function onCallback(payload: CallbackPayload): void {
         ? payload.objectId
         : Object.values(open).find((g) => g.mode === 'play' && g.over)?.gameId;
       const log = (gameId && logs[gameId]) || [];
-      app.showGameEnd({ view: payload.data, log, gameId });
-      playSound(payload.data.won ? 'won' : 'lost'); // GameEndDialog
+      // a Defeat shown early (you conceded): the server's summary takes its place while it shows; once closed,
+      // the table's prompt tells the end instead
+      const early = !!gameId && !!app.endedEarly[gameId];
+      if (!early || app.gameEnd?.gameId === gameId) app.showGameEnd({ view: payload.data, log, gameId });
+      if (!early) playSound(payload.data.won ? 'won' : 'lost'); // GameEndDialog
       if (usePrefs.getState().gameLogAutoSave && log.length)
         saveGameLog(payload.data, log, app.username).catch((err: unknown) =>
           app.showMessage('Error writing gamelog', `Error while writing game log to file\n\n${String(err)}`),

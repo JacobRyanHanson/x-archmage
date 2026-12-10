@@ -62,6 +62,8 @@ function saveLog(end: GameEnd) {
   downloadText(`archmage_game_${stamp}.txt`, `${header}\n\n${lines.join('\n')}\n`);
 }
 
+const winsText = (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`;
+
 export function GameEndDialog() {
   const end = useApp((s) => s.gameEnd);
   const close = useApp((s) => s.closeGameEnd);
@@ -74,8 +76,9 @@ export function GameEndDialog() {
   const gameTime = timeTaken(view.startTime, view.endTime);
   const matchTime = timeTaken(view.matchView?.startTime, view.matchView?.endTime || view.endTime);
   const needed = Math.max(1, view.winsNeeded || 1);
-  // the server leaves GameEndView.loses unset (always 0): the other side of the score is the best opponent's wins
-  const theirs = Math.max(0, ...(view.players ?? []).filter((p) => p.name !== me).map((p) => p.wins ?? 0));
+  const players = view.players ?? [];
+  // the score: everyone's wins, most first (ties keep the server's order)
+  const listed = [...players].sort((a, b) => (b.wins ?? 0) - (a.wins ?? 0));
   const tintOf = (name: string) => (name === me ? mine : tintFor(name));
 
   return (
@@ -108,43 +111,15 @@ export function GameEndDialog() {
       }
     >
       <div className="flex flex-col gap-3">
-        {needed > 1 ? (
-          <section className="rounded-lg bg-bg-1/60 px-4 py-3 ring-1 ring-line" aria-label="Match">
-            <div className="flex items-center justify-between text-[10px] font-semibold tracking-[0.1em] text-fg-muted uppercase">
-              <span>Match</span>
-              <span>First to {needed} wins</span>
-            </div>
-            <div className="mt-1.5 flex items-center gap-3">
-              <span className="tabular text-2xl font-semibold text-fg">
-                {view.wins}
-                <span className="mx-1.5 text-fg-muted">–</span>
-                {theirs}
-              </span>
-              <span className="flex gap-1" aria-hidden>
-                {Array.from({ length: needed }, (_, i) => (
-                  <span
-                    key={i}
-                    className={clsx('size-2 rounded-full', i < view.wins ? 'bg-accent' : 'bg-white/12')}
-                  />
-                ))}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-fg-2">{view.matchInfo}</p>
-          </section>
-        ) : (
-          <p className="text-sm text-fg-2">{view.matchInfo}</p>
-        )}
+        {/* the match's score is the players' wins, listed by wins; what wins the match is in the line at the foot */}
+        {view.matchInfo ? <p className="text-sm text-fg-2">{view.matchInfo}</p> : null}
 
         <ul className="flex flex-col gap-1" aria-label="Players">
-          {(view.players ?? []).map((p) => (
+          {listed.map((p) => (
             <li key={p.playerId} className="flex items-center gap-3 rounded-md px-1 py-1">
               <EndAvatar player={p} isMe={p.name === me} tint={tintOf(p.name)} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{p.name}</span>
-              {needed > 1 ? (
-                <span className="tabular text-xs text-fg-muted">
-                  {p.wins} {p.wins === 1 ? 'win' : 'wins'}
-                </span>
-              ) : null}
+              {needed > 1 ? <span className="tabular text-xs text-fg-muted">{winsText(p.wins)}</span> : null}
               <span className="tabular w-16 text-right text-sm text-fg-2">
                 <span className="font-semibold text-fg">{p.life}</span> life
               </span>
@@ -158,9 +133,13 @@ export function GameEndDialog() {
           </p>
         ) : null}
 
-        {gameTime || matchTime ? (
+        {gameTime || needed > 1 ? (
           <p className="text-xs text-fg-muted">
-            {[gameTime && `Game ${gameTime}`, needed > 1 && matchTime && `Match ${matchTime}`]
+            {[
+              gameTime && `Game ${gameTime}`,
+              needed > 1 && matchTime && `Match ${matchTime}`,
+              needed > 1 && `First to ${needed} wins`,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </p>

@@ -122,6 +122,7 @@ const SCREENS: Record<string, string> = {
   'dlg-cards': 'Dialog — choose cards from your library',
   'game-end': 'End of game — you won (match continues)',
   'game-end-lost': 'End of game — you lost the match',
+  'game-end-ffa': 'End of game — free-for-all, you conceded (the game goes on)',
   'game-3p': 'Multiplayer — 3 players',
   'game-5p': 'Multiplayer — 5 players',
   'game-3p-quiet': 'Multiplayer — 3 players, main phase (no combat, empty stack)',
@@ -1096,25 +1097,33 @@ function usePreviewGameEnd(screen: string, session: PreviewSession | null) {
   useEffect(() => {
     const matchWon = screen === 'pop-end-match';
     if ((!screen.startsWith('game-end') && !matchWon) || !session?.game) return;
-    const won = screen !== 'game-end-lost';
+    const ffa = screen === 'game-end-ffa';
+    const won = screen !== 'game-end-lost' && !ffa;
     const [me, opp] = session.game.players;
     const end = Date.now();
+    // a four-player free-for-all, two games in: two players on a win each
+    const others = ffa
+      ? [
+          { ...opp!, life: 31, wins: 1 },
+          { ...opp!, playerId: 'preview-p3', name: 'Computer 3', life: 18, wins: 1 },
+          { ...opp!, playerId: 'preview-p4', name: 'Computer 4', life: 7, wins: 0 },
+        ]
+      : [{ ...opp!, life: won ? 0 : 9, wins: won ? 0 : 2 }];
     useApp.getState().showGameEnd({
       view: {
         clientPlayer: me!,
-        players: [
-          { ...me!, life: won ? 14 : 0, wins: matchWon ? 2 : won ? 1 : 0 },
-          { ...opp!, life: won ? 0 : 9, wins: won ? 0 : 2 },
-        ],
+        players: [{ ...me!, life: ffa ? 20 : won ? 14 : 0, wins: matchWon ? 2 : won ? 1 : 0 }, ...others],
         startTime: String(end - 23 * 60000),
         endTime: String(end),
-        gameInfo: `You ${won ? 'won' : 'lost'} the game on turn 9.`,
-        matchInfo: matchWon
-          ? 'You won the match!'
-          : won
-            ? 'You need one more win to win the match.'
-            : `${opp!.name} won the match!`,
-        additionalInfo: won ? '' : 'You run out of time. ',
+        gameInfo: ffa ? 'You conceded on turn 9.' : `You ${won ? 'won' : 'lost'} the game on turn 9.`,
+        matchInfo: ffa
+          ? ''
+          : matchWon
+            ? 'You won the match!'
+            : won
+              ? 'You need one more win to win the match.'
+              : `${opp!.name} won the match!`,
+        additionalInfo: won || ffa ? '' : 'You run out of time. ',
         won,
         matchView: {
           tableId: 'preview',
