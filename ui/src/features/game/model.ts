@@ -219,7 +219,9 @@ function identity(permanent: PermanentView, combatIds: Set<string>, m: Marks, at
     permanent.loyalty,
     permanent.defense,
     permanent.damage ?? 0,
-    permanent.summoningSickness,
+    // the engine marks every permanent that came this turn, lands too; it only matters for a creature, so a land
+    // just played joins its stack at once
+    permanent.summoningSickness && has(permanent, 'CREATURE'),
     permanent.flipped,
     permanent.transformed,
     permanent.controlled,

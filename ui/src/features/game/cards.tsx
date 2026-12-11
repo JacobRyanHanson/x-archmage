@@ -146,7 +146,7 @@ export function CounterPills({
 }: {
   counters: CounterView[] | null | undefined;
   className?: string;
-  /** a size down from the P/T badge (on a permanent, where they sit over it) */
+  /** a size down from the P/T badge (on a permanent, where they sit over it), each counter just its number */
   small?: boolean;
   /** which side the pills line up on (a permanent's are on its right, over its P/T) */
   align?: 'start' | 'end';
@@ -162,7 +162,10 @@ export function CounterPills({
       ? `+${c.count}/+${c.count}`
       : c.name === '-1/-1'
         ? `−${c.count}/−${c.count}`
-        : `${c.count} ${c.name}`;
+        : // on a card just the number (the hover names it); written out in the Inspector
+          small
+          ? `${c.count}`
+          : `${c.count} ${c.name}`;
   return (
     <div
       className={clsx(

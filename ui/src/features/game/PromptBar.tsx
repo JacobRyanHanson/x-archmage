@@ -15,8 +15,10 @@ import {
   CircleSlash,
   FastForward,
   LogOut,
+  Shield,
   Shuffle,
   Undo2,
+  Swords,
   X,
   Zap,
   type LucideIcon,
@@ -179,6 +181,8 @@ export function PromptBar({
   const confirm = buttons ? confirmSide(buttons) : null;
   const priorityPass = !out && feedback?.mode === 'SELECT' && buttons?.right === 'Done';
   const stackSize = Object.keys(session.game?.stack ?? {}).length;
+  // declaring attackers or blockers, Done confirms them (or none): it is no pass
+  const declaring = priorityPass ? declareStep(session) : null;
 
   // every button names its key: the confirm key (F2) for the affirmative, the pass key (Enter) to pass or close, Esc
   // for No/Cancel, else a letter that no table key (Preferences → Hotkeys) uses
@@ -209,16 +213,18 @@ export function PromptBar({
   if (buttons?.right)
     answers.push({
       side: 'right',
-      label: priorityPass
-        ? stackSize
-          ? 'Resolve'
-          : 'Pass'
-        : buttons.right === 'Close game'
-          ? isPlayer
-            ? 'Leave table'
-            : 'Close'
-          : buttons.right,
-      icon: priorityPass ? ChevronsRight : (ANSWER_ICONS[buttons.right] ?? X),
+      label: declaring
+        ? declaring.label
+        : priorityPass
+          ? stackSize
+            ? 'Resolve'
+            : 'Pass'
+          : buttons.right === 'Close game'
+            ? isPlayer
+              ? 'Leave table'
+              : 'Close'
+            : buttons.right,
+      icon: declaring ? declaring.icon : priorityPass ? ChevronsRight : (ANSWER_ICONS[buttons.right] ?? X),
       primary: rightPrimary,
       ...keyFor(buttons.right, 'right'),
       onClick: right,
@@ -372,6 +378,20 @@ export function PromptBar({
       </div>
     </section>
   );
+}
+
+/**
+ * The declare-attackers or declare-blockers step's Done (HumanPlayer's "Select attackers" / "Select blockers", whose
+ * options name the possible ones): it confirms what is declared, so it says so.
+ */
+function declareStep(session: GameSession): { label: string; icon: LucideIcon } | null {
+  const options = session.options ?? {};
+  const declared = (side: 'attackers' | 'blockers') =>
+    (session.game?.combat ?? []).some((group) => Object.keys(group[side] ?? {}).length > 0);
+  if (options.possibleAttackers)
+    return { label: declared('attackers') ? 'Attack' : 'No attack', icon: Swords };
+  if (options.possibleBlockers) return { label: declared('blockers') ? 'Block' : 'No blocks', icon: Shield };
+  return null;
 }
 
 /** the greyed-out Pass shown while there is nothing to answer */

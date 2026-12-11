@@ -131,6 +131,18 @@ describe('battlefieldRows', () => {
     expect(rows.other.map((g) => g.top.name)).toEqual(['Sol Ring']);
   });
 
+  it('stacks a land played this turn with its copies (summoning sickness only parts creatures)', () => {
+    const s = base();
+    const me = s.game!.players[0]!;
+    const marks = highlighting({ ...s, showPlayable: false }).marks;
+    const all = Object.values(me.battlefield);
+    const fresh = Object.fromEntries(
+      all.map((p, i) => [p.id, p.name === 'Forest' && i % 2 ? { ...p, summoningSickness: true } : p]),
+    );
+    const forests = battlefieldRows(fresh, marks, new Set()).lands.filter((g) => g.top.name === 'Forest');
+    expect(forests).toHaveLength(1);
+  });
+
   it("keeps a stack's key as its cards tap, its untapped copies in front", () => {
     const s = base();
     const me = s.game!.players[0]!;
