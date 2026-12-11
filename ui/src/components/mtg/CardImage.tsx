@@ -111,6 +111,13 @@ function useDeviceSize(enabled: boolean) {
 }
 
 /**
+ * The last image each printing loaded, by its base url and border: a card that mounts again (a new copy in a stack, a
+ * card moved to another zone) shows it at once while its own size is measured and loads, instead of its typeset
+ * fallback and a fade.
+ */
+const lastLoaded = new Map<string, string>();
+
+/**
  * A card image with a typeset fallback (shown while loading or when Scryfall has no art), so the table
  * never shows broken images.
  */
@@ -175,14 +182,22 @@ export const CardImage = memo(function CardImage({
   // the same card at a new size keeps showing the old size until the new one is ready
   const [result, setResult] = useState<{ src: string; id: string | null; ok: boolean } | null>(null);
   const state = result?.src === src ? (result.ok ? 'ok' : 'error') : 'loading';
-  const previous = state === 'loading' && result?.ok && result.id === id ? result.src : null;
+  const known = id ? `${id}|${borderless}` : null;
+  const previous =
+    state !== 'loading'
+      ? null
+      : result?.ok && result.id === id
+        ? result.src
+        : known
+          ? (lastLoaded.get(known) ?? null)
+          : null;
   const shownOk = state === 'ok' || previous !== null;
   const positioned = /(^|\s)(absolute|fixed)(\s|$)/.test(className ?? '');
-  const imageClass = (visible: boolean) =>
+  const imageClass = (visible: boolean, resampled: boolean) =>
     clsx(
       'absolute object-cover',
       // a resampled card is cut to its box already; a scan as it is drops its border by overflowing the box
-      sized || !borderless ? 'inset-0 size-full' : '-top-[3.5%] -left-[5%] h-[107%] w-[110%] max-w-none',
+      resampled || !borderless ? 'inset-0 size-full' : '-top-[3.5%] -left-[5%] h-[107%] w-[110%] max-w-none',
       visible ? 'opacity-100' : 'opacity-0',
     );
   return (
@@ -197,7 +212,13 @@ export const CardImage = memo(function CardImage({
         ? (fallback ?? (card ? <CardFallback card={card} compact={version === 'art_crop'} /> : null))
         : null}
       {previous ? (
-        <img key={previous} src={previous} alt="" draggable={false} className={imageClass(true)} />
+        <img
+          key={previous}
+          src={previous}
+          alt=""
+          draggable={false}
+          className={imageClass(true, previous.includes('&w='))}
+        />
       ) : null}
       {src ? (
         <img
@@ -211,10 +232,13 @@ export const CardImage = memo(function CardImage({
           fetchPriority={priority ?? 'auto'}
           ref={cancelWhenGone}
           decoding="async"
-          onLoad={() => setResult({ src, id, ok: true })}
+          onLoad={() => {
+            if (known) lastLoaded.set(known, src);
+            setResult({ src, id, ok: true });
+          }}
           onError={() => setResult({ src, id, ok: false })}
           className={clsx(
-            imageClass(state === 'ok'),
+            imageClass(state === 'ok', sized),
             // the first image fades in; a new size of the same card swaps in at once
             !previous && 'transition-opacity duration-300',
           )}
