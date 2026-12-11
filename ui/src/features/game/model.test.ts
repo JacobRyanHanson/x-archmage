@@ -10,6 +10,7 @@ import {
   promptButtons,
   seating,
   showsPT,
+  shownPT,
 } from './model';
 
 const base = (): GameSession => previewGame();
@@ -234,5 +235,19 @@ describe('showsPT (CardView.showPT)', () => {
     expect(showsPT({ cardTypes: ['ARTIFACT'], subTypes: ['VEHICLE'] } as never)).toBe(true);
     expect(showsPT({ cardTypes: ['LAND'], subTypes: ['ISLAND'] } as never)).toBe(false);
     expect(showsPT({ cardTypes: ['ENCHANTMENT'], subTypes: [] } as never)).toBe(false);
+  });
+});
+
+describe('shownPT', () => {
+  it('takes damage marked off the toughness, as the board shows it', () => {
+    expect(shownPT({ power: '3', toughness: '3' }, 1)).toEqual({ power: '3', toughness: '2', damaged: true });
+    expect(shownPT({ power: '3', toughness: '3' })).toEqual({ power: '3', toughness: '3', damaged: false });
+  });
+  it('leaves a toughness it cannot count as it is', () => {
+    expect(shownPT({ power: '*', toughness: '*' }, 2)).toEqual({
+      power: '*',
+      toughness: '*',
+      damaged: false,
+    });
   });
 });

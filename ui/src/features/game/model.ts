@@ -523,6 +523,26 @@ export function showsPT(card: Pick<CardView, 'cardTypes' | 'subTypes'>): boolean
   );
 }
 
+/** the counters that change P/T (already counted in it, so a permanent's tile doesn't show them) */
+export const PT_COUNTERS: readonly string[] = ['+1/+1', '-1/-1'];
+
+/**
+ * P/T as the board shows it: damage marked this turn comes off the toughness (3/3 with 1 damage reads 3/2), so the
+ * badge, its tooltip and the Inspector agree. `damaged` says whether it did.
+ */
+export function shownPT(
+  card: Pick<CardView, 'power' | 'toughness'>,
+  damage = 0,
+): { power: string; toughness: string; damaged: boolean } {
+  const toughness = card.toughness == null || card.toughness === '' ? NaN : Number(card.toughness);
+  const damaged = damage > 0 && Number.isFinite(toughness);
+  return {
+    power: card.power ?? '',
+    toughness: damaged ? String(toughness - damage) : (card.toughness ?? ''),
+    damaged,
+  };
+}
+
 /** a card's own words, for a search: name, types and rules (an ability's text), lower-cased */
 export const cardSearchText = (card: CardView): string =>
   [card.name, ...(card.cardTypes ?? []), ...(card.subTypes ?? []), ...(card.rules ?? [])]

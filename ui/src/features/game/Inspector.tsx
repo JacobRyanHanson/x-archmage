@@ -27,7 +27,7 @@ import { useTypeLine } from '@/components/mtg/typeLine';
 import { shortcutOf } from '@/state/hotkeys';
 import { Tooltip } from '@/components/ui/primitives';
 import { CounterPills } from './cards';
-import { findCard, showsPT } from './model';
+import { findCard, PT_COUNTERS, showsPT, shownPT } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';
 
@@ -392,23 +392,34 @@ function FlipButton({
 
 function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<PermanentView> }) {
   // label in the list, value shown, and the term + explanation for the hint panel
-  // `extra` sits to the right of the value: the counters modifying it
+  // each label explains itself on hover (the dotted underline); `extra` sits to the right of the value: the counters
+  // modifying it. A flag (Token, Copy) is a label with no value.
   const facts: { label: string; value: string; term: string; help: string; extra?: ReactNode }[] = [];
   const add = (label: string, value: string, term: string, help: string, extra?: ReactNode) =>
     facts.push({ label, value, term, help, extra });
-  const counters = card.counters ?? [];
-  const ptCounters = counters.filter((c) => c.name === '+1/+1' || c.name === '-1/-1');
+  const flag = (label: string, help: string) => add(label, '', label, help);
+  // loyalty and defense have rows of their own
+  const counters = (card.counters ?? []).filter(
+    (c) => c.count > 0 && c.name !== 'loyalty' && c.name !== 'defense',
+  );
+  const ptCounters = counters.filter((c) => PT_COUNTERS.includes(c.name));
   const otherCounters = counters.filter((c) => !ptCounters.includes(c));
   const pills = (list: typeof counters) =>
     list.length ? <CounterPills counters={list} max={Infinity} className="!flex-row flex-wrap" /> : undefined;
-  if (showsPT(card))
+  if (showsPT(card)) {
+    // as the board's badge shows it: damage marked comes off the toughness
+    const shown = shownPT(card, permanent.damage ?? 0);
+    const pt = `${shown.power}/${shown.toughness}`;
     add(
       'P/T',
-      `${card.power}/${card.toughness}`,
+      pt,
       'Power / Toughness',
-      `Power is the combat damage it deals; toughness is how much damage destroys it. Currently ${card.power}/${card.toughness}.`,
-      pills(ptCounters),
+      `Power is the combat damage it deals; toughness is how much damage destroys it. Currently ${pt}` +
+        (shown.damaged
+          ? `: toughness ${card.toughness} less ${permanent.damage} damage marked this turn.`
+          : '.'),
     );
+  }
   if (card.loyalty) add('Loyalty', card.loyalty, 'Loyalty', KEYWORDS.loyalty ?? '');
   if (card.defense)
     add('Defense', card.defense, 'Defense', 'A battle is defeated when its last defense counter is removed.');
@@ -419,6 +430,18 @@ function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<Per
       'Damage',
       'Damage marked this turn. It wears off in the cleanup step.',
     );
+  // a row of its own, as damage has: the +1/+1 and -1/-1 counters netted (+2/+2, −1/−1), then any others as pills;
+  // the tooltip lists them all
+  if (counters.length) {
+    const net = ptCounters.reduce((sum, c) => sum + (c.name === '+1/+1' ? c.count : -c.count), 0);
+    add(
+      'Counters',
+      net ? (net > 0 ? `+${net}/+${net}` : `−${-net}/−${-net}`) : '',
+      'Counters',
+      counters.map((c) => `${c.count} ${c.name} counter${c.count > 1 ? 's' : ''}.`).join(' '),
+      pills(otherCounters),
+    );
+  }
   if (permanent.nameController && permanent.nameOwner && permanent.nameController !== permanent.nameOwner)
     add(
       'Controller',
@@ -426,14 +449,12 @@ function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<Per
       'Controller',
       'The controller uses it now; it returns to its owner if it leaves the battlefield.',
     );
-  if (permanent.tapped) add('State', 'Tapped', 'Tapped', KEYWORDS.tapped ?? '');
+  if (permanent.tapped) flag('Tapped', KEYWORDS.tapped ?? '');
   if (permanent.summoningSickness && (card.cardTypes ?? []).includes('CREATURE'))
-    add('', 'Summoning sick', 'Summoning sick', KEYWORDS['summoning sick'] ?? '');
-  if (card.isToken) add('', 'Token', 'Token', KEYWORDS.token ?? '');
+    flag('Summoning sick', KEYWORDS['summoning sick'] ?? '');
+  if (card.isToken) flag('Token', KEYWORDS.token ?? '');
   if (permanent.copy)
-    add('', 'Copy', 'Copy', 'A copy of another object: it has the copied values, not its own printed ones.');
-  const otherPills = pills(otherCounters);
-  if (otherPills) facts.push({ label: 'Counters', value: '', term: '', help: '', extra: otherPills });
+    flag('Copy', 'A copy of another object: it has the copied values, not its own printed ones.');
   if (!facts.length) return null;
   return (
     <div className="mt-2.5 border-t border-line pt-2.5">
@@ -441,13 +462,17 @@ function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<Per
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
           {facts.map((fact, i) => (
             <div key={i} className="contents">
-              <dt className="text-fg-muted">{fact.label}</dt>
-              <dd className="tabular flex min-w-0 items-center gap-2 text-fg-2">
-                {fact.value ? (
+              <dt className="text-fg-muted">
+                {fact.help ? (
                   <Term title={fact.term} help={fact.help}>
-                    {fact.value}
+                    {fact.label}
                   </Term>
-                ) : null}
+                ) : (
+                  fact.label
+                )}
+              </dt>
+              <dd className="tabular flex min-w-0 items-center gap-2 text-fg-2">
+                {fact.value || null}
                 {fact.extra}
               </dd>
             </div>

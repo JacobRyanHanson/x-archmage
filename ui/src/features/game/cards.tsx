@@ -4,15 +4,27 @@
  */
 import clsx from 'clsx';
 import {
+  Anvil,
+  ArrowUpFromLine,
   Check,
   CircleDashed,
   Coins,
   Copy,
   Crosshair,
+  Eye,
+  Feather,
+  Footprints,
+  HeartPulse,
   Moon,
   Shield,
+  ShieldAlert,
+  ShieldBan,
+  ShieldHalf,
+  Skull,
   Sparkles,
+  Sword,
   Swords,
+  Users,
   Zap,
 } from 'lucide-react';
 import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
@@ -34,7 +46,8 @@ import {
   shownMembers,
   tileSizeVars,
 } from './layout';
-import { showsPT, type Marks, type PermanentGroup } from './model';
+import { colorOf, keywordsOf, type KeywordKey } from './keywords';
+import { PT_COUNTERS, showsPT, shownPT, type Marks, type PermanentGroup } from './model';
 
 /* ------------------------------------------------------------------ shared */
 
@@ -132,7 +145,11 @@ export function CounterPills({
   const shown = list.length > max + 1 ? list.slice(0, max) : list;
   const rest = list.slice(shown.length);
   const label = (c: CounterView) =>
-    c.name === '+1/+1' ? `+${c.count}` : c.name === '-1/-1' ? `−${c.count}` : `${c.count} ${c.name}`;
+    c.name === '+1/+1'
+      ? `+${c.count}/+${c.count}`
+      : c.name === '-1/-1'
+        ? `−${c.count}/−${c.count}`
+        : `${c.count} ${c.name}`;
   return (
     <div
       className={clsx(
@@ -198,20 +215,21 @@ function StatBadge({ card, damage = 0 }: { card: CardView; damage?: number }) {
           : 'text-danger';
     const changed =
       basePower != null && baseToughness != null && (power !== basePower || toughness !== baseToughness);
+    const shown = shownPT(card, damage);
     const help = [
-      `Power ${card.power} / toughness ${card.toughness}`,
+      `Power ${shown.power} / toughness ${shown.toughness}`,
+      shown.damaged ? `toughness ${card.toughness} less ${damage} damage marked` : null,
       changed ? `printed ${basePower}/${baseToughness}` : null,
-      damage > 0 ? `${damage} damage marked` : null,
     ]
       .filter(Boolean)
       .join(' · ');
     return (
       <Tooltip title="Power / Toughness" content={help}>
         <span className="tabular flex items-center rounded-[5px] bg-bg-0/90 px-1.5 text-[12px] leading-[18px] font-bold shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong">
-          <span className={tone(power, basePower)}>{card.power}</span>
+          <span className={tone(power, basePower)}>{shown.power}</span>
           <span className="px-px text-fg-muted">/</span>
-          <span className={damage > 0 ? 'text-danger' : tone(toughness, baseToughness)}>
-            {damage > 0 && toughness != null ? toughness - damage : card.toughness}
+          <span className={shown.damaged ? 'text-danger' : tone(toughness, baseToughness)}>
+            {shown.toughness}
           </span>
         </span>
       </Tooltip>
@@ -451,34 +469,26 @@ function PermanentFace({
       {sick && !attacking && !blocking ? <SickVeil /> : null}
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
-      {card.isToken ? (
-        <span className="board-overlay absolute top-1 left-1 z-20">
-          <TokenChip />
-        </span>
-      ) : null}
+      {/* down the left edge: the token mark, then the keywords it has right now (bare copies show neither twice) */}
+      <KeywordColumn card={card} keywords={!bare} />
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
           above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
           cross axis over: items-start is the bottom.) */}
       <span className="board-overlay pointer-events-none absolute inset-x-1 bottom-1 z-20 flex flex-row-reverse flex-wrap-reverse items-start gap-0.5 *:pointer-events-auto">
         {/* a tapped copy's ×N over its P/T: only that end of it shows beside the stack's front card */}
-        {/* bottom up: P/T, then counters, then damage marked this turn (whichever are there, each just above the
-            last) */}
+        {/* bottom up: P/T, then the counters other than +1/+1 and -1/-1 (those, and damage, are in the P/T itself;
+            the Inspector spells them out) */}
         <span className="flex min-w-0 shrink-0 flex-col items-end gap-0.5">
           {lyingCount ? <CountChip count={lyingCount} tapped /> : null}
-          {!bare && (card.damage ?? 0) > 0 ? (
-            <Tooltip
-              title="Damage"
-              content={`${card.damage} damage marked this turn. It wears off in the cleanup step.`}
-            >
-              <span className="tabular rounded-[4px] bg-danger px-1 text-[10.5px] leading-[15px] font-bold text-bg-0 shadow-[0_1px_4px_rgb(0_0_0/0.7)]">
-                −{card.damage}
-              </span>
-            </Tooltip>
-          ) : null}
           {bare ? null : (
             <>
-              <CounterPills counters={card.counters} align="end" small className="max-w-full" />
+              <CounterPills
+                counters={card.counters?.filter((c) => !PT_COUNTERS.includes(c.name))}
+                align="end"
+                small
+                className="max-w-full"
+              />
               <StatBadge card={card} damage={card.damage} />
             </>
           )}
@@ -525,18 +535,76 @@ function SickVeil() {
 }
 
 /** same height, corner and colours as the P/T badge, so the bottom strip reads as one set */
-const chip =
-  'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
-const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
+const chipShape = 'flex items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)]';
+const chip = clsx(chipShape, 'size-[18px] [&>svg]:size-3');
+const quietLook = 'bg-bg-0/90 text-fg ring-1 ring-line-strong';
+const quiet = clsx(chip, quietLook);
+/** a keyword's: a size down from the status chips, so a long list stays in a column or two */
+const keywordChip = clsx(chipShape, 'h-4 min-w-4 [&>svg]:size-[11px]');
 
-/** a token's mark: the card's top left corner */
-function TokenChip() {
+const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
+  flying: <Feather />,
+  menace: <Users />,
+  trample: <Footprints />,
+  reach: <ArrowUpFromLine />,
+  'first strike': <Sword />,
+  'double strike': <Swords />,
+  deathtouch: <Skull />,
+  lifelink: <HeartPulse />,
+  vigilance: <Eye />,
+  hexproof: <ShieldBan />,
+  ward: <ShieldAlert />,
+  protection: <ShieldHalf />,
+  indestructible: <Anvil />,
+};
+
+/** protection or hexproof from a colour: the icon in that colour, on the usual dark chip */
+const COLOR_ICON = {
+  W: 'text-mtg-w',
+  U: 'text-mtg-u',
+  B: 'text-mtg-b',
+  R: 'text-mtg-r',
+  G: 'text-mtg-g',
+} as const;
+
+/**
+ * The card's left edge, top down: a token's mark, then the evergreen keywords it has now (keywordsOf reads them from
+ * the permanent's current rules, so gained and lost abilities show as they happen). Protection or hexproof from a
+ * colour has its icon in that colour; ward shows its mana cost. A long list wraps into more columns rather than run
+ * into the bottom strip.
+ */
+function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; keywords: boolean }) {
+  const keywords = withKeywords ? keywordsOf(card.rules) : [];
+  if (!card.isToken && !keywords.length) return null;
   return (
-    <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-      <span className={quiet}>
-        <Coins />
-      </span>
-    </Tooltip>
+    <span className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100%-1.75rem)] flex-col flex-wrap items-start gap-0.5">
+      {card.isToken ? (
+        <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
+          <span className={quiet}>
+            <Coins />
+          </span>
+        </Tooltip>
+      ) : null}
+      {keywords.map((k) => {
+        const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
+        const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
+        return (
+          <Tooltip key={k.text} title={k.text} content={KEYWORDS[k.key] ?? ''}>
+            <span
+              className={clsx(
+                keywordChip,
+                quietLook,
+                color && COLOR_ICON[color],
+                wardCost && 'gap-px px-[3px] text-[10px] leading-none font-bold tabular-nums',
+              )}
+            >
+              {KEYWORD_ICONS[k.key]}
+              {wardCost}
+            </span>
+          </Tooltip>
+        );
+      })}
+    </span>
   );
 }
 

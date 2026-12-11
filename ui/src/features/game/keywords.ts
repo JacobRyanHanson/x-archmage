@@ -1,0 +1,99 @@
+/**
+ * The evergreen keywords a permanent has right now, for the icons down its left edge. Read from the rules the server
+ * sends for the permanent as it is (PermanentView.rules: its current abilities, gained ones included and lost ones
+ * gone), never from the printed card, so the icons follow the game.
+ *
+ * Only keyword lines count: "Flying, vigilance" or "Protection from red" give icons; "Equipped creature has flying"
+ * (on the Equipment) or "As long as …, it has flying" (a condition) don't, as the permanent doesn't have them by that.
+ */
+
+export type KeywordKey =
+  | 'flying'
+  | 'first strike'
+  | 'double strike'
+  | 'deathtouch'
+  | 'lifelink'
+  | 'vigilance'
+  | 'trample'
+  | 'reach'
+  | 'menace'
+  | 'hexproof'
+  | 'indestructible'
+  | 'protection'
+  | 'ward';
+
+export interface Keyword {
+  key: KeywordKey;
+  /** as the card says it: "Protection from red", "Ward {2}" */
+  text: string;
+  /** what follows "from" or "ward": "red", "{2}", "Pay 3 life" */
+  detail?: string;
+}
+
+/** in the order the icons stand, top down: evasion, then combat, then what keeps it alive */
+const PATTERNS: [KeywordKey, RegExp][] = [
+  ['flying', /^flying$/],
+  ['menace', /^menace$/],
+  ['trample', /^trample(?: over planeswalkers)?$/],
+  ['reach', /^reach$/],
+  ['first strike', /^first strike$/],
+  ['double strike', /^double strike$/],
+  ['deathtouch', /^deathtouch$/],
+  ['lifelink', /^lifelink$/],
+  ['vigilance', /^vigilance$/],
+  ['hexproof', /^hexproof(?: from (.+))?$/],
+  ['ward', /^ward\s*(?:[—–-]\s*)?(.+)$/],
+  ['protection', /^protection from (.+)$/],
+  ['indestructible', /^indestructible$/],
+];
+
+const RANK = new Map(PATTERNS.map(([key], i) => [key, i]));
+
+/** a rule's words without markup or reminder text: "Trample <i>(This creature …)</i>" → "Trample" */
+const plain = (rule: string) =>
+  rule
+    .replace(/<[^>]*>/g, '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\.$/, '');
+
+export function keywordsOf(rules: readonly string[] | null | undefined): Keyword[] {
+  const found: Keyword[] = [];
+  const seen = new Set<string>();
+  for (const rule of rules ?? []) {
+    // "Flying, first strike" is one line; "protection from white, from blue" goes on with "from"
+    const parts: string[] = [];
+    for (const part of plain(rule).split(/\s*[,;]\s*/))
+      if (/^(and )?from /i.test(part) && parts.length)
+        parts.push(parts.at(-1)!.replace(/ from .*/i, ` ${part}`));
+      else parts.push(part);
+    for (const part of parts) {
+      const lower = part.toLowerCase();
+      for (const [key, pattern] of PATTERNS) {
+        const match = pattern.exec(lower);
+        if (!match) continue;
+        const text = part.charAt(0).toUpperCase() + part.slice(1);
+        // one icon per keyword, but each protection and each ward is its own
+        const id = key === 'protection' || key === 'ward' || key === 'hexproof' ? lower : key;
+        if (!seen.has(id)) {
+          seen.add(id);
+          const detail = match[1] ? part.slice(part.length - match[1].length).trim() : undefined;
+          found.push({ key, text, ...(detail ? { detail } : {}) });
+        }
+        break;
+      }
+    }
+  }
+  // double strike says first strike already
+  const shown = found.some((k) => k.key === 'double strike')
+    ? found.filter((k) => k.key !== 'first strike')
+    : found;
+  return shown.sort((a, b) => RANK.get(a.key)! - RANK.get(b.key)!);
+}
+
+/** the colour a protection or hexproof is from, when it is one: "red" → R */
+export function colorOf(detail: string | undefined): 'W' | 'U' | 'B' | 'R' | 'G' | null {
+  const colors = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const;
+  return detail ? (colors[detail.toLowerCase() as keyof typeof colors] ?? null) : null;
+}

@@ -195,6 +195,18 @@ function stacksBoard(): PermanentView[] {
       damage: 2,
       counters: [{ name: '+1/+1', count: 2, description: '' }] as never,
     }),
+    // every keyword icon down the left edge, all gained (the printed Bears has none): the icons read the
+    // permanent's current rules; protection and hexproof from a colour take its colour, ward shows its cost
+    permanent('Grizzly Bears', {
+      rules: [
+        'Flying, menace, trample, reach',
+        'Double strike, deathtouch, lifelink, vigilance',
+        'Hexproof from blue',
+        'Ward {2}',
+        'Protection from red',
+        'Indestructible',
+      ],
+    }),
     ...many('Sol Ring', 3, (i) => ({ isToken: true, tapped: i === 0 })),
     ...many('Mountain', 5, (i) => ({ tapped: i >= 3 })),
     ...many('Swamp', 3, (i) => ({ tapped: i === 0 })),

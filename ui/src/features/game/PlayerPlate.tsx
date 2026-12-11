@@ -70,6 +70,7 @@ export const PlayerPlate = memo(function PlayerPlate({
   const showZone = useTable((s) => s.showZone);
   // the zone opens in the side panel's Zones tab
   const open = (kind: ZoneKind) => showZone(`${kind}:${player.playerId}`);
+  const seesHand = !isMe && !!game.myPlayerId && !!game.watchedHands?.[player.name];
   const command = Object.fromEntries((player.commandList ?? []).map((o) => [String(o.id), o as never]));
 
   const face = (
@@ -135,7 +136,16 @@ export const PlayerPlate = memo(function PlayerPlate({
         icon={<Hand />}
         label="Hand"
         count={player.handCount}
-        why={isMe ? 'Your hand shows at the foot of the table' : "An opponent's hand is hidden from you"}
+        // a hand you're let see (watchedHands) opens in the Zones tab, as the graveyard does; a watcher's are in the
+        // hand strip instead
+        onClick={seesHand ? () => showZone(`hand:${player.name}`) : undefined}
+        why={
+          isMe
+            ? 'Your hand shows at the foot of the table'
+            : game.watchedHands?.[player.name]
+              ? 'Their hand shows at the foot of the table'
+              : "An opponent's hand is hidden from you"
+        }
       />
       <ZoneChip
         dense={dense}
