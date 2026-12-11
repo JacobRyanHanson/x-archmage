@@ -333,8 +333,15 @@ if [ "$SMOKE" = 1 ]; then
     else
         kill "$BRIDGE_PID"
     fi
-    for _ in $(seq 1 30); do [ -z "$(health)" ] && break; sleep 1; done
-    [ -z "$(health)" ] || die "smoke: the bridge did not stop"
+    # a first start builds the card database; on a slow runner (the Intel Mac) the bridge can still be at it, and
+    # finish that before it stops: give it time, then stop it hard (the smoke test is about starting)
+    for _ in $(seq 1 90); do [ -z "$(health)" ] && break; sleep 1; done
+    if [ -n "$(health)" ]; then
+        echo "smoke: the bridge was still busy 90s after being asked to stop; stopping it hard"
+        kill -9 "$BRIDGE_PID" 2> /dev/null || true
+        for _ in $(seq 1 10); do [ -z "$(health)" ] && break; sleep 1; done
+        [ -z "$(health)" ] || die "smoke: the bridge did not stop"
+    fi
     wait "$LAUNCHER_PID" 2> /dev/null || true
     echo "smoke test passed"
 fi
