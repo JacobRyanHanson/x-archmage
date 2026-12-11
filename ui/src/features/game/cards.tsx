@@ -681,8 +681,8 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
         >
           <div
             className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
-            // within the card (in the overlay's own lengths)
-            style={{ maxHeight: `calc((${height} - ${card.isToken ? 56 : 34}px) / var(--overlay-zoom, 1))` }}
+            // down to the card's bottom (the P/T is on the right), in the overlay's own lengths
+            style={{ maxHeight: `calc((${height} - ${card.isToken ? 30 : 8}px) / var(--overlay-zoom, 1))` }}
           >
             {items.slice(down).map((item) => (
               <Tooltip key={item.key} title={item.title} content={item.help}>
