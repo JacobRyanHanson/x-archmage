@@ -135,6 +135,8 @@ public abstract class GameImpl implements Game {
 
     protected GameState state;
     private transient GameStates bookmarkStates = new GameStates(); // undo/rollback bookmarks, separate from replay gameStates
+    // Archmage: each player's undo point from before they put a triggered ability on the stack (checkTriggered)
+    private transient Map<UUID, Integer> triggerUndoPoints = new HashMap<>();
     protected transient GameStates gameStates = new GameStates(); // replay history when saveGame is enabled
 
     // game states to allow player rollback
@@ -1073,6 +1075,7 @@ public abstract class GameImpl implements Game {
 
     private void clearAllBookmarks() {
         bookmarkStates.clear();
+        triggerUndoPoints.clear(); // Archmage
         for (Player player : getPlayers().values()) {
             player.setStoredBookmark(-1);
         }
@@ -1766,9 +1769,15 @@ public abstract class GameImpl implements Game {
         if (player != null) {
             int bookmark = player.getStoredBookmark();
             if (bookmark != -1) {
+                // Archmage: undoing a trigger's choices puts it back on the stack at once, to choose again
+                boolean trigger = Objects.equals(triggerUndoPoints.remove(playerId), bookmark);
                 player.restoreState(bookmark, "undo", this);
                 player.setStoredBookmark(-1);
                 fireUpdatePlayersEvent();
+                if (trigger) {
+                    // the player waits in priority: an answer with no action has the game check triggers again
+                    player.setResponseString(TRIGGER_UNDONE);
+                }
             }
         }
     }
@@ -2539,19 +2548,80 @@ public abstract class GameImpl implements Game {
                 if (abilities.isEmpty()) {
                     break;
                 }
+                int undoPoint = triggerUndoPoint(player); // Archmage
+                boolean placed = false;
                 if (abilities.size() == 1) {
                     state.removeTriggeredAbility(abilities.get(0));
-                    played |= player.triggerAbility(abilities.get(0), this);
+                    placed = player.triggerAbility(abilities.get(0), this);
                 } else {
                     TriggeredAbility ability = player.chooseTriggeredAbility(abilities, this);
                     if (ability != null) {
                         state.removeTriggeredAbility(ability);
-                        played |= player.triggerAbility(ability, this);
+                        placed = player.triggerAbility(ability, this);
                     }
+                }
+                played |= placed;
+                // Archmage: the player can undo the order and targets they chose (see triggerUndoPoint)
+                keepTriggerUndoPoint(player, undoPoint, placed && (abilities.size() > 1 || choseOnStack(player)));
+                if (placed) {
+                    dropOthersTriggerUndo(player);
                 }
             }
         }
         return played;
+    }
+
+    /** Archmage: what a waiting player is sent after undoing a trigger's choices (no action: triggers are checked) */
+    private static final String TRIGGER_UNDONE = "triggerUndone";
+
+    /**
+     * Archmage: an undo point before a human player puts a triggered ability on the stack, so its order and targets
+     * can be undone like a spell's payment, when that player gets priority next and has no undo point already;
+     * -1 otherwise. Upstream has none: choices made for a trigger can't be taken back.
+     */
+    private int triggerUndoPoint(Player player) {
+        if (isSimulation() || !player.isHuman() || player.getStoredBookmark() != -1
+                || !player.getId().equals(state.getPriorityPlayerId())) {
+            return -1;
+        }
+        return bookmarkState();
+    }
+
+    /** Archmage: the trigger is on the stack with choices of its controller: undo goes back before it */
+    private void keepTriggerUndoPoint(Player player, int undoPoint, boolean keep) {
+        if (undoPoint == -1) {
+            return;
+        }
+        if (keep && player.getStoredBookmark() == -1) {
+            player.setStoredBookmark(undoPoint);
+            triggerUndoPoints.put(player.getId(), undoPoint);
+        } else if (player.getStoredBookmark() == -1 || player.getStoredBookmark() < undoPoint) {
+            removeBookmark(undoPoint); // unused (and nothing newer is kept)
+        }
+    }
+
+    /** Archmage: another player's trigger went on the stack after a trigger undo point: undo would take it back too */
+    private void dropOthersTriggerUndo(Player placing) {
+        triggerUndoPoints.entrySet().removeIf(entry -> {
+            Player other = getPlayer(entry.getKey());
+            if (entry.getKey().equals(placing.getId()) || other == null) {
+                return false;
+            }
+            if (other.getStoredBookmark() == entry.getValue()) {
+                other.resetStoredBookmark(this);
+            }
+            return true;
+        });
+    }
+
+    /** Archmage: the top of the stack is the player's triggered ability, with targets or a mode they chose */
+    private boolean choseOnStack(Player player) {
+        StackObject top = state.getStack().getFirstOrNull();
+        if (!(top instanceof StackAbility) || !player.getId().equals(top.getControllerId())) {
+            return false;
+        }
+        Ability ability = top.getStackAbility();
+        return !ability.getTargets().isEmpty() || ability.getModes().size() > 1;
     }
 
     /**
@@ -3795,6 +3865,7 @@ public abstract class GameImpl implements Game {
         //initialize transient objects during deserialization
         in.defaultReadObject();
         bookmarkStates = new GameStates();
+        triggerUndoPoints = new HashMap<>(); // Archmage
         tableEventSource = new TableEventSource();
         playerQueryEventSource = new PlayerQueryEventSource();
         gameStates = new GameStates();

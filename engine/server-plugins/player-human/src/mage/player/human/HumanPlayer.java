@@ -33,6 +33,8 @@ import mage.game.match.Match;
 import mage.game.mulligan.Mulligan;
 import mage.game.permanent.Permanent;
 import mage.game.stack.Spell;
+import mage.game.stack.StackAbility;
+import mage.game.stack.StackObject;
 import mage.game.tournament.Tournament;
 import mage.players.Player;
 import mage.players.PlayerImpl;
@@ -1501,7 +1503,7 @@ public class HumanPlayer extends PlayerImpl {
 
             // Archmage: never stop with nothing to respond with (whatever stopped here: the stack, a step stop, a skip's
             // end, the stop before blocks); unless the player holds priority on purpose
-            if (isGameUnderControl() && !holdingPriority && !hasResponse(game)) {
+            if (isGameUnderControl() && !holdingPriority && !canUndoOwnTrigger(game) && !hasResponse(game)) {
                 if (passWithManaPoolCheck(game)) {
                     return false;
                 }
@@ -2202,6 +2204,17 @@ public class HumanPlayer extends PlayerImpl {
      */
     private boolean hasResponse(Game game) {
         return getPlayable(game, true).stream().anyMatch(ability -> !ability.isManaAbility());
+    }
+
+    /**
+     * Archmage: the player just put their own triggered ability on the stack and can undo its order and targets
+     * (GameImpl.triggerUndoPoint): they stop to have the chance, responses or not.
+     */
+    private boolean canUndoOwnTrigger(Game game) {
+        StackObject top = game.getStack().getFirstOrNull();
+        return getStoredBookmark() != -1 && top instanceof StackAbility
+                && top.getStackAbility().getAbilityType() == AbilityType.TRIGGERED_NONMANA
+                && playerId.equals(top.getControllerId());
     }
 
     /**

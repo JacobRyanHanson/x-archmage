@@ -96,7 +96,7 @@ describe('promptButtons (§5.1, §9)', () => {
     expect(promptButtons(g, fb('QUESTION', null, false), null).special).toBeNull();
   });
 
-  it('offers undo only in SELECT with saved states and an empty stack', () => {
+  it('offers undo only in SELECT with saved states and an empty stack, or a trigger on top', () => {
     const g = base();
     const me = g.game!.players[0]!;
     expect(promptButtons(g, fb('SELECT'), me).undo).toBe(false); // stack has Lightning Bolt
@@ -104,6 +104,11 @@ describe('promptButtons (§5.1, §9)', () => {
     expect(promptButtons(empty, fb('SELECT'), me).undo).toBe(true);
     expect(promptButtons(empty, fb('CANCEL'), me).undo).toBe(false);
     expect(promptButtons(empty, fb('SELECT'), { ...me, statesSavedSize: 0 }).undo).toBe(false);
+    // one's own trigger on top, its targets just chosen: undo takes them back
+    const bolt = Object.values(g.game!.stack)[0]!;
+    const trigger = { ...bolt, abilityType: 'TRIGGERED_NONMANA' as const };
+    const triggered = { ...g, game: { ...g.game!, stack: { [trigger.id]: trigger } } };
+    expect(promptButtons(triggered, fb('SELECT'), me).undo).toBe(true);
   });
 
   it('confirm (F2) picks the affirmative visible button only (§5.2)', () => {

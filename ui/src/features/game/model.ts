@@ -366,10 +366,13 @@ export function promptButtons(
       : feedback.special && feedback.mode !== 'END'
         ? 'Special'
         : null;
+  // Undo needs the player's undo point; with the stack empty (upstream), or a triggered ability on top: the order
+  // and targets just chosen for one's own trigger can be undone (our server's GameImpl.triggerUndoPoint)
+  const top = stackTopFirst(session.game ?? null)[0];
   const undo =
     feedback.mode === 'SELECT' &&
     (me?.statesSavedSize ?? 0) > 0 &&
-    Object.keys(session.game?.stack ?? {}).length === 0;
+    (!top || top.abilityType === 'TRIGGERED_NONMANA');
   return { left, right, special, undo };
 }
 
