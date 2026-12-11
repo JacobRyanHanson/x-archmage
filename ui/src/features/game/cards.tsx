@@ -399,7 +399,7 @@ export const PermanentTile = memo(function PermanentTile({
         })}
       {placedKeywords(top.rules).tags.length ? (
         // a tapped front card's tags lie over the cards behind it, under the front card itself
-        <KeywordTags card={top} top={frontTop} layer={9 + shown.length} />
+        <KeywordTags card={top} top={frontTop} layer={9 + shown.length} mixed={mixed} />
       ) : null}
     </div>
   );
@@ -429,7 +429,7 @@ function PermanentFace({
   count?: number;
   /** how many tapped copies lie behind a mixed stack's front card: bottom right, on the end that sticks out */
   lyingCount?: number;
-  /** no P/T, counters, damage or status chips (a copy of the stack's front card, which shows them) */
+  /** no P/T, counters, damage, corner or status chips (a copy of the stack's front card, which shows them) */
   bare?: boolean;
   attacking?: boolean;
   blocking?: boolean;
@@ -505,22 +505,23 @@ function PermanentFace({
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
       {/* the corner's chips turn with the card, as if printed on it: tapped, they run along its top */}
-      <span
-        className="pointer-events-none absolute top-1/2 left-1/2 z-20 transition-transform duration-[var(--dur-move)] ease-[var(--ease-standard)]"
-        style={{
-          width: 'var(--tw)',
-          height: 'var(--th)',
-          transform: `translate(-50%, -50%) rotate(${rotated ? 90 : 0}deg)`,
-          ['--icon-turn' as string]: rotated ? '-90deg' : '0deg',
-        }}
-      >
-        <CornerChips
-          card={card}
-          bare={bare}
-          // upright, the bottom left holds the ×N or the combat role: the corner's chips stop short of it
-          clearBottom={!rotated && !bare && !!(count || attacking || blocking)}
-        />
-      </span>
+      {bare ? null : (
+        <span
+          className="pointer-events-none absolute top-1/2 left-1/2 z-20 transition-transform duration-[var(--dur-move)] ease-[var(--ease-standard)]"
+          style={{
+            width: 'var(--tw)',
+            height: 'var(--th)',
+            transform: `translate(-50%, -50%) rotate(${rotated ? 90 : 0}deg)`,
+            ['--icon-turn' as string]: rotated ? '-90deg' : '0deg',
+          }}
+        >
+          <CornerChips
+            card={card}
+            // upright, the bottom left holds the ×N or the combat role: the corner's chips stop short of it
+            clearBottom={!rotated && !!(count || attacking || blocking)}
+          />
+        </span>
+      )}
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
           above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
@@ -788,19 +789,11 @@ const CHIP_STEP = 20;
 /**
  * The card's top left corner, down the left edge: a token's mark, then what keeps it from being targeted (hexproof,
  * protection, ward with its cost), then what kind of object it is (copy, face down, phased out). The copies behind
- * a stack's front card show only the token mark.
+ * a stack's front card show none: the front card shows them.
  */
-function CornerChips({
-  card,
-  bare,
-  clearBottom,
-}: {
-  card: PermanentView;
-  bare: boolean;
-  clearBottom: boolean;
-}) {
-  if (bare ? !card.isToken : !hasCorner(card)) return null;
-  const corner = bare ? [] : itemsOf(placedKeywords(card.rules).corner, cornerItems);
+function CornerChips({ card, clearBottom }: { card: PermanentView; clearBottom: boolean }) {
+  if (!hasCorner(card)) return null;
+  const corner = itemsOf(placedKeywords(card.rules).corner, cornerItems);
   return (
     // more than fit down the card wrap into a second column
     <span
@@ -819,13 +812,11 @@ function CornerChips({
       {corner.map((item) => (
         <KeywordChip key={item.title} item={item} />
       ))}
-      {bare
-        ? null
-        : KIND_MARKS.filter((m) => m.on(card)).map((m) => (
-            <Tooltip key={m.key} title={m.title} content={m.content}>
-              <span className={quiet}>{m.icon}</span>
-            </Tooltip>
-          ))}
+      {KIND_MARKS.filter((m) => m.on(card)).map((m) => (
+        <Tooltip key={m.key} title={m.title} content={m.content}>
+          <span className={quiet}>{m.icon}</span>
+        </Tooltip>
+      ))}
     </span>
   );
 }
@@ -876,7 +867,19 @@ const RISE =
  * shrinking with the cards zoomed out), all the same width. The tile keeps room beside an upright card for them
  * (tagRoom).
  */
-function KeywordTags({ card, top, layer }: { card: PermanentView; top: number | string; layer: number }) {
+function KeywordTags({
+  card,
+  top,
+  layer,
+  mixed,
+}: {
+  card: PermanentView;
+  top: number | string;
+  /** just under the front card, over the cards behind it */
+  layer: number;
+  /** a mixed stack: its tapped copies lie past the front card's right edge */
+  mixed: boolean;
+}) {
   const items = itemsOf(placedKeywords(card.rules).tags, (tags) => tags.map(keywordItem));
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length);
@@ -917,9 +920,18 @@ function KeywordTags({ card, top, layer }: { card: PermanentView; top: number | 
         <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">{left.map(tag('left'))}</div>
       </div>
       {right.length ? (
+        // a mixed stack's stand on its front card's right edge, over the tapped copies lying past it
         <div
-          className={clsx('pointer-events-auto absolute', !lying && 'z-[5]', !lying && RISE)}
-          style={{ top: start, left: tucked }}
+          className={clsx('pointer-events-auto absolute', !lying && !mixed && 'z-[5]', !lying && RISE)}
+          style={
+            mixed
+              ? {
+                  top: start,
+                  zIndex: layer,
+                  left: `calc(${TAG_OUT}px + var(--tw) - 4px * var(--overlay-zoom, 1))`,
+                }
+              : { top: start, left: tucked }
+          }
         >
           <div className="board-overlay mt-1 flex flex-col items-start gap-0.5">
             {right.map(tag('right'))}

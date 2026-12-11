@@ -100,7 +100,8 @@ const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped)
 export function tagRoom(group: PermanentGroup): { left: number; right: number } {
   if (group.top.tapped) return { left: 0, right: 0 };
   const count = placedKeywords(group.top.rules).tags.length;
-  return { left: count ? TAG_OUT : 0, right: count > TAGS_ALWAYS_FIT ? TAG_OUT : 0 };
+  // a mixed stack's right-hand tags stand on its front card's right edge, over its tapped copies: no room past them
+  return { left: count ? TAG_OUT : 0, right: count > TAGS_ALWAYS_FIT && !mixedStack(group) ? TAG_OUT : 0 };
 }
 
 const tagWidth = (group: PermanentGroup) => {
