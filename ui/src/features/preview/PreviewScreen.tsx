@@ -195,8 +195,9 @@ function stacksBoard(): PermanentView[] {
       damage: 2,
       counters: [{ name: '+1/+1', count: 2, description: '' }] as never,
     }),
-    // every keyword icon down the left edge, all gained (the printed Bears has none): the icons read the
-    // permanent's current rules; protection and hexproof from a colour take its colour, ward shows its cost
+    // every keyword, all gained (the printed Bears has none), read from the permanent's current rules: tags down
+    // both edges and chips inside; hexproof, protection and ward in the corner, one chip each for hexproof and for
+    // protection in wedges of their colours, ward with its cost
     permanent('Grizzly Bears', {
       rules: [
         'Flying, menace, trample, reach',

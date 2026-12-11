@@ -686,33 +686,39 @@ function WedgeIcon({ shape, colors }: { shape: string; colors: readonly ManaColo
 const andList = new Intl.ListFormat('en', { type: 'conjunction' });
 
 /**
- * The corner's chips: hexproof, protection and ward in that order. Every hexproof from a colour is one chip, its
- * hexagon in wedges of those colours, and likewise every protection from a colour, its shield; the rest (hexproof,
- * protection from creatures, each ward) a chip each.
+ * The corner's chips: hexproof, protection and ward in that order. All of a card's hexproof is one chip and all of
+ * its protection another (from Demons and from Dragons, one shield), the outline filled with a wedge of each colour
+ * it is from; each ward is its own, with its cost.
  */
 function cornerItems(corner: readonly Keyword[]): KeywordItem[] {
   const items: KeywordItem[] = [];
-  const merged = new Map<KeywordKey, { at: number; colors: ManaColor[]; from: string[] }>();
+  const merged = new Map<KeywordKey, { at: number; all: Keyword[] }>();
   for (const k of corner) {
-    const color = k.key === 'ward' ? null : colorOf(k.detail);
-    if (!color) {
+    if (k.key === 'ward') {
       items.push(keywordItem(k));
       continue;
     }
-    let group = merged.get(k.key);
-    if (!group) {
-      group = { at: items.length, colors: [], from: [] };
-      merged.set(k.key, group);
+    const group = merged.get(k.key);
+    if (group) group.all.push(k);
+    else {
+      merged.set(k.key, { at: items.length, all: [k] });
       items.push(keywordItem(k));
     }
-    group.colors.push(color);
-    group.from.push(k.detail!.toLowerCase());
   }
-  for (const [key, group] of merged) {
-    const title = `${key === 'hexproof' ? 'Hexproof' : 'Protection'} from ${andList.format(group.from)}`;
-    const colors = WUBRG.filter((c) => group.colors.includes(c));
-    const icon = <WedgeIcon shape={key === 'hexproof' ? HEXAGON : SHIELD} colors={colors} />;
-    items[group.at] = { key: title, title, help: KEYWORDS[key] ?? '', icon };
+  for (const [key, { at, all }] of merged) {
+    if (all.length === 1 && !colorOf(all[0]!.detail)) continue;
+    const name = key === 'hexproof' ? 'Hexproof' : 'Protection';
+    // "Protection from Demons and Dragons"; plain hexproof beside hexproof from a colour says both
+    const title = all.every((k) => k.detail)
+      ? `${name} from ${andList.format(all.map((k) => (colorOf(k.detail) ? k.detail!.toLowerCase() : k.detail!)))}`
+      : andList.format(all.map((k) => k.text));
+    const colors = WUBRG.filter((c) => all.some((k) => colorOf(k.detail) === c));
+    const icon = colors.length ? (
+      <WedgeIcon shape={key === 'hexproof' ? HEXAGON : SHIELD} colors={colors} />
+    ) : (
+      KEYWORD_ICONS[key]
+    );
+    items[at] = { key: title, title, help: KEYWORDS[key] ?? '', icon };
   }
   return items;
 }
