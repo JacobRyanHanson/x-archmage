@@ -7,6 +7,8 @@
  * (on the Equipment) or "As long as …, it has flying" (a condition) don't, as the permanent doesn't have them by that.
  */
 
+import { MANA_COLORS, type ColorLetter } from '@/components/mtg/manaColors';
+
 export type KeywordKey =
   | 'flying'
   | 'first strike'
@@ -61,20 +63,44 @@ const plain = (rule: string) =>
     .trim()
     .replace(/\.$/, '');
 
-/** tiles re-render on every game update with new rules arrays: the same words are read once */
-const cache = new Map<string, Keyword[]>();
+/** a permanent's keywords, all of them and split into its corner chips and its tags (each in keywordsOf's order) */
+export interface PlacedKeywords {
+  all: readonly Keyword[];
+  corner: readonly Keyword[];
+  tags: readonly Keyword[];
+}
+
+/** what keeps it from being targeted: shown in the card's top left corner, under a token's mark, not as tags */
+const CORNER: ReadonlySet<KeywordKey> = new Set(['hexproof', 'protection', 'ward']);
+
+const NONE: PlacedKeywords = { all: [], corner: [], tags: [] };
+
+/**
+ * Tiles re-render on every game update with new rules arrays: the same words are read and split once, and the same
+ * arrays come back (so what is built from them can be kept too).
+ */
+const cache = new Map<string, PlacedKeywords>();
 const CACHE_MAX = 500;
 
-export function keywordsOf(rules: readonly string[] | null | undefined): Keyword[] {
-  if (!rules?.length) return [];
+export function placedKeywords(rules: readonly string[] | null | undefined): PlacedKeywords {
+  if (!rules?.length) return NONE;
   const id = rules.join('\n');
-  let keywords = cache.get(id);
-  if (!keywords) {
+  let placed = cache.get(id);
+  if (!placed) {
     if (cache.size >= CACHE_MAX) cache.clear();
-    keywords = readKeywords(rules);
-    cache.set(id, keywords);
+    const all = readKeywords(rules);
+    placed = {
+      all,
+      corner: all.filter((k) => CORNER.has(k.key)),
+      tags: all.filter((k) => !CORNER.has(k.key)),
+    };
+    cache.set(id, placed);
   }
-  return keywords;
+  return placed;
+}
+
+export function keywordsOf(rules: readonly string[] | null | undefined): readonly Keyword[] {
+  return placedKeywords(rules).all;
 }
 
 function readKeywords(rules: readonly string[]): Keyword[] {
@@ -93,7 +119,7 @@ function readKeywords(rules: readonly string[]): Keyword[] {
         const match = pattern.exec(lower);
         if (!match) continue;
         const text = part.charAt(0).toUpperCase() + part.slice(1);
-        // one icon per keyword, but each protection and each ward is its own
+        // one icon per keyword, but each hexproof, protection and ward is its own (CornerChips merges them)
         const id = key === 'protection' || key === 'ward' || key === 'hexproof' ? lower : key;
         if (!seen.has(id)) {
           seen.add(id);
@@ -111,20 +137,8 @@ function readKeywords(rules: readonly string[]): Keyword[] {
   return shown.sort((a, b) => RANK.get(a.key)! - RANK.get(b.key)!);
 }
 
-/** what keeps it from being targeted: shown in the card's top left corner, under a token's mark, not as tags */
-const CORNER: ReadonlySet<KeywordKey> = new Set(['hexproof', 'protection', 'ward']);
-
-/** the keywords a permanent has now, split into its corner chips and its tags (in keywordsOf's order) */
-export function placedKeywords(rules: readonly string[] | null | undefined): {
-  corner: Keyword[];
-  tags: Keyword[];
-} {
-  const all = keywordsOf(rules);
-  return { corner: all.filter((k) => CORNER.has(k.key)), tags: all.filter((k) => !CORNER.has(k.key)) };
-}
-
 /** the colour a protection or hexproof is from, when it is one: "red" → R */
-export function colorOf(detail: string | undefined): 'W' | 'U' | 'B' | 'R' | 'G' | null {
-  const colors = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const;
-  return detail ? (colors[detail.toLowerCase() as keyof typeof colors] ?? null) : null;
+export function colorOf(detail: string | undefined): ColorLetter | null {
+  const key = detail?.toLowerCase();
+  return MANA_COLORS.find((c) => c.key === key)?.letter ?? null;
 }

@@ -58,6 +58,8 @@ import {
   tileSizeVars,
 } from './layout';
 import { colorOf, placedKeywords, type Keyword, type KeywordKey } from './keywords';
+import { WUBRG, type ColorLetter } from '@/components/mtg/manaColors';
+import { sentenceCase } from '@/lib/text';
 import { PT_COUNTERS, showsPT, shownPT, type Marks, type PermanentGroup } from './model';
 
 /* ------------------------------------------------------------------ shared */
@@ -558,43 +560,40 @@ const chip =
   'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
 const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
 
-/** an ankh, as the old client marks indestructible; drawn like the lucide icons beside it (lucide has none) */
-function Ankh() {
+/** our own keyword icons, drawn like the lucide ones beside them: 24-unit outlines in the text colour */
+function LineIcon({ children, strokeWidth = 2 }: { children: ReactNode; strokeWidth?: number }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
     >
-      <path d="M12 11C9.6 9 8.5 7 8.5 5.2a3.5 3.5 0 0 1 7 0c0 1.8-1.1 3.8-3.5 5.8Z" />
-      <path d="M5.5 12h13" />
-      <path d="M12 11v11" />
+      {children}
     </svg>
   );
 }
 
+/** an ankh, as the old client marks indestructible (lucide has none) */
+const Ankh = () => (
+  <LineIcon>
+    <path d="M12 11C9.6 9 8.5 7 8.5 5.2a3.5 3.5 0 0 1 7 0c0 1.8-1.1 3.8-3.5 5.8Z" />
+    <path d="M5.5 12h13" />
+    <path d="M12 11v11" />
+  </LineIcon>
+);
+
 /** menace: a jack-o'-lantern's scowl, slanted eyes over a jagged grin */
-function ScaryFace() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M3 5.5c.6 3.6 3 5.8 8 5.5-2.6-1.8-5.2-3.4-8-5.5Z" fill="currentColor" strokeWidth={1} />
-      <path d="M21 5.5c-.6 3.6-3 5.8-8 5.5 2.6-1.8 5.2-3.4 8-5.5Z" fill="currentColor" strokeWidth={1} />
-      <path d="M2.5 13.5l2.5 3 2.5-2 2.5 3 2-2.5 2 2.5 2.5-3 2.5 2 2.5-3M4.5 16c2 4.5 13 4.5 15 0" />
-    </svg>
-  );
-}
+const ScaryFace = () => (
+  <LineIcon>
+    <path d="M3 5.5c.6 3.6 3 5.8 8 5.5-2.6-1.8-5.2-3.4-8-5.5Z" fill="currentColor" strokeWidth={1} />
+    <path d="M21 5.5c-.6 3.6-3 5.8-8 5.5 2.6-1.8 5.2-3.4 8-5.5Z" fill="currentColor" strokeWidth={1} />
+    <path d="M2.5 13.5l2.5 3 2.5-2 2.5 3 2-2.5 2 2.5 2.5-3 2.5 2 2.5-3M4.5 16c2 4.5 13 4.5 15 0" />
+  </LineIcon>
+);
 
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
@@ -613,9 +612,8 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   indestructible: <Ankh />,
 };
 
-/** a keyword as a tag or chip shows it */
+/** a keyword as a tag or chip shows it (its title is also its React key) */
 interface KeywordItem {
-  key: string;
   title: string;
   help: string;
   icon: ReactNode;
@@ -624,22 +622,13 @@ interface KeywordItem {
 function keywordItem(k: Keyword): KeywordItem {
   const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
   return {
-    key: k.text,
     title: k.text,
     help: KEYWORDS[k.key] ?? '',
     icon: wardCost ? <WardIcon cost={wardCost} /> : KEYWORD_ICONS[k.key],
   };
 }
 
-type ManaColor = NonNullable<ReturnType<typeof colorOf>>;
-const WUBRG: readonly ManaColor[] = ['W', 'U', 'B', 'R', 'G'];
-const MANA_FILL: Record<ManaColor, string> = {
-  W: 'var(--color-mtg-w)',
-  U: 'var(--color-mtg-u)',
-  B: 'var(--color-mtg-b)',
-  R: 'var(--color-mtg-r)',
-  G: 'var(--color-mtg-g)',
-};
+const manaFill = (c: ColorLetter) => ({ fill: `var(--color-mtg-${c.toLowerCase()})` });
 /** the outlines of lucide's Shield and Hexagon, to fill */
 const SHIELD =
   'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z';
@@ -656,70 +645,62 @@ function wedge(i: number, n: number): string {
 }
 
 /** hexproof or protection from colours: its outline filled with a wedge of each colour (one colour fills it) */
-function WedgeIcon({ shape, colors }: { shape: string; colors: readonly ManaColor[] }) {
+function WedgeIcon({ shape, colors }: { shape: string; colors: readonly ColorLetter[] }) {
   const clip = `wedge-${useId().replace(/[^\w-]/g, '')}`;
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
+    <LineIcon strokeWidth={1.6}>
       <clipPath id={clip}>
         <path d={shape} />
       </clipPath>
       <g clipPath={`url(#${clip})`} stroke="none">
         {colors.length === 1 ? (
-          <rect width="24" height="24" style={{ fill: MANA_FILL[colors[0]!] }} />
+          <rect width="24" height="24" style={manaFill(colors[0]!)} />
         ) : (
-          colors.map((c, i) => <path key={c} d={wedge(i, colors.length)} style={{ fill: MANA_FILL[c] }} />)
+          colors.map((c, i) => <path key={c} d={wedge(i, colors.length)} style={manaFill(c)} />)
         )}
       </g>
       <path d={shape} />
-    </svg>
+    </LineIcon>
   );
 }
 
 const andList = new Intl.ListFormat('en', { type: 'conjunction' });
 
+/** all of a card's hexproof, or all its protection, as one chip: its outline in wedges of the colours it is from */
+function mergedItem(key: 'hexproof' | 'protection', all: readonly Keyword[]): KeywordItem {
+  // "Protection from Demons and Dragons"; plain hexproof beside hexproof from a colour says both
+  const title = all.every((k) => k.detail)
+    ? `${sentenceCase(key)} from ${andList.format(all.map((k) => (colorOf(k.detail) ? k.detail!.toLowerCase() : k.detail!)))}`
+    : andList.format(all.map((k) => k.text));
+  const colors = WUBRG.filter((c) => all.some((k) => colorOf(k.detail) === c));
+  const icon = colors.length ? (
+    <WedgeIcon shape={key === 'hexproof' ? HEXAGON : SHIELD} colors={colors} />
+  ) : (
+    KEYWORD_ICONS[key]
+  );
+  return { title, help: KEYWORDS[key] ?? '', icon };
+}
+
 /**
- * The corner's chips: hexproof, protection and ward in that order. All of a card's hexproof is one chip and all of
- * its protection another (from Demons and from Dragons, one shield), the outline filled with a wedge of each colour
- * it is from; each ward is its own, with its cost.
+ * The corner's chips, in keywordsOf's order: all of a card's hexproof as one chip and all its protection another
+ * (from Demons and from Dragons, one shield), then each ward with its cost.
  */
 function cornerItems(corner: readonly Keyword[]): KeywordItem[] {
   const items: KeywordItem[] = [];
-  const merged = new Map<KeywordKey, { at: number; all: Keyword[] }>();
-  for (const k of corner) {
-    if (k.key === 'ward') {
-      items.push(keywordItem(k));
-      continue;
-    }
-    const group = merged.get(k.key);
-    if (group) group.all.push(k);
-    else {
-      merged.set(k.key, { at: items.length, all: [k] });
-      items.push(keywordItem(k));
-    }
+  for (const key of ['hexproof', 'protection'] as const) {
+    const all = corner.filter((k) => k.key === key);
+    if (all.length)
+      items.push(all.length === 1 && !colorOf(all[0]!.detail) ? keywordItem(all[0]!) : mergedItem(key, all));
   }
-  for (const [key, { at, all }] of merged) {
-    if (all.length === 1 && !colorOf(all[0]!.detail)) continue;
-    const name = key === 'hexproof' ? 'Hexproof' : 'Protection';
-    // "Protection from Demons and Dragons"; plain hexproof beside hexproof from a colour says both
-    const title = all.every((k) => k.detail)
-      ? `${name} from ${andList.format(all.map((k) => (colorOf(k.detail) ? k.detail!.toLowerCase() : k.detail!)))}`
-      : andList.format(all.map((k) => k.text));
-    const colors = WUBRG.filter((c) => all.some((k) => colorOf(k.detail) === c));
-    const icon = colors.length ? (
-      <WedgeIcon shape={key === 'hexproof' ? HEXAGON : SHIELD} colors={colors} />
-    ) : (
-      KEYWORD_ICONS[key]
-    );
-    items[at] = { key: title, title, help: KEYWORDS[key] ?? '', icon };
-  }
+  items.push(...corner.filter((k) => k.key === 'ward').map(keywordItem));
+  return items;
+}
+
+/** placedKeywords hands back the same arrays for the same rules: their items are built once */
+const itemCache = new WeakMap<readonly Keyword[], KeywordItem[]>();
+function itemsOf(keywords: readonly Keyword[], build: (keywords: readonly Keyword[]) => KeywordItem[]) {
+  let items = itemCache.get(keywords);
+  if (!items) itemCache.set(keywords, (items = build(keywords)));
   return items;
 }
 
@@ -734,7 +715,7 @@ function KeywordChip({ item }: { item: KeywordItem }) {
 
 /** whether chips stand down the card's top left corner (CornerChips) */
 const hasCorner = (card: PermanentView) => card.isToken || placedKeywords(card.rules).corner.length > 0;
-/** a corner chip's width and its gap, in the overlay's lengths */
+/** a chip or tag (18px) and its gap, in the overlay's lengths */
 const CHIP_STEP = 20;
 
 /**
@@ -742,8 +723,8 @@ const CHIP_STEP = 20;
  * protection, ward with its cost). The copies behind a stack's front card show only the token mark.
  */
 function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
-  const corner = bare ? [] : placedKeywords(card.rules).corner;
-  if (!card.isToken && !corner.length) return null;
+  if (bare ? !card.isToken : !hasCorner(card)) return null;
+  const corner = bare ? [] : itemsOf(placedKeywords(card.rules).corner, cornerItems);
   return (
     <span className="board-overlay absolute top-1 left-1 z-20 flex flex-col gap-0.5">
       {card.isToken ? (
@@ -753,8 +734,8 @@ function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
           </span>
         </Tooltip>
       ) : null}
-      {cornerItems(corner).map((item) => (
-        <KeywordChip key={item.key} item={item} />
+      {corner.map((item) => (
+        <KeywordChip key={item.title} item={item} />
       ))}
     </span>
   );
@@ -771,8 +752,8 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
       const style = getComputedStyle(tile);
       const height = parseFloat(style.getPropertyValue(lying ? '--tw' : '--th'));
       const zoom = parseFloat(style.getPropertyValue('--overlay-zoom')) || 1;
-      // a tag and its gap are 20px in the overlay's lengths; 8px spare at the card's top and bottom corners
-      if (height) setFit(Math.max(1, Math.floor((height - 8) / (TAG_STEP * zoom))));
+      // 8px spare at the card's top and bottom corners
+      if (height) setFit(Math.max(1, Math.floor((height - 8) / (CHIP_STEP * zoom))));
     };
     read();
     const observer = new ResizeObserver(read);
@@ -782,9 +763,7 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
   return fit;
 }
 
-const TAG_STEP = 20;
-
-/** ward {N}: its cost inside the shield, so the tag is as wide as the others */
+/** ward {N}: its cost inside the shield, so the chip is as wide as the others */
 function WardIcon({ cost }: { cost: string }) {
   return (
     <span className="relative flex size-3.5 shrink-0 items-center justify-center">
@@ -803,16 +782,15 @@ const RISE =
  * reads them from the permanent's current rules, so gained and lost abilities show as they happen). Down its left
  * edge; when more than fit there, the rest down the stack's right edge; in the very rare case of more still, chips
  * down the card's own left edge. Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the
- * cards zoomed out), all the same width. Protection or hexproof from a colour has its icon in that colour; ward has
- * its mana cost in its shield. The tile keeps room beside the card for them (tagRoom).
+ * cards zoomed out), all the same width. The tile keeps room beside the card for them (tagRoom).
  */
 function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
-  const items = placedKeywords(card.rules).tags.map(keywordItem);
+  const items = itemsOf(placedKeywords(card.rules).tags, (tags) => tags.map(keywordItem));
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length, card.tapped);
   const height = card.tapped ? 'var(--tw)' : 'var(--th)';
   const tag = (side: 'left' | 'right') => (item: (typeof items)[number]) => (
-    <Tooltip key={item.key} title={item.title} content={item.help}>
+    <Tooltip key={item.title} title={item.title} content={item.help}>
       <span
         className={clsx(
           'flex h-[18px] w-[20px] items-center justify-center bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
@@ -861,7 +839,7 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
             style={{ maxHeight: `calc(${height} / var(--overlay-zoom, 1) - 8px)` }}
           >
             {inside.map((item) => (
-              <KeywordChip key={item.key} item={item} />
+              <KeywordChip key={item.title} item={item} />
             ))}
           </div>
         </div>
