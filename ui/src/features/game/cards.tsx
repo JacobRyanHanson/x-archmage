@@ -54,6 +54,7 @@ import {
   mixedStack,
   shownMembers,
   TAG_OUT,
+  TAGS_ALWAYS_FIT,
   tagRoom,
   tileSizeVars,
 } from './layout';
@@ -321,8 +322,8 @@ export const PermanentTile = memo(function PermanentTile({
   const untappedCount = members.length - tappedCount;
   const base = attachments.length * peek;
   const size = footprintCss(group);
-  // the front card's keyword tags stick out of its left edge, into this room
-  const room = tagRoom(group);
+  // the front card's keyword tags stick out of its left edge (and, when many, the stack's right), into this room
+  const room = tagRoom(group).left;
   const frontTop = top.tapped ? centred(base + depthMax * STACK_STEP) : base + depthMax * STACK_STEP;
 
   return (
@@ -380,6 +381,8 @@ export const PermanentTile = memo(function PermanentTile({
               }}
               // the front card, and the nearest tapped one (its end shows beside the front card)
               interactive={depth === 0 || !!firstLying}
+              // its keyword tags, drawn after it, rise with it when hovered or focused
+              className={depth === 0 ? 'peer/front' : undefined}
             />
           );
         })}
@@ -400,6 +403,7 @@ function PermanentFace({
   attacking,
   blocking,
   interactive = true,
+  className,
 }: {
   card: PermanentView;
   ctx: TileContext;
@@ -416,6 +420,7 @@ function PermanentFace({
   attacking?: boolean;
   blocking?: boolean;
   interactive?: boolean;
+  className?: string;
 }) {
   const marks = ctx.marks(card.id);
   const hover = useInspectHover(card);
@@ -438,6 +443,7 @@ function PermanentFace({
         !card.phasedIn && 'opacity-40',
         interactive &&
           'hover:z-30 hover:-translate-y-(--hover-lift) hover:brightness-110 hover:duration-[var(--dur-base)] focus-visible:-translate-y-(--hover-lift)',
+        className,
       )}
       style={{
         width: fw,
@@ -594,7 +600,7 @@ function TokenChip() {
 /** what the front card's tags say: each keyword it has now */
 function tagItems(
   card: PermanentView,
-): { key: string; title: string; help: string; icon: ReactNode; className?: string; text?: string }[] {
+): { key: string; title: string; help: string; icon: ReactNode; className?: string }[] {
   const items: ReturnType<typeof tagItems> = [];
   for (const k of keywordsOf(card.rules)) {
     const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
@@ -603,9 +609,8 @@ function tagItems(
       key: k.text,
       title: k.text,
       help: KEYWORDS[k.key] ?? '',
-      icon: KEYWORD_ICONS[k.key],
+      icon: wardCost ? <WardIcon cost={wardCost} /> : KEYWORD_ICONS[k.key],
       ...(color ? { className: COLOR_ICON[color] } : {}),
-      ...(wardCost ? { text: wardCost } : {}),
     });
   }
   return items;
@@ -616,8 +621,8 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
   const [fit, setFit] = useState(Infinity);
   useLayoutEffect(() => {
     const tile = ref.current?.parentElement;
-    // three always fit, on the smallest card
-    if (!tile || count <= 3) return setFit(Infinity);
+    // a few always fit, on the smallest card
+    if (!tile || count <= TAGS_ALWAYS_FIT) return setFit(Infinity);
     const read = () => {
       const style = getComputedStyle(tile);
       const height = parseFloat(style.getPropertyValue(lying ? '--tw' : '--th'));
@@ -635,67 +640,84 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
 
 const TAG_STEP = 20;
 
+/** ward {N}: its cost inside the shield, so the tag is as wide as the others */
+function WardIcon({ cost }: { cost: string }) {
+  return (
+    <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+      <Shield className="absolute inset-0 size-full" />
+      <span className="relative text-[7px] leading-none font-bold tabular-nums">{cost}</span>
+    </span>
+  );
+}
+
+/** the tags rise with the front card (the peer/front face drawn just before them) when it is hovered or focused */
+const RISE =
+  'transition-[translate] duration-[var(--dur-base)] ease-[var(--ease-standard)] peer-hover/front:-translate-y-[4px] peer-focus-visible/front:-translate-y-[4px]';
+
 /**
- * The front card's tags, sticking out from behind it like file tabs: the evergreen keywords it has now (keywordsOf reads them from the permanent's current rules, so gained and lost abilities show as
- * they happen). Down its left edge; in the rare case of more than fit, the rest are chips down the card's own left edge.
- * Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the cards zoomed out). Protection
- * or hexproof from a colour has its icon in that colour; ward shows its mana cost. The tile keeps TAG_OUT free on its
- * left for them (tagRoom).
+ * The front card's tags, sticking out from behind it like file tabs: the evergreen keywords it has now (keywordsOf
+ * reads them from the permanent's current rules, so gained and lost abilities show as they happen). Down its left
+ * edge; when more than fit there, the rest down the stack's right edge; in the very rare case of more still, chips
+ * down the card's own left edge. Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the
+ * cards zoomed out), all the same width. Protection or hexproof from a colour has its icon in that colour; ward has
+ * its mana cost in its shield. The tile keeps room beside the card for them (tagRoom).
  */
 function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
   const items = tagItems(card);
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length, card.tapped);
   const height = card.tapped ? 'var(--tw)' : 'var(--th)';
-  const tag = (item: (typeof items)[number]) => (
+  const tag = (side: 'left' | 'right') => (item: (typeof items)[number]) => (
     <Tooltip key={item.key} title={item.title} content={item.help}>
       <span
         className={clsx(
-          'flex items-center gap-px bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
-          // 4px of it tucked behind the card, the rest out in the tile's room
-          'h-[18px] min-w-[20px] rounded-l-[5px] pr-[5px] pl-[3px]',
+          'flex h-[18px] w-[20px] items-center justify-center bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
+          // 4px of it tucked behind the card, the icon centred in the rest, out in the tile's room
+          side === 'left' ? 'rounded-l-[5px] pr-[4px]' : 'rounded-r-[5px] pl-[4px]',
           item.className,
-          item.text && 'text-[11px] leading-none font-bold tabular-nums',
         )}
       >
         {item.icon}
-        {item.text}
       </span>
     </Tooltip>
   );
   const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
+  // 4px of each tag tucked behind the card, in the overlay's lengths, so it hugs the card at any zoom
+  const tucked = `calc(100% - ${TAG_OUT}px - 4px * var(--overlay-zoom, 1))`;
+  const left = items.slice(0, down);
+  const right = items.slice(down, down * 2);
+  const inside = items.slice(down * 2);
+  // positioned outside the overlay's zoom, so their place follows the card; the tags inside keep the badges' size
   return (
     <>
-      {/* positioned outside the overlay's zoom, so its place follows the card; the tags inside keep the badges' size */}
-      <div ref={ref} className="absolute z-[5]" style={{ top, right: `calc(100% - ${TAG_OUT + 4}px)` }}>
-        <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">
-          {items.slice(0, down).map(tag)}
-        </div>
+      <div ref={ref} className={clsx('absolute z-[5]', RISE)} style={{ top, right: tucked }}>
+        <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">{left.map(tag('left'))}</div>
       </div>
-      {items.length > down ? (
-        // the rest, in the rare case of more than fit outside: chips down the card's own left edge, as before the tags
-        // (below a token's mark), wrapping into another column if need be
+      {right.length ? (
+        <div className={clsx('absolute z-[5]', RISE)} style={{ top, left: tucked }}>
+          <div className="board-overlay mt-1 flex flex-col items-start gap-0.5">
+            {right.map(tag('right'))}
+          </div>
+        </div>
+      ) : null}
+      {inside.length ? (
+        // more than fit on both sides: chips down the card's own left edge (below a token's mark), wrapping into
+        // another column if need be
         <div
-          className="absolute z-[30]"
-          style={{ top: `calc(${px(top)} + ${card.isToken ? 26 : 4}px)`, left: TAG_OUT + 4 }}
+          className={clsx('absolute z-[30]', RISE)}
+          style={{
+            top: `calc(${px(top)} + ${card.isToken ? 26 : 4}px * var(--overlay-zoom, 1))`,
+            left: `calc(${TAG_OUT}px + 4px * var(--overlay-zoom, 1))`,
+          }}
         >
           <div
             className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
             // down to the card's bottom (the P/T is on the right), in the overlay's own lengths
             style={{ maxHeight: `calc((${height} - ${card.isToken ? 30 : 8}px) / var(--overlay-zoom, 1))` }}
           >
-            {items.slice(down).map((item) => (
+            {inside.map((item) => (
               <Tooltip key={item.key} title={item.title} content={item.help}>
-                <span
-                  className={clsx(
-                    quiet,
-                    item.className,
-                    item.text && 'w-auto gap-px px-[3px] text-[11px] leading-none font-bold tabular-nums',
-                  )}
-                >
-                  {item.icon}
-                  {item.text}
-                </span>
+                <span className={clsx(quiet, item.className)}>{item.icon}</span>
               </Tooltip>
             ))}
           </div>

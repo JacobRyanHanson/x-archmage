@@ -94,6 +94,8 @@ const ATTACK_CHOICES = [
 export function NewTableDialog({ onClose }: { onClose: () => void }) {
   const [server, setServer] = useState<TableChoices | null>(null);
   const [s, setS] = useState<TableSettings>(() => loadProfile(usePrefs.getState().tableProfiles.last));
+  // subscribed: a profile just saved shows in the menu at once
+  const savedProfiles = usePrefs((p) => p.tableProfiles);
   // never saved: they start at "attack multiple" / "range all" on every open
   const [range, setRange] = useState<'ONE' | 'TWO' | 'ALL'>('ALL');
   const [attack, setAttack] = useState<'MULTIPLE' | 'LEFT' | 'RIGHT'>('MULTIPLE');
@@ -199,7 +201,7 @@ export function NewTableDialog({ onClose }: { onClose: () => void }) {
         <DialogFooter
           profiles={
             <ProfilesMenu
-              saved={usePrefs.getState().tableProfiles}
+              saved={savedProfiles}
               onLoad={loadSaved}
               onSave={(profile) => saveProfile(profile)}
             />

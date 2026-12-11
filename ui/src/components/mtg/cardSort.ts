@@ -152,10 +152,13 @@ const ORDERS: Record<SortBy, Order> = {
   },
 };
 
-/** each sort's keys by card object: the catalog's cards are the same objects from one sort to the next */
+/**
+ * each sort's key, and its order within that key, by card object: the catalog's cards are the same objects from one
+ * sort to the next
+ */
 const keyCache = Object.fromEntries(
-  [...SORT_BY, ...COLUMN_SORTS].map((s) => [s, new WeakMap<SortableCard, number | string>()]),
-) as Record<SortBy, WeakMap<SortableCard, number | string>>;
+  [...SORT_BY, ...COLUMN_SORTS].map((s) => [s, new WeakMap<SortableCard, [number | string, string]>()]),
+) as Record<SortBy, WeakMap<SortableCard, [number | string, string]>>;
 
 const compareKeys = (a: number | string, b: number | string) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : compareStrings(String(a), String(b));
@@ -207,9 +210,9 @@ export function sortIntoPiles<T>(
     const within: string[] = [];
     for (const { order, cache } of orders) {
       let value = cache.get(card);
-      if (value === undefined) cache.set(card, (value = order.key(card)));
-      key.push(value);
-      within.push(order.within?.(card) ?? '');
+      if (value === undefined) cache.set(card, (value = [order.key(card), order.within?.(card) ?? '']));
+      key.push(value[0]);
+      within.push(value[1]);
     }
     keyed.push({ item, card, key, within });
   }

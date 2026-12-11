@@ -21,9 +21,6 @@ export const TABLE_ROW = 30;
 /** the headings' height (h-7) */
 export const TABLE_HEADER = 28;
 
-/** a card the catalog doesn't know has only the sortable fields */
-export type TableCard = SortableCard;
-
 /** the columns, with a count of copies first (a deck) or not (the search); room for a header's sort badge */
 const tableColumns = (counted: boolean) =>
   clsx(
@@ -139,7 +136,7 @@ export function CardTableHeader({
 }
 
 /** a row's cells: put in an element with `tableColumns` */
-export function CardCells({ card, count }: { card: TableCard; count?: number }) {
+export function CardCells({ card, count }: { card: SortableCard; count?: number }) {
   // the old table's stats column: power/toughness for creatures, "-" otherwise
   const stats = card.types.includes('Creature') ? `${card.power ?? ''}/${card.toughness ?? ''}` : '-';
   return (

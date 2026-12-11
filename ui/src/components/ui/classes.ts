@@ -19,10 +19,6 @@ export const sectionLabel = 'text-2xs font-semibold tracking-[0.08em] text-fg-mu
 /** a data table: fixed columns, rows ruled by their cells' bottom borders (with Th) */
 export const tableClass = 'w-full table-fixed border-separate border-spacing-0 text-[13px] text-fg-2';
 
-/** a dropdown in the deck editor's toolbars (the sorts): the set picker's size, outline and chevron */
-export const toolbarSelect =
-  'h-8 w-32 px-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line)] focus:shadow-[inset_0_0_0_1px_var(--color-accent)] [&_svg]:size-3.5';
-
 /** a keycap naming a shortcut (KeyHint on buttons, Kbd in menus and dialogs): its shape, and its look off gold */
 export const keyCap =
   'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border border-b-2 px-1 font-sans text-[10px] leading-none font-semibold tracking-wide';

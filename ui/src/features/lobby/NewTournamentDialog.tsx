@@ -116,6 +116,8 @@ function packHue(code: string): number {
 export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
   const [server, setServer] = useState<TournamentChoices | null>(null);
   const [s, setS] = useState(() => loadTournamentProfile(usePrefs.getState().tournamentProfiles.last));
+  // subscribed: a profile just saved shows in the menu at once
+  const savedProfiles = usePrefs((p) => p.tournamentProfiles);
   // a custom Jumpstart type's packs file, chosen with the type and never saved
   const [jumpstart, setJumpstart] = useState<{ name: string; text: string } | null>(null);
   const [choosingSets, setChoosingSets] = useState(false);
@@ -141,9 +143,12 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
   const aiTypes = types.filter((t) => t !== 'HUMAN');
   const seatTypes = seats.map((i) => tournamentSeatType(s, i, types));
   const setCodes = useMemo(() => server?.sets.map((x) => x.code) ?? [], [server]);
+  // looked up per set and per pack on every render (each keystroke in the name): kept as a Set and a Map
+  const knownSets = useMemo(() => new Set(setCodes), [setCodes]);
+  const setNames = useMemo(() => new Map(server?.sets.map((x) => [x.code, x.name] as const)), [server]);
   const packs = type && kind === 'packs' ? packsFor(type, s, setCodes) : [];
   const packKey = type?.draft ? 'packsDraft' : 'packsSealed';
-  const randomPacks = s.randomPacks?.filter((code) => setCodes.includes(code)) ?? setCodes;
+  const randomPacks = s.randomPacks?.filter((code) => knownSets.has(code)) ?? setCodes;
   const gameType = server?.gameTypes.find((g) => g.name === s.gameType) ?? server?.gameTypes[0];
   const deckType =
     s.deckType && server?.deckTypes.includes(s.deckType) ? s.deckType : (server?.deckTypes[0] ?? '');
@@ -290,7 +295,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
         <DialogFooter
           profiles={
             <ProfilesMenu
-              saved={usePrefs.getState().tournamentProfiles}
+              saved={savedProfiles}
               onLoad={loadSaved}
               onSave={(profile) => saveProfile(profile)}
             />
@@ -514,7 +519,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
                     <button
                       key={i}
                       type="button"
-                      aria-label={`Pack ${i + 1}: ${server?.sets.find((x) => x.code === code)?.name ?? code}`}
+                      aria-label={`Pack ${i + 1}: ${setNames.get(code) ?? code}`}
                       onClick={() => setPickingPack(i)}
                       className="flex w-[7.4rem] cursor-pointer flex-col gap-1 rounded-[10px] p-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-transform hover:-translate-y-0.5"
                       style={{
@@ -528,7 +533,7 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
                         {code}
                       </span>
                       <span className="line-clamp-2 text-[11.5px] leading-snug text-white/80">
-                        {server?.sets.find((x) => x.code === code)?.name}
+                        {setNames.get(code)}
                       </span>
                     </button>
                   );

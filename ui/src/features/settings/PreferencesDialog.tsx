@@ -512,7 +512,7 @@ function GameSection({ edit }: { edit: Edit }) {
             <Segmented<'0' | '1' | '2'>
               value={level}
               onChange={(v) => edit.setS('autoTargetLevel', Number(v))}
-              options={TARGET_LEVELS.map((t) => ({ value: t.value, label: t.label }))}
+              options={[...TARGET_LEVELS]}
             />
           }
         />

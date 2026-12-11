@@ -29,8 +29,10 @@ export const TILE_WIDTH = { sm: 76, md: 92, lg: 112 } as const;
 export const STACK_STEP = 4;
 /** at most this many cards show behind a stack's front card */
 const STACK_BEHIND_MAX = 3;
-/** a keyword tag sticks out this far from the left edge of its card (PermanentTile's KeywordTags) */
+/** a keyword tag sticks out this far from the edge of its card (PermanentTile's KeywordTags) */
 export const TAG_OUT = 16;
+/** this many keyword tags always fit down the left of a card, on the smallest card */
+export const TAGS_ALWAYS_FIT = 3;
 /** an attacker steps this far toward its defender (Arena) */
 export const ATTACK_STEP = 10;
 /** a hovered or focused permanent rises this far */
@@ -90,10 +92,19 @@ export function stackDepth(group: PermanentGroup): number {
 /** a tapped card, or a mixed stack's tapped copies, lie on their side: the footprint is a card's height wide */
 const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped);
 
-/** room on the left for the front card's keyword tags (KeywordTags), which stick out of its left edge */
-export function tagRoom(group: PermanentGroup): number {
-  return keywordsOf(group.top.rules).length ? TAG_OUT : 0;
+/**
+ * Room beside the front card for its keyword tags (KeywordTags), which stick out of its left edge, and of the stack's
+ * right edge when there may be more than fit down the left.
+ */
+export function tagRoom(group: PermanentGroup): { left: number; right: number } {
+  const count = keywordsOf(group.top.rules).length;
+  return { left: count ? TAG_OUT : 0, right: count > TAGS_ALWAYS_FIT ? TAG_OUT : 0 };
 }
+
+const tagWidth = (group: PermanentGroup) => {
+  const room = tagRoom(group);
+  return room.left + room.right;
+};
 
 /**
  * Footprint of a tile at `width`: its stack and attachments included. A tapped card turns where it stands, as on a
@@ -105,7 +116,7 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
   const depth = stackDepth(group) * STACK_STEP;
   const height = tileHeight(width);
   return {
-    w: (landscape(group) ? height : width) + depth + tagRoom(group),
+    w: (landscape(group) ? height : width) + depth + tagWidth(group),
     h: height + group.attachments.length * ATTACHMENT_PEEK + depth,
   };
 }
@@ -114,7 +125,7 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
 export function footprintCss(group: PermanentGroup): { w: string; h: string } {
   const depth = stackDepth(group) * STACK_STEP;
   return {
-    w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth + tagRoom(group)}px)`,
+    w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth + tagWidth(group)}px)`,
     h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
   };
 }
