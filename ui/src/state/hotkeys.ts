@@ -33,7 +33,11 @@ export interface HotkeyInfo {
 export const HOTKEY_LABELS: HotkeyInfo[] = [
   { id: 'deckEditor', label: 'Open the deck editor (again to go back)', scope: 'app' },
   { id: 'confirm', label: 'Confirm "OK", "Yes" or "Done"', scope: 'game' },
-  { id: 'pass', label: "Pass priority, or answer the prompt's Pass / Done / Close", scope: 'game' },
+  {
+    id: 'pass',
+    label: "Advance (pass priority), or answer the prompt's Advance / Done / Close",
+    scope: 'game',
+  },
   { id: 'undo', label: 'Undo (when the prompt offers it)', scope: 'game' },
   { id: 'holdPriority', label: 'Hold priority (keep acting before passing)', scope: 'game' },
   { id: 'cancelSkip', label: 'Cancel the pass (undo the keys below)', scope: 'game' },

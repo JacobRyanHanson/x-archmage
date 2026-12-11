@@ -218,7 +218,7 @@ export function PromptBar({
         : priorityPass
           ? stackSize
             ? 'Resolve'
-            : 'Pass'
+            : 'Advance' // "Pass to" is the button for passing ahead; this one moves on a step
           : buttons.right === 'Close game'
             ? isPlayer
               ? 'Leave table'
@@ -363,7 +363,7 @@ export function PromptBar({
             </div>
           </Tooltip>
         ) : canPass ? (
-          // nothing to answer (another player has priority, or the game is busy): the Pass button stays where it
+          // nothing to answer (another player has priority, or the game is busy): the Advance button stays where it
           // always is, greyed out, so the answers never jump in and out of the banner
           <AnswerButton
             answer={{ ...IDLE_PASS, hint: passHint() }}
@@ -394,10 +394,10 @@ function declareStep(session: GameSession): { label: string; icon: LucideIcon } 
   return null;
 }
 
-/** the greyed-out Pass shown while there is nothing to answer */
+/** the greyed-out Advance shown while there is nothing to answer */
 const IDLE_PASS: Answer = {
   side: 'right',
-  label: 'Pass',
+  label: 'Advance',
   icon: ChevronsRight,
   primary: false,
   hint: null,
