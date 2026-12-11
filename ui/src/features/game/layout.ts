@@ -9,6 +9,7 @@
 import type { CSSProperties } from 'react';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
 import type { PermanentView } from '@/bridge/types';
+import { keywordsOf } from './keywords';
 import type { BattlefieldRows, PermanentGroup } from './model';
 
 /** how much of each attachment shows above the permanent it is attached to */
@@ -28,6 +29,8 @@ export const TILE_WIDTH = { sm: 76, md: 92, lg: 112 } as const;
 export const STACK_STEP = 4;
 /** at most this many cards show behind a stack's front card */
 const STACK_BEHIND_MAX = 3;
+/** a keyword tag sticks out this far from the left edge of its card (PermanentTile's KeywordTags) */
+export const TAG_OUT = 16;
 /** an attacker steps this far toward its defender (Arena) */
 export const ATTACK_STEP = 10;
 /** a hovered or focused permanent rises this far */
@@ -87,6 +90,16 @@ export function stackDepth(group: PermanentGroup): number {
 /** a tapped card, or a mixed stack's tapped copies, lie on their side: the footprint is a card's height wide */
 const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped);
 
+/** room on the left for the front card's keyword tags (KeywordTags), which stick out of its left edge */
+export function tagRoom(group: PermanentGroup): number {
+  return keywordsOf(group.top.rules).length ? TAG_OUT : 0;
+}
+
+/** room below for the rare card with more tags than fit down its left edge (they go on along its bottom) */
+export function tagFoot(group: PermanentGroup): number {
+  return keywordsOf(group.top.rules).length > 4 ? TAG_OUT : 0;
+}
+
 /**
  * Footprint of a tile at `width`: its stack and attachments included. A tapped card turns where it stands, as on a
  * table: as wide as a card on its side, and as tall as it was upright (centred in that height), so tapping or
@@ -97,8 +110,8 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
   const depth = stackDepth(group) * STACK_STEP;
   const height = tileHeight(width);
   return {
-    w: (landscape(group) ? height : width) + depth,
-    h: height + group.attachments.length * ATTACHMENT_PEEK + depth,
+    w: (landscape(group) ? height : width) + depth + tagRoom(group),
+    h: height + group.attachments.length * ATTACHMENT_PEEK + depth + tagFoot(group),
   };
 }
 
@@ -106,8 +119,8 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
 export function footprintCss(group: PermanentGroup): { w: string; h: string } {
   const depth = stackDepth(group) * STACK_STEP;
   return {
-    w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
-    h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
+    w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth + tagRoom(group)}px)`,
+    h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth + tagFoot(group)}px)`,
   };
 }
 

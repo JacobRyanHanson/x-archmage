@@ -27,7 +27,16 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { CardView, CounterView, PermanentView } from '@/bridge/types';
 import { CardBack } from '@/components/mtg/CardBack';
 import { CardImage } from '@/components/mtg/CardImage';
@@ -44,6 +53,8 @@ import {
   STACK_STEP,
   mixedStack,
   shownMembers,
+  TAG_OUT,
+  tagRoom,
   tileSizeVars,
 } from './layout';
 import { colorOf, keywordsOf, type KeywordKey } from './keywords';
@@ -310,6 +321,9 @@ export const PermanentTile = memo(function PermanentTile({
   const untappedCount = members.length - tappedCount;
   const base = attachments.length * peek;
   const size = footprintCss(group);
+  // the front card's keyword tags stick out of its left edge, into this room
+  const room = tagRoom(group);
+  const frontTop = top.tapped ? centred(base + depthMax * STACK_STEP) : base + depthMax * STACK_STEP;
 
   return (
     <div
@@ -328,7 +342,7 @@ export const PermanentTile = memo(function PermanentTile({
           ctx={ctx}
           footprint={[fw, fh]}
           rotated={tapped || attachment.tapped}
-          style={{ top: tapped ? centred(i * peek) : i * peek, left: 0, zIndex: i }}
+          style={{ top: tapped ? centred(i * peek) : i * peek, left: room, zIndex: i }}
         />
       ))}
       {shown
@@ -361,7 +375,7 @@ export const PermanentTile = memo(function PermanentTile({
                 top: lying
                   ? centred(base + (depthMax - depth) * STACK_STEP)
                   : base + (depthMax - depth) * STACK_STEP,
-                left: depth * STACK_STEP,
+                left: room + depth * STACK_STEP,
                 zIndex: 10 + list.length - depth,
               }}
               // the front card, and the nearest tapped one (its end shows beside the front card)
@@ -369,6 +383,7 @@ export const PermanentTile = memo(function PermanentTile({
             />
           );
         })}
+      {room ? <KeywordTags card={top} top={frontTop} /> : null}
     </div>
   );
 });
@@ -469,8 +484,7 @@ function PermanentFace({
       {sick && !attacking && !blocking ? <SickVeil /> : null}
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
-      {/* down the left edge: the token mark, then the keywords it has right now (bare copies show neither twice) */}
-      <KeywordColumn card={card} keywords={!bare} />
+      {card.isToken ? <TokenChip /> : null}
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
           above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
@@ -564,44 +578,119 @@ const COLOR_ICON = {
   G: 'text-mtg-g',
 } as const;
 
-/**
- * The card's left edge, top down: a token's mark, then the evergreen keywords it has now (keywordsOf reads them from
- * the permanent's current rules, so gained and lost abilities show as they happen). Sized as the P/T badge and the
- * status chips are (.board-overlay: their 100% size zoomed in, shrinking with the cards zoomed out). Protection or
- * hexproof from a colour has its icon in that colour; ward shows its mana cost. A long list wraps into another column
- * rather than run into the bottom strip.
- */
-function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; keywords: boolean }) {
-  const keywords = withKeywords ? keywordsOf(card.rules) : [];
-  if (!card.isToken && !keywords.length) return null;
+/** a token's mark: the card's top left corner */
+function TokenChip() {
   return (
-    <span className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100%-1.75rem)] flex-col flex-wrap items-start gap-0.5">
-      {card.isToken ? (
-        <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-          <span className={quiet}>
-            <Coins />
-          </span>
-        </Tooltip>
-      ) : null}
-      {keywords.map((k) => {
-        const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
-        const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
-        return (
-          <Tooltip key={k.text} title={k.text} content={KEYWORDS[k.key] ?? ''}>
-            <span
-              className={clsx(
-                quiet,
-                color && COLOR_ICON[color],
-                wardCost && 'w-auto gap-px px-[3px] text-[11px] leading-none font-bold tabular-nums',
-              )}
-            >
-              {KEYWORD_ICONS[k.key]}
-              {wardCost}
-            </span>
-          </Tooltip>
-        );
-      })}
+    <span className="board-overlay absolute top-1 left-1 z-20">
+      <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
+        <span className={quiet}>
+          <Coins />
+        </span>
+      </Tooltip>
     </span>
+  );
+}
+
+/** what the front card's tags say: each keyword it has now */
+function tagItems(
+  card: PermanentView,
+): { key: string; title: string; help: string; icon: ReactNode; className?: string; text?: string }[] {
+  const items: ReturnType<typeof tagItems> = [];
+  for (const k of keywordsOf(card.rules)) {
+    const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
+    const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
+    items.push({
+      key: k.text,
+      title: k.text,
+      help: KEYWORDS[k.key] ?? '',
+      icon: KEYWORD_ICONS[k.key],
+      ...(color ? { className: COLOR_ICON[color] } : {}),
+      ...(wardCost ? { text: wardCost } : {}),
+    });
+  }
+  return items;
+}
+
+/** how many tags fit down the left of a card at this place (the board's card size variables), all of them if few */
+function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: boolean): number {
+  const [fit, setFit] = useState(Infinity);
+  useLayoutEffect(() => {
+    const tile = ref.current?.parentElement;
+    // three always fit, on the smallest card
+    if (!tile || count <= 3) return setFit(Infinity);
+    const read = () => {
+      const style = getComputedStyle(tile);
+      const height = parseFloat(style.getPropertyValue(lying ? '--tw' : '--th'));
+      const zoom = parseFloat(style.getPropertyValue('--overlay-zoom')) || 1;
+      // a tag and its gap are 20px in the overlay's lengths; 8px spare at the card's top and bottom corners
+      if (height) setFit(Math.max(1, Math.floor((height - 8) / (TAG_STEP * zoom))));
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(tile);
+    return () => observer.disconnect();
+  }, [ref, count, lying]);
+  return fit;
+}
+
+const TAG_STEP = 20;
+
+/**
+ * The front card's tags, sticking out from behind it like file tabs: the evergreen keywords it has now (keywordsOf reads them from the permanent's current rules, so gained and lost abilities show as
+ * they happen). Down its left edge; in the rare case of more than fit, they go on around the corner along its bottom.
+ * Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the cards zoomed out). Protection
+ * or hexproof from a colour has its icon in that colour; ward shows its mana cost. The tile keeps TAG_OUT free on its
+ * left for them, and below too when there are many (tagRoom, tagFoot).
+ */
+function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
+  const items = tagItems(card);
+  const ref = useRef<HTMLDivElement>(null);
+  const down = useTagsDown(ref, items.length, card.tapped);
+  const height = card.tapped ? 'var(--tw)' : 'var(--th)';
+  const tag = (item: (typeof items)[number], side: 'left' | 'bottom') => (
+    <Tooltip key={item.key} title={item.title} content={item.help}>
+      <span
+        className={clsx(
+          'flex items-center gap-px bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
+          // 4px of it tucked behind the card, the rest out in the tile's room
+          side === 'left'
+            ? 'h-[18px] min-w-[20px] rounded-l-[5px] pr-[5px] pl-[3px]'
+            : 'min-h-[20px] w-[18px] flex-col justify-end rounded-b-[5px] pt-[5px] pb-[3px]',
+          item.className,
+          item.text && 'text-[11px] leading-none font-bold tabular-nums',
+        )}
+      >
+        {item.icon}
+        {item.text}
+      </span>
+    </Tooltip>
+  );
+  const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
+  return (
+    <>
+      {/* positioned outside the overlay's zoom, so its place follows the card; the tags inside keep the badges' size */}
+      <div ref={ref} className="absolute z-[5]" style={{ top, right: `calc(100% - ${TAG_OUT + 4}px)` }}>
+        <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">
+          {items.slice(0, down).map((item) => tag(item, 'left'))}
+        </div>
+      </div>
+      {items.length > down ? (
+        <div
+          className="absolute z-[5]"
+          style={{ top: `calc(${px(top)} + ${height} - 4px)`, left: TAG_OUT + 4 }}
+        >
+          <div
+            className="board-overlay flex flex-row flex-wrap items-start gap-0.5"
+            // no wider than the card (in the overlay's own lengths)
+            style={{
+              maxWidth: `calc((${card.tapped ? 'var(--th)' : 'var(--tw)'} - 8px) / var(--overlay-zoom, 1))`,
+            }}
+          >
+            {items.slice(down).map((item) => tag(item, 'bottom'))}
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
