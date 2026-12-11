@@ -539,8 +539,8 @@ const chipShape = 'flex items-center justify-center rounded-[5px] shadow-[0_1px_
 const chip = clsx(chipShape, 'size-[18px] [&>svg]:size-3');
 const quietLook = 'bg-bg-0/90 text-fg ring-1 ring-line-strong';
 const quiet = clsx(chip, quietLook);
-/** a keyword's (or the token mark's) down the card's left edge: --kw high (KeywordColumn), its icon in proportion */
-const keywordChip = clsx(chipShape, 'h-(--kw) min-w-(--kw) rounded-[4px] [&>svg]:size-[70%]');
+/** a keyword's (or the token mark's) in the rail down the card's left edge: --kw high (KeywordColumn) */
+const keywordIcon = 'flex h-(--kw) min-w-(--kw) items-center justify-center [&>svg]:size-[80%]';
 
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
@@ -558,7 +558,7 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   indestructible: <Anvil />,
 };
 
-/** protection or hexproof from a colour: the icon in that colour, on the usual dark chip */
+/** protection or hexproof from a colour: the icon in that colour */
 const COLOR_ICON = {
   W: 'text-mtg-w',
   U: 'text-mtg-u',
@@ -568,27 +568,26 @@ const COLOR_ICON = {
 } as const;
 
 /**
- * The card's left edge, top down: a token's mark, then the evergreen keywords it has now (keywordsOf reads them from
- * the permanent's current rules, so gained and lost abilities show as they happen). Protection or hexproof from a
- * colour has its icon in that colour; ward shows its mana cost. A long list wraps into more columns rather than run
- * into the bottom strip.
+ * The card's left edge, top down, in one dark rail: a token's mark, then the evergreen keywords it has now
+ * (keywordsOf reads them from the permanent's current rules, so gained and lost abilities show as they happen), each
+ * a bare icon with its own tooltip. Protection or hexproof from a colour has its icon in that colour; ward shows its
+ * mana cost. Icons are 14px, or less when half the list wouldn't fit down the card (a small tile, a zoomed-out
+ * board), so a long list takes at most two columns of the rail.
  */
 function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; keywords: boolean }) {
   const keywords = withKeywords ? keywordsOf(card.rules) : [];
   const count = keywords.length + (card.isToken ? 1 : 0);
   if (!count) return null;
-  // at most two columns: a chip is 16px, or less when half the list wouldn't fit down the card at that size (a small
-  // tile, a zoomed-out board); 100cqh is the card's height (its face is a size container), less the bottom strip
-  const perColumn = Math.ceil(count / 2);
-  const size = `min(16px, calc((100cqh - 2.25rem - ${(perColumn - 1) * 2}px) / ${perColumn}))`;
+  // 100cqh is the card's height (its face is a size container), less the bottom strip
+  const size = `min(14px, calc((100cqh - 2.5rem) / ${Math.ceil(count / 2)}))`;
   return (
     <span
-      className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100cqh-2.25rem)] flex-col flex-wrap items-start gap-0.5"
+      className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100cqh-2.25rem)] flex-col flex-wrap items-start rounded-[5px] bg-bg-0/90 p-px text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong"
       style={{ ['--kw' as string]: size }}
     >
       {card.isToken ? (
         <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-          <span className={clsx(keywordChip, quietLook)}>
+          <span className={keywordIcon}>
             <Coins />
           </span>
         </Tooltip>
@@ -600,10 +599,9 @@ function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; 
           <Tooltip key={k.text} title={k.text} content={KEYWORDS[k.key] ?? ''}>
             <span
               className={clsx(
-                keywordChip,
-                quietLook,
+                keywordIcon,
                 color && COLOR_ICON[color],
-                wardCost && 'gap-px px-[3px] text-[calc(var(--kw)*0.65)] leading-none font-bold tabular-nums',
+                wardCost && 'gap-px px-[2px] text-[calc(var(--kw)*0.65)] leading-none font-bold tabular-nums',
               )}
             >
               {KEYWORD_ICONS[k.key]}

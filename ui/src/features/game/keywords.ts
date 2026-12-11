@@ -58,10 +58,26 @@ const plain = (rule: string) =>
     .trim()
     .replace(/\.$/, '');
 
+/** tiles re-render on every game update with new rules arrays: the same words are read once */
+const cache = new Map<string, Keyword[]>();
+const CACHE_MAX = 500;
+
 export function keywordsOf(rules: readonly string[] | null | undefined): Keyword[] {
+  if (!rules?.length) return [];
+  const id = rules.join('\n');
+  let keywords = cache.get(id);
+  if (!keywords) {
+    if (cache.size >= CACHE_MAX) cache.clear();
+    keywords = readKeywords(rules);
+    cache.set(id, keywords);
+  }
+  return keywords;
+}
+
+function readKeywords(rules: readonly string[]): Keyword[] {
   const found: Keyword[] = [];
   const seen = new Set<string>();
-  for (const rule of rules ?? []) {
+  for (const rule of rules) {
     // "Flying, first strike" is one line; "protection from white, from blue" goes on with "from"
     const parts: string[] = [];
     for (const part of plain(rule).split(/\s*[,;]\s*/))
