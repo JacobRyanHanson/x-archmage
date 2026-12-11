@@ -28,6 +28,7 @@ import { useTypeLine } from '@/components/mtg/typeLine';
 import { shortcutOf } from '@/state/hotkeys';
 import { Tooltip } from '@/components/ui/primitives';
 import { CounterPills } from './cards';
+import { LETHAL_COMMANDER_DAMAGE, splitCommanderInfo, type CommanderInfo } from './commanderInfo';
 import { findCard, PT_COUNTERS, showsPT, shownPT } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';
@@ -242,6 +243,8 @@ function InspectorBody({
   // the board state (damage, counters) belongs to the card as it is in play, not to its other side
   const permanent = (face === card ? card : {}) as Partial<PermanentView>;
   const typeLine = useTypeLine(face);
+  // a commander's casts and combat damage are a section of their own, not rules
+  const { info: commander, rules } = splitCommanderInfo(face.rules ?? []);
   const width = zoomed ? 'min(46vh, 420px)' : 'min(34vh, 300px)';
   // only the visible pieces take the pointer (and count as "inside"); the gaps between them are click-through
   const hit = pinned ? { 'data-inspector': '', className: 'pointer-events-auto' } : {};
@@ -297,16 +300,17 @@ function InspectorBody({
                   <ManaCost cost={face.manaCostLeftStr} size="sm" className="mt-0.5" />
                 </div>
                 {typeLine ? <p className="mt-1 text-xs text-fg-2">{typeLine}</p> : null}
-                {(face.rules ?? []).length ? (
+                {rules.length ? (
                   // pb: a mana symbol hangs a pixel below its line, which would otherwise make short text scroll
                   <div className="mt-2.5 flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain border-t border-line pt-2.5 pb-0.5 text-[12.5px] leading-snug text-fg">
-                    {face.rules.map((rule, i) => (
+                    {rules.map((rule, i) => (
                       <p key={i}>
                         <RichText text={rule} self={face.displayName || face.name} glossary />
                       </p>
                     ))}
                   </div>
                 ) : null}
+                {commander ? <CommanderSection info={commander} /> : null}
                 <CardFacts card={face} permanent={permanent} />
               </div>
               {/* under the text, out of the flow so nothing above moves: the term's hint, then the Flip pill */}
@@ -388,6 +392,80 @@ function FlipButton({
         {body}
       </button>
     </Tooltip>
+  );
+}
+
+/**
+ * A commander's section: the times it was cast from the command zone with the tax on its next cast, then (for a
+ * Commander; an oathbreaker deals no commander damage) each player it has dealt combat damage to, as a bar toward
+ * the 21 that loses them the game.
+ */
+function CommanderSection({ info }: { info: CommanderInfo }) {
+  const tax = `{${info.casts * 2}}`;
+  return (
+    <section className="mt-2.5 border-t border-line pt-2.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[11px] font-semibold tracking-wider text-accent uppercase">{info.title}</h4>
+        <span className="flex items-center gap-1.5 text-fg-muted">
+          {info.casts ? `Cast ${plural(info.casts, 'time')}` : 'Not cast yet'}
+          <span aria-hidden>·</span>
+          <Term
+            title="Commander tax"
+            help={`Casting it from the command zone costs {2} more for each time it was cast from there before. Its next cast costs ${tax} more.`}
+          >
+            Tax
+          </Term>
+          <ManaCost cost={tax} size="sm" />
+        </span>
+      </div>
+      {info.title === 'Commander' ? (
+        <>
+          <p className="mt-2 text-fg-muted">
+            <Term
+              title="Commander damage"
+              help={`A player dealt ${LETHAL_COMMANDER_DAMAGE} or more combat damage by the same commander over the game loses.`}
+            >
+              Combat damage
+            </Term>
+          </p>
+          {info.damage.length ? (
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {info.damage.map(({ player, amount }) => {
+                const lethal = amount >= LETHAL_COMMANDER_DAMAGE;
+                const close = !lethal && amount >= LETHAL_COMMANDER_DAMAGE - 6;
+                return (
+                  <li
+                    key={player}
+                    className="grid grid-cols-[minmax(0,5.5rem)_1fr_auto] items-center gap-2.5"
+                  >
+                    <Tooltip whenTruncated content={player}>
+                      <span className="truncate text-fg-2">{player}</span>
+                    </Tooltip>
+                    <span className="h-1.5 overflow-hidden rounded-full bg-white/8">
+                      <span
+                        className={clsx(
+                          'block h-full rounded-full',
+                          lethal ? 'bg-danger' : close ? 'bg-warning' : 'bg-fg-2',
+                        )}
+                        style={{ width: `${Math.min(100, (amount / LETHAL_COMMANDER_DAMAGE) * 100)}%` }}
+                      />
+                    </span>
+                    <span className="tabular text-right">
+                      <span className={clsx('font-semibold', lethal ? 'text-danger' : 'text-fg')}>
+                        {amount}
+                      </span>
+                      <span className="text-fg-muted">/{LETHAL_COMMANDER_DAMAGE}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-1 text-fg-muted/80 italic">None to any player yet.</p>
+          )}
+        </>
+      ) : null}
+    </section>
   );
 }
 
