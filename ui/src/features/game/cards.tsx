@@ -418,7 +418,7 @@ function PermanentFace({
       onPointerLeave={hover.onPointerLeave}
       tabIndex={interactive ? 0 : -1}
       className={clsx(
-        'group absolute cursor-pointer overflow-hidden rounded-[5px] bg-bg-3 text-left transition-[width,height,box-shadow,opacity,filter,translate] duration-[var(--dur-move)] ease-[var(--ease-standard)] focus-visible:outline-none',
+        'group [container-type:size] absolute cursor-pointer overflow-hidden rounded-[5px] bg-bg-3 text-left transition-[width,height,box-shadow,opacity,filter,translate] duration-[var(--dur-move)] ease-[var(--ease-standard)] focus-visible:outline-none',
         markClass(marks, { attacking, blocking }),
         !card.phasedIn && 'opacity-40',
         interactive &&
@@ -539,8 +539,8 @@ const chipShape = 'flex items-center justify-center rounded-[5px] shadow-[0_1px_
 const chip = clsx(chipShape, 'size-[18px] [&>svg]:size-3');
 const quietLook = 'bg-bg-0/90 text-fg ring-1 ring-line-strong';
 const quiet = clsx(chip, quietLook);
-/** a keyword's: a size down from the status chips, so a long list stays in a column or two */
-const keywordChip = clsx(chipShape, 'h-4 min-w-4 [&>svg]:size-[11px]');
+/** a keyword's (or the token mark's) down the card's left edge: --kw high (KeywordColumn), its icon in proportion */
+const keywordChip = clsx(chipShape, 'h-(--kw) min-w-(--kw) rounded-[4px] [&>svg]:size-[70%]');
 
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
@@ -575,12 +575,20 @@ const COLOR_ICON = {
  */
 function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; keywords: boolean }) {
   const keywords = withKeywords ? keywordsOf(card.rules) : [];
-  if (!card.isToken && !keywords.length) return null;
+  const count = keywords.length + (card.isToken ? 1 : 0);
+  if (!count) return null;
+  // at most two columns: a chip is 16px, or less when half the list wouldn't fit down the card at that size (a small
+  // tile, a zoomed-out board); 100cqh is the card's height (its face is a size container), less the bottom strip
+  const perColumn = Math.ceil(count / 2);
+  const size = `min(16px, calc((100cqh - 2.25rem - ${(perColumn - 1) * 2}px) / ${perColumn}))`;
   return (
-    <span className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100%-1.75rem)] flex-col flex-wrap items-start gap-0.5">
+    <span
+      className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100cqh-2.25rem)] flex-col flex-wrap items-start gap-0.5"
+      style={{ ['--kw' as string]: size }}
+    >
       {card.isToken ? (
         <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-          <span className={quiet}>
+          <span className={clsx(keywordChip, quietLook)}>
             <Coins />
           </span>
         </Tooltip>
@@ -595,7 +603,7 @@ function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; 
                 keywordChip,
                 quietLook,
                 color && COLOR_ICON[color],
-                wardCost && 'gap-px px-[3px] text-[10px] leading-none font-bold tabular-nums',
+                wardCost && 'gap-px px-[3px] text-[calc(var(--kw)*0.65)] leading-none font-bold tabular-nums',
               )}
             >
               {KEYWORD_ICONS[k.key]}
