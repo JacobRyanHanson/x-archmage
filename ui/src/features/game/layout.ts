@@ -95,11 +95,6 @@ export function tagRoom(group: PermanentGroup): number {
   return keywordsOf(group.top.rules).length ? TAG_OUT : 0;
 }
 
-/** room below for the rare card with more tags than fit down its left edge (they go on along its bottom) */
-export function tagFoot(group: PermanentGroup): number {
-  return keywordsOf(group.top.rules).length > 4 ? TAG_OUT : 0;
-}
-
 /**
  * Footprint of a tile at `width`: its stack and attachments included. A tapped card turns where it stands, as on a
  * table: as wide as a card on its side, and as tall as it was upright (centred in that height), so tapping or
@@ -111,7 +106,7 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
   const height = tileHeight(width);
   return {
     w: (landscape(group) ? height : width) + depth + tagRoom(group),
-    h: height + group.attachments.length * ATTACHMENT_PEEK + depth + tagFoot(group),
+    h: height + group.attachments.length * ATTACHMENT_PEEK + depth,
   };
 }
 
@@ -120,7 +115,7 @@ export function footprintCss(group: PermanentGroup): { w: string; h: string } {
   const depth = stackDepth(group) * STACK_STEP;
   return {
     w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth + tagRoom(group)}px)`,
-    h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth + tagFoot(group)}px)`,
+    h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
   };
 }
 

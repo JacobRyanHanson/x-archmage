@@ -637,25 +637,23 @@ const TAG_STEP = 20;
 
 /**
  * The front card's tags, sticking out from behind it like file tabs: the evergreen keywords it has now (keywordsOf reads them from the permanent's current rules, so gained and lost abilities show as
- * they happen). Down its left edge; in the rare case of more than fit, they go on around the corner along its bottom.
+ * they happen). Down its left edge; in the rare case of more than fit, the rest are chips down the card's own left edge.
  * Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the cards zoomed out). Protection
  * or hexproof from a colour has its icon in that colour; ward shows its mana cost. The tile keeps TAG_OUT free on its
- * left for them, and below too when there are many (tagRoom, tagFoot).
+ * left for them (tagRoom).
  */
 function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
   const items = tagItems(card);
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length, card.tapped);
   const height = card.tapped ? 'var(--tw)' : 'var(--th)';
-  const tag = (item: (typeof items)[number], side: 'left' | 'bottom') => (
+  const tag = (item: (typeof items)[number]) => (
     <Tooltip key={item.key} title={item.title} content={item.help}>
       <span
         className={clsx(
           'flex items-center gap-px bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
           // 4px of it tucked behind the card, the rest out in the tile's room
-          side === 'left'
-            ? 'h-[18px] min-w-[20px] rounded-l-[5px] pr-[5px] pl-[3px]'
-            : 'min-h-[20px] w-[18px] flex-col justify-end rounded-b-[5px] pt-[5px] pb-[3px]',
+          'h-[18px] min-w-[20px] rounded-l-[5px] pr-[5px] pl-[3px]',
           item.className,
           item.text && 'text-[11px] leading-none font-bold tabular-nums',
         )}
@@ -671,22 +669,35 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
       {/* positioned outside the overlay's zoom, so its place follows the card; the tags inside keep the badges' size */}
       <div ref={ref} className="absolute z-[5]" style={{ top, right: `calc(100% - ${TAG_OUT + 4}px)` }}>
         <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">
-          {items.slice(0, down).map((item) => tag(item, 'left'))}
+          {items.slice(0, down).map(tag)}
         </div>
       </div>
       {items.length > down ? (
+        // the rest, in the rare case of more than fit outside: chips down the card's own left edge, as before the tags
+        // (below a token's mark), wrapping into another column if need be
         <div
-          className="absolute z-[5]"
-          style={{ top: `calc(${px(top)} + ${height} - 4px)`, left: TAG_OUT + 4 }}
+          className="absolute z-[30]"
+          style={{ top: `calc(${px(top)} + ${card.isToken ? 26 : 4}px)`, left: TAG_OUT + 4 }}
         >
           <div
-            className="board-overlay flex flex-row flex-wrap items-start gap-0.5"
-            // no wider than the card (in the overlay's own lengths)
-            style={{
-              maxWidth: `calc((${card.tapped ? 'var(--th)' : 'var(--tw)'} - 8px) / var(--overlay-zoom, 1))`,
-            }}
+            className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
+            // within the card (in the overlay's own lengths)
+            style={{ maxHeight: `calc((${height} - ${card.isToken ? 56 : 34}px) / var(--overlay-zoom, 1))` }}
           >
-            {items.slice(down).map((item) => tag(item, 'bottom'))}
+            {items.slice(down).map((item) => (
+              <Tooltip key={item.key} title={item.title} content={item.help}>
+                <span
+                  className={clsx(
+                    quiet,
+                    item.className,
+                    item.text && 'w-auto gap-px px-[3px] text-[11px] leading-none font-bold tabular-nums',
+                  )}
+                >
+                  {item.icon}
+                  {item.text}
+                </span>
+              </Tooltip>
+            ))}
           </div>
         </div>
       ) : null}

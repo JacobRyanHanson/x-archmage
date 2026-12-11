@@ -157,7 +157,10 @@ export function DeckGrid({
   // grids saved before the Piles option have none: piled, as they were
   const piles = settings.piles ?? true;
   // set from the list's column headers; the cards view piles by the first key
-  const sort = sortKeysOf(settings);
+  const sort = useMemo(
+    () => sortKeysOf({ sort: settings.sort, sortBy: settings.sortBy, descending: settings.descending }),
+    [settings.sort, settings.sortBy, settings.descending],
+  );
   const setSort = (next: SortKey[]) => onSettings({ ...settings, sort: next });
   const scroll = useKeptScroll<HTMLDivElement>(scrollKey);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -187,8 +190,12 @@ export function DeckGrid({
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c] as const)), [cards]);
   // sorting by copies (the list's # column) needs each card's count of its name; else the catalog's card as it is
   const byCopies = sort.some((k) => k.by === 'Copies');
-  const withCopies = byCopies ? copiesOf(cards) : null; // the compiler memoizes it
-  const sortCard = (c: DeckCard) => withCopies?.get(c) ?? sortable(c);
+  const withCopies = useMemo(() => (byCopies ? copiesOf(cards) : null), [byCopies, cards]);
+  // the sort's piles, worked out once for whichever view shows them
+  const sorted = useMemo(
+    () => sortIntoPiles(ordered, (c: DeckCard) => withCopies?.get(c) ?? sortable(c), sort, true),
+    [ordered, withCopies, sort],
+  );
   const live = [...selected].filter((id) => byId.has(id));
 
   const isSelected = (g: Group) => g.cards.some((c) => selected.has(c.id));
@@ -248,7 +255,7 @@ export function DeckGrid({
   // headings, stacked in columns with Piles on, side by side with it off
   const cardsView = () => (
     <CardPiles
-      piles={sortIntoPiles(ordered, sortCard, sort, true)}
+      piles={sorted}
       stacked={piles}
       keyOf={(c) => c.id}
       cardWidth={cardWidth}
@@ -285,7 +292,7 @@ export function DeckGrid({
   // the list view: the search results' table (CardTable), in the sort's order, a row per card name with its count
   const listView = () => {
     const groups = groupBy(
-      sortIntoPiles(ordered, sortCard, sort, true).flatMap((pile) => pile.cards),
+      sorted.flatMap((pile) => pile.cards),
       nameKey,
     );
     if (!groups.length) return empty;
