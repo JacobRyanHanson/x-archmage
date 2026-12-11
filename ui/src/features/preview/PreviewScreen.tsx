@@ -42,6 +42,8 @@ import {
   type PreviewSession,
 } from './fixtures';
 import { PRINTINGS, type PrintingName } from './printings';
+import { UPDATE_FIXTURES } from './updateFixtureData';
+import { PreviewUpdate } from './updateFixtures';
 import type { PermanentView, PlayerView, UserRequestMessage } from '@/bridge/types';
 import { Button } from '@/components/ui/primitives';
 import { useTable } from '@/features/game/table-store';
@@ -170,6 +172,7 @@ const SCREENS: Record<string, string> = {
   'msg-rollback': 'Messages — another player asks to roll back a turn',
   'msg-reconnect': 'Messages — connection lost, reconnect?',
   ...Object.fromEntries(Object.entries(HOST_FIXTURES).map(([key, { label }]) => [key, label])),
+  ...Object.fromEntries(Object.entries(UPDATE_FIXTURES).map(([key, { label }]) => [key, label])),
 };
 
 /**
@@ -1630,6 +1633,7 @@ function PreviewPage({
   if (screen === 'pop-crash') return <TourCrash />;
   if (screen === 'home') return <HomeScreen />;
   if (screen in HOST_FIXTURES) return <PreviewHost screen={screen} />;
+  if (screen in UPDATE_FIXTURES) return <PreviewUpdate screen={screen} />;
   if (screen === 'lobby') return <PreviewLobby />;
   if (screen === 'lobby-new') return <PreviewLobby newTable />;
   if (screen === 'lobby-tournament') return <PreviewLobby newTournament />;

@@ -20,6 +20,7 @@ import { PreviewScreen } from '@/features/preview/PreviewScreen';
 import { tournamentOfTable } from '@/features/tournament/tournament-store';
 import { TournamentScreen } from '@/features/tournament/TournamentScreen';
 import { AppMessages } from '@/features/shell/AppMessages';
+import { UpdateDialog } from '@/features/update/UpdateDialog';
 import { ErrorBoundary } from '@/features/shell/ErrorBoundary';
 import { useApp } from '@/state/app';
 import { startEventRouting } from '@/state/events';
@@ -89,6 +90,7 @@ export function App() {
           <GameEndDialog />
           <PreferencesDialog />
           <AppMessages />
+          <UpdateDialog />
         </ErrorBoundary>
       </TooltipProvider>
     </MotionConfig>

@@ -6,7 +6,7 @@
  */
 import type { ClientEvent } from './types';
 
-type Target = 'session' | 'cards' | 'bridge' | 'feeds' | 'host';
+type Target = 'session' | 'cards' | 'bridge' | 'feeds' | 'host' | 'update';
 type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
 type Listener = (event: ClientEvent) => void;
 export type SocketState = 'connecting' | 'open' | 'closed';
@@ -179,6 +179,10 @@ export const bridgeApi = <T = unknown>(method: string, ...args: unknown[]) =>
 /** Hosting a server on this computer (HostService: status, start, stop). */
 export const hostApi = <T = unknown>(method: string, ...args: unknown[]) =>
   bridge.call<T>('host', method, ...args);
+
+/** the app's updater (bridge update.UpdateRpc) */
+export const updateApi = <T = unknown>(method: string, ...args: unknown[]) =>
+  bridge.call<T>('update', method, ...args);
 
 /**
  * A SessionImpl call whose failure means "nothing" (null), as SessionHandler answered a MageRemoteException with an

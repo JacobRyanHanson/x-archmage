@@ -195,6 +195,13 @@ public final class Launcher {
             command.add("-Dapple.awt.UIElement=true"); // menu bar icon only, no Dock icon
         }
         command.add("-Darchmage.home=" + home);
+        // the installed version and launcher, for the bridge's updater (update.Updater)
+        String version = System.getProperty("jpackage.app-version");
+        String appPath = System.getProperty("jpackage.app-path");
+        if (version != null && appPath != null) {
+            command.add("-Darchmage.version=" + version);
+            command.add("-Darchmage.appPath=" + appPath);
+        }
         command.add("-Darchmage.serverDist=" + home.resolve("server"));
         String idle = env.get("ARCHMAGE_IDLE_EXIT_SECONDS");
         if (idle != null && idle.matches("\\d+")) {

@@ -85,6 +85,11 @@ public final class ArchmageBridge {
         Runtime.getRuntime().addShutdownHook(new Thread(host::shutdown, "archmage-host-shutdown"));
         AppLifecycle.keepAlive(host::isRunning);
         host.resumeLeftover(); // a server the last bridge left running (restarted, not quit) carries on
+        // the installed app follows the latest GitHub release: its status goes out as updateStatus events
+        archmage.bridge.update.Updater updater = new archmage.bridge.update.Updater(
+                status -> hub.emit("updateStatus", status), host::isRunning);
+        rpc.register("update", archmage.bridge.update.UpdateRpc.class, updater);
+        updater.start();
         rpc.require(NeedsCardDatabase.class, cards::awaitReady);
         rpc.readArgument(TournamentOptions.class, BridgeService::tournamentOptions);
         // players' own avatar pictures, on servers hosted with Archmage (the key lives beside the decks)

@@ -159,12 +159,32 @@ export interface HostOptions {
   secondaryPort?: number;
 }
 
+/** What the app's updater is doing (bridge update.UpdateStatus.State). */
+export type UpdateState =
+  'OFF' | 'CHECKING' | 'UP_TO_DATE' | 'DOWNLOADING' | 'INSTALLING' | 'RESTARTING' | 'SKIPPED' | 'FAILED';
+/** Updater.status(), and the payload of each `updateStatus` event; a missing field is unknown. */
+export interface UpdateStatus {
+  state: UpdateState;
+  /** the installed version (1.2.4) */
+  current?: string | null;
+  /** the latest release's version, once known */
+  latest?: string | null;
+  /** bytes of the download received, and its size (0 when unknown) */
+  received: number;
+  total: number;
+  /** what went wrong, in plain words (FAILED) */
+  message?: string | null;
+  /** the release's page: its notes and a manual download */
+  releaseUrl?: string | null;
+}
+
 /** Every event the bridge sends: the session's and the bridge's own. */
 export type ClientEvent =
   | BridgeEvent
   | FeedEvent
   | { type: 'cardDatabaseReady'; payload: null }
-  | { type: 'hostStatus'; payload: HostStatus };
+  | { type: 'hostStatus'; payload: HostStatus }
+  | { type: 'updateStatus'; payload: UpdateStatus };
 
 /** A Choice as the bridge sends it: ChoiceImpl plus keyChoicesOrder, the server's key order (see archmage.bridge.Json). */
 export type ChoiceData = ChoiceImpl & { keyChoicesOrder: string[] };

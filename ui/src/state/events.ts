@@ -7,11 +7,18 @@ import { dropWaiting, openWaiting } from '@/features/lobby/waiting-store';
 import { dropOnlineEditors, openServerEditor } from '@/features/deckeditor/editor-store';
 import { dropDrafts, onDraftCallback, openDraft } from '@/features/draft/draft-store';
 import { dropTournaments, showTournament } from '@/features/tournament/tournament-store';
-import { loadHostStatus, receiveHostStatus, stoppedByYou } from '@/features/host/host-store';
+import {
+  ensureLocalServer,
+  isThisComputer,
+  loadHostStatus,
+  receiveHostStatus,
+  stoppedByYou,
+} from '@/features/host/host-store';
+import { loadUpdateStatus, receiveUpdateStatus } from '@/features/update/update-store';
 import { bridge, bridgeApi, session } from '@/bridge/client';
 import type { CallbackPayload, ChatMessage, ClientEvent, TableClientMessage } from '@/bridge/types';
 import { useApp } from './app';
-import { lastServer } from './session';
+import { connectToServer, lastLogin, lastNoticeId, lastServer, reportConnectFailure } from './session';
 import { useChats } from './chats';
 import { saveGameLog } from './gameLog';
 import { CHAT_SOUNDS, playSound } from './sounds';
@@ -24,7 +31,8 @@ export function startEventRouting(): () => void {
     if (state === 'open') {
       readyAnnounced = false;
       void refreshBridgeInfo();
-      void loadHostStatus();
+      void loadHostStatus().then(resumeLastLogin);
+      void loadUpdateStatus();
     }
   });
   const offEvents = bridge.on(route);
@@ -33,6 +41,22 @@ export function startEventRouting(): () => void {
     offState();
     offEvents();
   };
+}
+
+/**
+ * Each time the page reaches the bridge logged out (the app started again: a restart, an update, a reload), log
+ * back in as the last user on the last server, so the games in progress come back (the server's restore session);
+ * a disconnect on purpose forgets it. A server on this computer is started first, as Connect does.
+ */
+async function resumeLastLogin(): Promise<void> {
+  const login = lastLogin();
+  if (!login || useApp.getState().connection !== 'offline') return;
+  const server = usePrefs.getState().servers.find((s) => s.id === login.server.id) ?? login.server;
+  if (isThisComputer(server.host) && !(await ensureLocalServer(server.port)).go) return;
+  if (useApp.getState().connection !== 'offline') return;
+  const before = lastNoticeId();
+  const result = await connectToServer(server, login.username, '');
+  if (!result.ok) reportConnectFailure(result.error, before);
 }
 
 /** the bridge announced its card database ready on this connection (it may come before getInfo's answer) */
@@ -80,6 +104,9 @@ function dispatch(event: ClientEvent): void {
     case 'cardDatabaseReady':
       readyAnnounced = true;
       useApp.setState({ cardDatabaseReady: true });
+      return;
+    case 'updateStatus':
+      receiveUpdateStatus(event.payload);
       return;
     case 'hostStatus':
       receiveHostStatus(event.payload);

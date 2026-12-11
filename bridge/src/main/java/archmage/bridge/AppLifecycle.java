@@ -90,6 +90,16 @@ public final class AppLifecycle {
     }
 
     /**
+     * Ends an app-mode bridge for an update: the updater's helper waits for this process to end, swaps the install
+     * folder for the new version and starts it. Does nothing when not in app mode.
+     */
+    public static void exitForUpdate() {
+        if (appMode) {
+            exit("updating to a new version", 0);
+        }
+    }
+
+    /**
      * {@code GET /api/health}: {@code {"app":"archmage","appMode":…,"pid":…}}, at once, before the card database is
      * ready. The launcher checks {@code app} to tell an Archmage bridge from another program on the port; the release
      * smoke test stops the bridge by {@code pid}.
