@@ -494,7 +494,7 @@ public class GameController implements GameCallback {
         }
         managerFactory.userManager().getUser(userId).ifPresent(user -> {
             GameSessionWatcher gameWatcher = new GameSessionWatcher(managerFactory.userManager(), userId, game, false);
-            gameWatcher.startWithGameView(this.defaultGameViews.get(WATCHER_SESSION_FAKE_PLAYER_ID));
+            gameWatcher.startWithCurrentGameView(this.defaultGameViews.get(WATCHER_SESSION_FAKE_PLAYER_ID)); // Archmage
             final Lock w = gameWatchersLock.writeLock();
             w.lock();
             try {

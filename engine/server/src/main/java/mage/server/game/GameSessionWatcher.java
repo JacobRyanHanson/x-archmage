@@ -143,7 +143,40 @@ public class GameSessionWatcher {
     }
 
     static public GameView generateDefaultGameViewForWatcher(Game game) {
-        return new GameView(game.getState(), game, null, UUID.randomUUID());
+        GameView gameView = new GameView(game.getState(), game, null, UUID.randomUUID());
+        showEveryHand(game, gameView); // Archmage
+        return gameView;
+    }
+
+    /**
+     * Archmage: a watcher who joins mid-game starts from the table as it is now, not as it was at the game's start
+     * (the default view): built off the game thread, which is safe while the game waits for a player (nearly always);
+     * should the game change it meanwhile, the default view stands in until the next update.
+     */
+    public void startWithCurrentGameView(GameView defaultGameView) {
+        startWithGameView(defaultGameView);
+        if (!GameView.ENABLE_GAME_VIEW_CACHE) {
+            return;
+        }
+        try {
+            GameView gameView = new GameView(game.getState(), game, null, userId);
+            showEveryHand(game, gameView);
+            this.lastGameView = gameView;
+        } catch (RuntimeException e) {
+            logger.debug("Watcher starts from the default game view: " + e);
+        }
+    }
+
+    /**
+     * Archmage: a watcher, not in the game, sees every player's hand (upstream: only those whose players allowed it,
+     * as players still do: GameSessionPlayer)
+     */
+    private static void showEveryHand(Game game, GameView gameView) {
+        gameView.getWatchedHands().clear();
+        for (Player player : game.getPlayers().values()) {
+            SimpleCardsView hand = new SimpleCardsView(player.getHand().getCards(game), true);
+            gameView.getWatchedHands().put(player.getName(), hand);
+        }
     }
 
     /**
@@ -163,7 +196,7 @@ public class GameSessionWatcher {
 
         // short processing for the watcher
         GameView gameView = new GameView(game.getState(), game, null, userId);
-        processWatchedHands(game, userId, gameView);
+        showEveryHand(game, gameView);
 
         if (GameView.ENABLE_GAME_VIEW_CACHE) {
             this.lastGameView = gameView;
