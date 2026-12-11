@@ -1,7 +1,8 @@
 /**
  * Zones (§6.7), shown in the side panel's Zones tab: every player's graveyard, exile and command zone, your
  * sideboard, a visible top of library, named exile zones and companions, all read straight from the game; and
- * revealed or looked-at cards, which keep their last content after the game stops sending them until the turn ends.
+ * revealed or looked-at cards, which keep their last content after the game stops sending them for two full rounds
+ * of turns.
  * Cards send their id on click like everywhere.
  */
 import {
@@ -52,6 +53,9 @@ const sameCards = (a: StaleWindow | undefined, b: StaleWindow) => {
   return ids.length === Object.keys(b.cards).length && ids.every((id) => id in b.cards);
 };
 
+/** rounds of turns (every player's turn once) revealed cards stay after the game stops showing them */
+const KEEP_ROUNDS = 2;
+
 /**
  * Keeps revealed and looked-at cards after the game stops sending them, and brings forward whatever newly appears:
  * a visible top of library (GamePanel :1209-1213), a named exile zone, revealed or looked-at cards, a companion.
@@ -59,24 +63,28 @@ const sameCards = (a: StaleWindow | undefined, b: StaleWindow) => {
 export function ZoneWindows({ game, isPlayer }: { game: GameView | null; isPlayer: boolean }) {
   /** the zones that come forward by themselves, as the last game showed them */
   const shown = useRef(new Set<string>());
-  const turn = useRef<number | null>(null);
   useEffect(() => {
     if (!game) return;
     const table = useTable.getState();
     const before = table.windows;
-    // a new turn lets go of what earlier turns revealed (what the game still sends is put back just below)
-    const newTurn = turn.current !== null && turn.current !== game.turn;
-    turn.current = game.turn;
-    const next = newTurn ? [] : [...before];
+    // what was revealed two rounds of turns ago is let go (what the game still sends is put back just below)
+    const keepTurns = KEEP_ROUNDS * Math.max(1, game.players.filter((p) => !p.hasLeft).length);
+    const next = before.filter((w) => game.turn - w.turn < keepTurns);
     const upsert = (window: StaleWindow) => {
       const at = next.findIndex((w) => w.id === window.id);
       if (at >= 0) next[at] = window;
       else next.push(window);
     };
     for (const r of game.revealed ?? [])
-      upsert({ id: `revealed:${r.name}`, kind: 'revealed', source: r.name, cards: r.cards });
+      upsert({ id: `revealed:${r.name}`, kind: 'revealed', source: r.name, cards: r.cards, turn: game.turn });
     for (const l of game.lookedAt ?? [])
-      upsert({ id: `lookedAt:${l.name}`, kind: 'lookedAt', source: l.name, cards: simple(l.cards) });
+      upsert({
+        id: `lookedAt:${l.name}`,
+        kind: 'lookedAt',
+        source: l.name,
+        cards: simple(l.cards),
+        turn: game.turn,
+      });
     table.syncWindows(() => next);
 
     // in the order they used to open, the last one shown

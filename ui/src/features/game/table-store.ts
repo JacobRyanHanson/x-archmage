@@ -10,8 +10,8 @@ import type { BoardKind } from './model';
 
 /**
  * Cards the game revealed or let you look at. The server stops sending them as soon as anyone next gets priority; their
- * window keeps the last content for the rest of the turn (ZoneWindows). Every other zone is read straight from the
- * game (zoneOptions).
+ * window keeps the last content for two full rounds of turns (ZoneWindows). Every other zone is read straight from
+ * the game (zoneOptions).
  */
 export interface StaleWindow {
   /** `${kind}:${source}` */
@@ -20,6 +20,8 @@ export interface StaleWindow {
   /** what showed the cards (the server's name for them: a card, or a player) */
   source: string;
   cards: CardsView;
+  /** the turn the game last showed them */
+  turn: number;
 }
 
 /**
