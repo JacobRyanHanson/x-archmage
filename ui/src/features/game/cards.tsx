@@ -4,7 +4,6 @@
  */
 import clsx from 'clsx';
 import {
-  Angry,
   ArrowUpFromLine,
   Check,
   CircleDashed,
@@ -577,9 +576,28 @@ function Ankh() {
   );
 }
 
+/** menace: a jack-o'-lantern's scowl, slanted eyes over a jagged grin */
+function ScaryFace() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M3 5.5c.6 3.6 3 5.8 8 5.5-2.6-1.8-5.2-3.4-8-5.5Z" fill="currentColor" strokeWidth={1} />
+      <path d="M21 5.5c-.6 3.6-3 5.8-8 5.5 2.6-1.8 5.2-3.4 8-5.5Z" fill="currentColor" strokeWidth={1} />
+      <path d="M2.5 13.5l2.5 3 2.5-2 2.5 3 2-2.5 2 2.5 2.5-3 2.5 2 2.5-3M4.5 16c2 4.5 13 4.5 15 0" />
+    </svg>
+  );
+}
+
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
-  menace: <Angry />,
+  menace: <ScaryFace />,
   trample: <Footprints />,
   reach: <ArrowUpFromLine />,
   'first strike': <Sword />,
