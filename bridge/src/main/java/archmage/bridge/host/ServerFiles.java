@@ -1,5 +1,7 @@
 package archmage.bridge.host;
 
+import archmage.bridge.Platform;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -94,7 +96,7 @@ public final class ServerFiles {
         String stamp = dist.stamp();
         String current = Files.isRegularFile(stampFile) ? Files.readString(stampFile, StandardCharsets.UTF_8).trim() : "";
         if (!stamp.equals(current)) {
-            deleteTree(work.resolve("plugins"));
+            Platform.deleteTree(work.resolve("plugins"));
             copyTree(dist.dir().resolve("plugins"), work.resolve("plugins"));
             Files.writeString(stampFile, stamp + "\n", StandardCharsets.UTF_8);
         }
@@ -154,17 +156,6 @@ public final class ServerFiles {
                 } else {
                     Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 }
-            }
-        }
-    }
-
-    private static void deleteTree(Path dir) throws IOException {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> files = Files.walk(dir)) {
-            for (Path path : files.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) {
-                Files.delete(path);
             }
         }
     }

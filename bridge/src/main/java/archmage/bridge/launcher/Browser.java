@@ -1,8 +1,10 @@
 package archmage.bridge.launcher;
 
+import archmage.bridge.Platform;
+import archmage.bridge.Platform.Os;
+
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
-import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
@@ -58,7 +60,7 @@ public final class Browser {
         for (List<String> command : commands) {
             try {
                 Process process = new ProcessBuilder(command)
-                        .redirectInput(ProcessBuilder.Redirect.from(Os.nullFile()))
+                        .redirectInput(ProcessBuilder.Redirect.from(Platform.nullFile()))
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                         .redirectError(ProcessBuilder.Redirect.DISCARD)
                         .start();
@@ -74,22 +76,5 @@ public final class Browser {
             }
         }
         return false;
-    }
-
-    /** The desktop OS families the release supports. */
-    enum Os {
-        WINDOWS, MAC, LINUX;
-
-        static Os current() {
-            String name = System.getProperty("os.name", "").toLowerCase();
-            if (name.startsWith("windows")) {
-                return WINDOWS;
-            }
-            return name.startsWith("mac") || name.contains("darwin") ? MAC : LINUX;
-        }
-
-        static File nullFile() {
-            return new File(current() == WINDOWS ? "NUL" : "/dev/null");
-        }
     }
 }

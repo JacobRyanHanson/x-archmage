@@ -181,8 +181,11 @@ export function PromptBar({
   const confirm = buttons ? confirmSide(buttons) : null;
   const priorityPass = !out && feedback?.mode === 'SELECT' && buttons?.right === 'Done';
   const stackSize = Object.keys(session.game?.stack ?? {}).length;
-  // declaring attackers or blockers, Done confirms them (or none): it is no pass
-  const declaring = priorityPass ? declareStep(session) : null;
+  // the right button while passing: Attack / Block when declaring them (it confirms them, or none: no pass), else
+  // Resolve or Advance ("Pass to" is the button for passing ahead; this one moves on a step)
+  const pass = priorityPass
+    ? (declareStep(session) ?? { label: stackSize ? 'Resolve' : 'Advance', icon: ChevronsRight })
+    : null;
 
   // every button names its key: the confirm key (F2) for the affirmative, the pass key (Enter) to pass or close, Esc
   // for No/Cancel, else a letter that no table key (Preferences → Hotkeys) uses
@@ -213,18 +216,10 @@ export function PromptBar({
   if (buttons?.right)
     answers.push({
       side: 'right',
-      label: declaring
-        ? declaring.label
-        : priorityPass
-          ? stackSize
-            ? 'Resolve'
-            : 'Advance' // "Pass to" is the button for passing ahead; this one moves on a step
-          : buttons.right === 'Close game'
-            ? isPlayer
-              ? 'Leave table'
-              : 'Close'
-            : buttons.right,
-      icon: declaring ? declaring.icon : priorityPass ? ChevronsRight : (ANSWER_ICONS[buttons.right] ?? X),
+      label:
+        pass?.label ??
+        (buttons.right === 'Close game' ? (isPlayer ? 'Leave table' : 'Close') : buttons.right),
+      icon: pass?.icon ?? ANSWER_ICONS[buttons.right] ?? X,
       primary: rightPrimary,
       ...keyFor(buttons.right, 'right'),
       onClick: right,

@@ -18,7 +18,7 @@ import { loadUpdateStatus, receiveUpdateStatus } from '@/features/update/update-
 import { bridge, bridgeApi, session } from '@/bridge/client';
 import type { CallbackPayload, ChatMessage, ClientEvent, TableClientMessage } from '@/bridge/types';
 import { useApp } from './app';
-import { connectToServer, lastLogin, lastNoticeId, lastServer, reportConnectFailure } from './session';
+import { connectReporting, lastServer } from './session';
 import { useChats } from './chats';
 import { saveGameLog } from './gameLog';
 import { CHAT_SOUNDS, playSound } from './sounds';
@@ -49,14 +49,12 @@ export function startEventRouting(): () => void {
  * a disconnect on purpose forgets it. A server on this computer is started first, as Connect does.
  */
 async function resumeLastLogin(): Promise<void> {
-  const login = lastLogin();
+  const login = usePrefs.getState().resumeLogin;
   if (!login || useApp.getState().connection !== 'offline') return;
   const server = usePrefs.getState().servers.find((s) => s.id === login.server.id) ?? login.server;
   if (isThisComputer(server.host) && !(await ensureLocalServer(server.port)).go) return;
   if (useApp.getState().connection !== 'offline') return;
-  const before = lastNoticeId();
-  const result = await connectToServer(server, login.username, '');
-  if (!result.ok) reportConnectFailure(result.error, before);
+  await connectReporting(server, login.username, '');
 }
 
 /** the bridge announced its card database ready on this connection (it may come before getInfo's answer) */

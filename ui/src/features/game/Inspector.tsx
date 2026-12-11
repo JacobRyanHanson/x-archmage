@@ -29,7 +29,7 @@ import { shortcutOf } from '@/state/hotkeys';
 import { Tooltip } from '@/components/ui/primitives';
 import { CounterPills } from './cards';
 import { LETHAL_COMMANDER_DAMAGE, splitCommanderInfo, type CommanderInfo } from './commanderInfo';
-import { findCard, PT_COUNTERS, showsPT, shownPT } from './model';
+import { findCard, isSick, PT_COUNTERS, showsPT, shownPT } from './model';
 import { observeSize } from './resize';
 import { useTable } from './table-store';
 
@@ -403,7 +403,7 @@ function FlipButton({
 function CommanderSection({ info }: { info: CommanderInfo }) {
   const tax = `{${info.casts * 2}}`;
   return (
-    <section className="mt-2.5 border-t border-line pt-2.5 text-xs">
+    <section className="mt-2.5 shrink-0 border-t border-line pt-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-[11px] font-semibold tracking-wider text-accent uppercase">{info.title}</h4>
         <span className="flex items-center gap-1.5 text-fg-muted">
@@ -529,14 +529,13 @@ function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<Per
       'The controller uses it now; it returns to its owner if it leaves the battlefield.',
     );
   if (permanent.tapped) flag('Tapped', KEYWORDS.tapped ?? '');
-  if (permanent.summoningSickness && (card.cardTypes ?? []).includes('CREATURE'))
-    flag('Summoning sick', KEYWORDS['summoning sick'] ?? '');
+  if (isSick({ ...card, ...permanent })) flag('Summoning sick', KEYWORDS['summoning sick'] ?? '');
   if (card.isToken) flag('Token', KEYWORDS.token ?? '');
   if (permanent.copy)
     flag('Copy', 'A copy of another object: it has the copied values, not its own printed ones.');
   if (!facts.length) return null;
   return (
-    <div className="mt-2.5 border-t border-line pt-2.5">
+    <div className="mt-2.5 shrink-0 border-t border-line pt-2.5">
       {facts.length ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
           {facts.map((fact, i) => (

@@ -1,6 +1,7 @@
 package archmage.bridge.launcher;
 
-import archmage.bridge.launcher.Browser.Os;
+import archmage.bridge.Platform;
+import archmage.bridge.Platform.Os;
 
 import javax.swing.JOptionPane;
 import javax.swing.UIManager;
@@ -28,7 +29,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -186,9 +186,9 @@ public final class Launcher {
         }
         List<String> command = new ArrayList<>();
         if (os == Os.LINUX) {
-            detacher("/usr/bin/setsid", "/bin/setsid").ifPresent(command::add); // survive the terminal closing
+            Platform.setsid().ifPresent(command::add); // survive the terminal closing
         } else if (os == Os.MAC) {
-            detacher("/usr/bin/nohup").ifPresent(command::add);
+            Platform.firstExecutable("/usr/bin/nohup").ifPresent(command::add);
         }
         command.add(java.toString());
         if (os == Os.MAC) {
@@ -224,19 +224,10 @@ public final class Launcher {
         log("Starting: " + String.join(" ", command));
         ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(data.toFile())
-                .redirectInput(ProcessBuilder.Redirect.from(Os.nullFile()))
+                .redirectInput(ProcessBuilder.Redirect.from(Platform.nullFile()))
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(bridgeLog.toFile()))
                 .redirectErrorStream(true);
         return builder.start();
-    }
-
-    private static Optional<String> detacher(String... candidates) {
-        for (String candidate : candidates) {
-            if (Files.isExecutable(Path.of(candidate))) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
     }
 
     private static LaunchFailure portTaken(int port, Path logFile) {

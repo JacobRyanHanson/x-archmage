@@ -28,11 +28,13 @@ export function setReloadForTest(next: () => void): void {
   reload = next;
 }
 
-/** an `updateStatus` event */
-export function receiveUpdateStatus(status: UpdateStatus): void {
-  if (useUpdate.getState().preview) return;
-  useUpdate.setState({ status, dismissed: false });
+/** the bridge's status, unless a preview shows fixture data */
+function adopt(status: UpdateStatus | null, extra?: Partial<UpdateStoreState>): void {
+  if (status && !useUpdate.getState().preview) useUpdate.setState({ status, ...extra });
 }
+
+/** an `updateStatus` event */
+export const receiveUpdateStatus = (status: UpdateStatus) => adopt(status, { dismissed: false });
 
 /** on each connect to the bridge: after a restart for an update this is the new version, so load its page */
 export async function loadUpdateStatus(): Promise<void> {
@@ -41,14 +43,12 @@ export async function loadUpdateStatus(): Promise<void> {
     reload();
     return;
   }
-  const status = await updateApi<UpdateStatus>('status').catch(() => null);
-  if (status && !useUpdate.getState().preview) useUpdate.setState({ status });
+  adopt(await updateApi<UpdateStatus>('status').catch(() => null));
 }
 
 /** Not now: this run keeps the installed version; the next start tries again */
 export async function skipUpdate(): Promise<void> {
-  const status = await updateApi<UpdateStatus>('skip').catch(() => null);
-  if (status && !useUpdate.getState().preview) useUpdate.setState({ status });
+  adopt(await updateApi<UpdateStatus>('skip').catch(() => null));
 }
 
 export const dismissUpdate = () => useUpdate.setState({ dismissed: true });

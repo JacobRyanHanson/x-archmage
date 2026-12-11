@@ -30,7 +30,7 @@ class UpdaterTest {
     void findsTheNewInstallBesideItsLauncher(@TempDir Path dir) throws Exception {
         Path root = dir.resolve("Archmage");
         Path exe = root.resolve("bin/Archmage");
-        Updater.Install install = new Updater.Install(Updater.Install.Os.LINUX, "x64", root, exe);
+        Updater.Install install = new Updater.Install(archmage.bridge.Platform.Os.LINUX, "x64", root, exe);
         Path unpacked = dir.resolve("new");
         Files.createDirectories(unpacked.resolve("Archmage/bin"));
         Files.writeString(unpacked.resolve("Archmage/bin/Archmage"), "");

@@ -154,16 +154,15 @@ public class GameSessionWatcher {
      * should the game change it meanwhile, the default view stands in until the next update.
      */
     public void startWithCurrentGameView(GameView defaultGameView) {
-        startWithGameView(defaultGameView);
         if (!GameView.ENABLE_GAME_VIEW_CACHE) {
             return;
         }
+        clearCachedGameView();
         try {
-            GameView gameView = new GameView(game.getState(), game, null, userId);
-            showEveryHand(game, gameView);
-            this.lastGameView = gameView;
+            getGameView(); // built and cached: with no cached view, it is built off the game thread too
         } catch (RuntimeException e) {
             logger.debug("Watcher starts from the default game view: " + e);
+            startWithGameView(defaultGameView);
         }
     }
 

@@ -3,24 +3,10 @@
  * then shows the addresses to give friends. Each step's live state comes from the bridge (HostService).
  */
 import clsx from 'clsx';
-import {
-  Check,
-  CircleCheck,
-  CircleDashed,
-  CircleMinus,
-  CircleX,
-  Copy,
-  Globe,
-  House,
-  Lightbulb,
-  RadioTower,
-  Router,
-  Server,
-  Shield,
-  TriangleAlert,
-} from 'lucide-react';
+import { Check, Copy, Globe, House, Lightbulb, RadioTower, Router, Server, Shield } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { HostStatus, HostStep, HostStepState } from '@/bridge/types';
+import type { HostStatus, HostStep } from '@/bridge/types';
+import { StateIcon } from '@/components/ui/StateIcon';
 import {
   Button,
   Dialog,
@@ -169,33 +155,6 @@ function Steps({ status }: { status: HostStatus }) {
       ))}
     </div>
   );
-}
-
-const STATE_TONE: Record<HostStepState, string> = {
-  idle: 'text-fg-muted',
-  working: 'text-fg-2',
-  ok: 'text-success',
-  warning: 'text-warning',
-  error: 'text-danger',
-  skipped: 'text-fg-muted',
-};
-
-function StateIcon({ state }: { state: HostStepState }) {
-  const className = clsx('size-4 shrink-0', STATE_TONE[state]);
-  switch (state) {
-    case 'working':
-      return <Spinner className="size-4 shrink-0 text-accent" />;
-    case 'ok':
-      return <CircleCheck className={className} aria-label="Done" />;
-    case 'warning':
-      return <TriangleAlert className={className} aria-label="Needs attention" />;
-    case 'error':
-      return <CircleX className={className} aria-label="Failed" />;
-    case 'skipped':
-      return <CircleMinus className={className} aria-label="Skipped" />;
-    default:
-      return <CircleDashed className={className} aria-label="Not started" />;
-  }
 }
 
 function StepRow({ label, Icon, step }: { label: string; Icon: typeof Server; step: HostStep }) {

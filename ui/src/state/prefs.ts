@@ -136,6 +136,8 @@ export interface Prefs {
   servers: ServerEntry[];
   lastServerId: string;
   username: string;
+  /** the last login without a password: the app logs back in with it when it starts again, until a disconnect */
+  resumeLogin: { server: ServerEntry; username: string } | null;
   uiScale: number;
   reducedMotion: boolean;
   hoverDelayMs: number;
@@ -243,6 +245,7 @@ export const usePrefs = create<Prefs & PrefsActions>()(
       servers: DEFAULT_SERVERS,
       lastServerId: DEFAULT_SERVERS[0]!.id,
       username: '',
+      resumeLogin: null,
       ...PREFERENCE_DEFAULTS,
       customAvatar: null,
       sidePanelCollapsed: false,
@@ -297,6 +300,18 @@ try {
   if (!stored.state?.myColor) usePrefs.getState().set('myColor', usePrefs.getState().myColor);
 } catch {
   // no storage (tests): the colour lives for this session
+}
+
+// 1.2.5 kept the last login under a key of its own: carried over once, so its update logs back in
+try {
+  const old = localStorage.getItem('archmage.lastLogin');
+  if (old) {
+    localStorage.removeItem('archmage.lastLogin');
+    if (!usePrefs.getState().resumeLogin)
+      usePrefs.getState().set('resumeLogin', JSON.parse(old) as Prefs['resumeLogin']);
+  }
+} catch {
+  // no storage, or not a login: nothing to carry over
 }
 
 /** Applies visual preferences to the document root. */

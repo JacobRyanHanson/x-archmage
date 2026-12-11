@@ -38,31 +38,6 @@ function saveRestoreSession(host: string, username: string, sessionId: string | 
   localStorage.setItem('archmage.restoreSessions', JSON.stringify(all));
 }
 
-/** the last login (no password), kept on this computer: the app logs back in with it when it starts again */
-const LAST_LOGIN_KEY = 'archmage.lastLogin';
-export interface LastLogin {
-  server: ServerEntry;
-  username: string;
-}
-
-export function lastLogin(): LastLogin | null {
-  try {
-    const login = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) ?? 'null') as LastLogin | null;
-    return login?.server?.host && login.username ? login : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveLastLogin(login: LastLogin | null): void {
-  try {
-    if (login) localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(login));
-    else localStorage.removeItem(LAST_LOGIN_KEY);
-  } catch {
-    // no storage: nothing to log back in with
-  }
-}
-
 function knownUsernames(): string {
   const { username } = usePrefs.getState();
   return username ? `,${username}` : '';
@@ -106,7 +81,7 @@ export async function connectToServer(
     saveRestoreSession(server.host, username, await session<string>('getSessionId'));
     lastConnection = { server, username, password };
     // a login without a password is taken up again at the next start (a password isn't kept)
-    saveLastLogin(password ? null : { server, username });
+    usePrefs.getState().set('resumeLogin', password ? null : { server, username });
     const mainRoomId = await session<string>('getMainRoomId');
     useApp.setState({
       connection: 'online',
@@ -154,6 +129,15 @@ export const lastServer = (): ServerEntry | null => lastConnection?.server ?? nu
 export async function reconnect(): Promise<void> {
   if (!lastConnection) return;
   const { server, username, password } = lastConnection;
+  await connectReporting(server, username, password);
+}
+
+/** Logs in, a failure reported as a toast (in place of the ones the attempt raised). */
+export async function connectReporting(
+  server: ServerEntry,
+  username: string,
+  password: string,
+): Promise<void> {
   const before = lastNoticeId();
   const result = await connectToServer(server, username, password);
   if (!result.ok) reportConnectFailure(result.error, before);
@@ -165,7 +149,7 @@ export async function reconnect(): Promise<void> {
  */
 export async function disconnect(keepGames: boolean): Promise<void> {
   await session('connectStop', false, keepGames).catch(() => undefined);
-  saveLastLogin(null); // disconnected on purpose: the next start stays on the home screen
+  usePrefs.getState().set('resumeLogin', null); // disconnected on purpose: the next start stays on the home screen
   const { username } = useApp.getState();
   const server = currentServer(usePrefs.getState());
   if (!keepGames && server && username) saveRestoreSession(server.host, username, null);

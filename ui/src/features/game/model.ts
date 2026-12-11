@@ -194,6 +194,13 @@ export function hiddenGroup(hidden: HiddenCards): PermanentGroup {
 
 const has = (card: CardView, type: string) => (card.cardTypes ?? []).includes(type as never);
 
+/**
+ * Summoning sick, as shown: the engine marks every permanent that came this turn, lands too, but it only matters for
+ * a creature (so a land just played isn't shown sick, and joins its stack at once)
+ */
+export const isSick = (permanent: Partial<PermanentView> & CardView) =>
+  !!permanent.summoningSickness && has(permanent, 'CREATURE');
+
 /** Attachments render under their host, not as separate permanents. */
 function attachmentsOf(permanent: PermanentView, all: Record<string, PermanentView>): PermanentView[] {
   return (permanent.attachments ?? []).map((id) => all[id]).filter((p): p is PermanentView => !!p);
@@ -219,9 +226,7 @@ function identity(permanent: PermanentView, combatIds: Set<string>, m: Marks, at
     permanent.loyalty,
     permanent.defense,
     permanent.damage ?? 0,
-    // the engine marks every permanent that came this turn, lands too; it only matters for a creature, so a land
-    // just played joins its stack at once
-    permanent.summoningSickness && has(permanent, 'CREATURE'),
+    isSick(permanent),
     permanent.flipped,
     permanent.transformed,
     permanent.controlled,

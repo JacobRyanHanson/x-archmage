@@ -1,5 +1,6 @@
 package archmage.bridge.host;
 
+import archmage.bridge.Platform;
 import org.apache.log4j.Logger;
 
 import java.io.ByteArrayOutputStream;
@@ -17,7 +18,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 
 /**
  * The XMage server process: started with the bridge's own java from the hosted working directory, its console output
@@ -98,8 +98,7 @@ public final class HostedServer {
         return command;
     }
 
-    private static final Path SETSID = Stream.of("/usr/bin/setsid", "/bin/setsid")
-            .map(Path::of).filter(Files::isExecutable).findFirst().orElse(null);
+    private static final Path SETSID = Platform.setsid().map(Path::of).orElse(null);
 
     /** The bridge's own java (a bundled runtime in releases; javaw.exe stays javaw.exe, so no console window opens). */
     public static Path java() {

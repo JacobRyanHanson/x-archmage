@@ -1,7 +1,10 @@
 package archmage.bridge.update;
 
 import archmage.bridge.AppLifecycle;
+import archmage.bridge.Platform;
+import archmage.bridge.Platform.Os;
 import archmage.bridge.Threads;
+import archmage.bridge.host.CommandRunner;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -23,7 +26,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -60,12 +62,9 @@ public final class Updater implements UpdateRpc {
 
     private final Consumer<UpdateStatus> listener;
     private final BooleanSupplier hosting;
-    private final HttpClient http = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL) // release assets redirect to GitHub's file storage
-            .connectTimeout(Duration.ofSeconds(20))
-            .build();
+    /** for one check (built on the update thread, gone once it ends) */
+    private HttpClient http;
     private volatile UpdateStatus status;
-    private volatile boolean skipped;
 
     /**
      * @param listener every status change (the {@code updateStatus} event)
@@ -85,8 +84,7 @@ public final class Updater implements UpdateRpc {
 
     @Override
     public synchronized UpdateStatus skip() {
-        if (status.state == UpdateStatus.State.DOWNLOADING || status.state == UpdateStatus.State.CHECKING) {
-            skipped = true;
+        if (status.state == UpdateStatus.State.DOWNLOADING) {
             set(status.with(UpdateStatus.State.SKIPPED));
         }
         return status;
@@ -103,6 +101,10 @@ public final class Updater implements UpdateRpc {
 
     private void run(Install install) {
         set(status.with(UpdateStatus.State.CHECKING));
+        http = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL) // release assets redirect to GitHub's file storage
+                .connectTimeout(Duration.ofSeconds(20))
+                .build();
         Release release;
         try {
             release = latestRelease();
@@ -138,21 +140,16 @@ public final class Updater implements UpdateRpc {
                     + " update itself. Download the new version from the release page."));
             return;
         }
-        synchronized (this) {
-            if (skipped) {
-                return;
-            }
-            set(known.progress(0, archive.get().size));
-        }
+        set(known.progress(0, archive.get().size));
         Path stage = install.root.resolveSibling("." + install.root.getFileName() + ".update");
         try {
-            deleteTree(stage);
+            Platform.deleteTree(stage);
             Files.createDirectories(stage);
             Path file = stage.resolve(assetName);
             String expected = expectedHash(checksum.get());
             String actual = download(archive.get(), file);
             if (actual == null) {
-                deleteTree(stage);
+                Platform.deleteTree(stage);
                 return; // Not now
             }
             if (!actual.equalsIgnoreCase(expected)) {
@@ -181,12 +178,17 @@ public final class Updater implements UpdateRpc {
         }
     }
 
+    /** A status change; once skipped (Not now) the updater stays so for this run. */
     private synchronized void set(UpdateStatus next) {
-        if (skipped && next.state != UpdateStatus.State.SKIPPED) {
+        if (skipped()) {
             return;
         }
         status = next;
         listener.accept(next);
+    }
+
+    private boolean skipped() {
+        return status.state == UpdateStatus.State.SKIPPED;
     }
 
     /* ------------------------------------------------------------------ GitHub */
@@ -250,7 +252,7 @@ public final class Updater implements UpdateRpc {
         try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(file)) {
             int read;
             while ((read = in.read(buffer)) >= 0) {
-                if (skipped) {
+                if (skipped()) {
                     return null;
                 }
                 out.write(buffer, 0, read);
@@ -299,7 +301,8 @@ public final class Updater implements UpdateRpc {
     /** The installed app on this computer: its folder, and how this OS's download is unpacked and started. */
     record Install(Os os, String arch, Path root, Path exe) {
 
-        enum Os { LINUX, MAC, WINDOWS }
+        /** a command (tar, ditto, PowerShell) taking longer than this is stuck */
+        private static final Duration COMMAND_TIMEOUT = Duration.ofMinutes(10);
 
         /** From the launcher's {@code archmage.appPath}; empty when not started by it, or on an unreleased platform. */
         static Optional<Install> current() {
@@ -307,9 +310,7 @@ public final class Updater implements UpdateRpc {
             if (appPath == null || appPath.isBlank()) {
                 return Optional.empty();
             }
-            String name = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            Os os = name.startsWith("windows") ? Os.WINDOWS
-                    : name.startsWith("mac") || name.contains("darwin") ? Os.MAC : Os.LINUX;
+            Os os = Os.current();
             String machine = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
             String arch = machine.equals("amd64") || machine.equals("x86_64") ? "x64"
                     : machine.equals("aarch64") || machine.equals("arm64") ? "arm64" : null;
@@ -327,15 +328,16 @@ public final class Updater implements UpdateRpc {
 
         /** The release asset for this platform: {@code Archmage-v1.2.4-linux-x64.tar.gz}. */
         String assetName(String tag) {
-            return switch (os) {
-                case LINUX -> "Archmage-" + tag + "-linux-" + arch + ".tar.gz";
-                case MAC -> "Archmage-" + tag + "-macos-" + arch + ".zip";
-                case WINDOWS -> "Archmage-" + tag + "-windows-" + arch + ".zip";
+            String platform = switch (os) {
+                case LINUX -> "linux";
+                case MAC -> "macos";
+                case WINDOWS -> "windows";
             };
+            return "Archmage-" + tag + "-" + platform + "-" + arch + (os == Os.LINUX ? ".tar.gz" : ".zip");
         }
 
         /** Unpacks with the OS's own tools where they keep permissions and links (tar, ditto). */
-        void unpack(Path archive, Path into) throws IOException, InterruptedException {
+        void unpack(Path archive, Path into) throws IOException {
             Files.createDirectories(into);
             switch (os) {
                 case LINUX -> run(List.of("tar", "-xzf", archive.toString(), "-C", into.toString()));
@@ -353,7 +355,7 @@ public final class Updater implements UpdateRpc {
         }
 
         /** Starts the helper that waits for this process to end, swaps the folders and starts the new version. */
-        void handOver(Path newRoot, Path stage) throws IOException, InterruptedException {
+        void handOver(Path newRoot, Path stage) throws IOException {
             Path scripts = Path.of("update").toAbsolutePath(); // in the data directory (the bridge's working dir)
             Files.createDirectories(scripts);
             Path log = Path.of("logs", "update.log").toAbsolutePath();
@@ -364,16 +366,13 @@ public final class Updater implements UpdateRpc {
             Path script = scripts.resolve("update.sh");
             Files.writeString(script, UNIX_SCRIPT, StandardCharsets.UTF_8);
             List<String> command = new ArrayList<>();
-            if (os == Os.LINUX && Files.isExecutable(Path.of("/usr/bin/setsid"))) {
-                command.add("/usr/bin/setsid");
-            } else if (Files.isExecutable(Path.of("/usr/bin/nohup"))) {
-                command.add("/usr/bin/nohup");
-            }
+            (os == Os.LINUX ? Platform.setsid() : Optional.<String>empty())
+                    .or(() -> Platform.firstExecutable("/usr/bin/nohup")).ifPresent(command::add);
             command.addAll(List.of("/bin/sh", script.toString(), String.valueOf(ProcessHandle.current().pid()),
                     root.toString(), newRoot.toString(), exe.toString(), stage.toString()));
             Files.createDirectories(log.getParent());
             new ProcessBuilder(command)
-                    .redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")))
+                    .redirectInput(ProcessBuilder.Redirect.from(Platform.nullFile()))
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
                     .redirectErrorStream(true)
                     .start();
@@ -383,8 +382,7 @@ public final class Updater implements UpdateRpc {
          * Windows: the bridge may run in the launcher's kill-on-close job, which would end a child of ours with it,
          * so the helper is created by WMI (outside the job), through a hidden wscript so no window shows.
          */
-        private void handOverWindows(Path scripts, Path newRoot, Path stage, Path log)
-                throws IOException, InterruptedException {
+        private void handOverWindows(Path scripts, Path newRoot, Path stage, Path log) throws IOException {
             Path cmd = scripts.resolve("update.cmd");
             Files.writeString(cmd, WINDOWS_SCRIPT.replace("\n", "\r\n"), StandardCharsets.UTF_8);
             String commandLine = "cmd.exe /c \"" + quote(cmd) + " " + quote(root) + " " + quote(newRoot) + " "
@@ -404,11 +402,12 @@ public final class Updater implements UpdateRpc {
             return "\"" + path + "\"";
         }
 
-        private static void run(List<String> command) throws IOException, InterruptedException {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (process.waitFor() != 0) {
-                throw new IOException(command.get(0) + " failed" + (output.isEmpty() ? "" : ": " + output));
+        private static void run(List<String> command) throws IOException {
+            CommandRunner.Result result = CommandRunner.SYSTEM.run(command, COMMAND_TIMEOUT);
+            if (!result.ok()) {
+                String output = result.output().trim();
+                throw new IOException(command.get(0) + (result.exit() == -1 ? " timed out" : " failed")
+                        + (output.isEmpty() ? "" : ": " + output));
             }
         }
 
@@ -493,20 +492,9 @@ public final class Updater implements UpdateRpc {
 
     /* ------------------------------------------------------------------ files */
 
-    private static void deleteTree(Path path) throws IOException {
-        if (!Files.exists(path)) {
-            return;
-        }
-        try (Stream<Path> walk = Files.walk(path)) {
-            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(p);
-            }
-        }
-    }
-
     private static void deleteQuietly(Path path) {
         try {
-            deleteTree(path);
+            Platform.deleteTree(path);
         } catch (IOException e) {
             LOGGER.warn("Could not remove " + path + ": " + e);
         }

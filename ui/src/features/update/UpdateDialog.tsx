@@ -4,21 +4,12 @@
  * for a manual download.
  */
 import clsx from 'clsx';
-import {
-  CircleCheck,
-  CircleDashed,
-  Download,
-  ExternalLink,
-  PackageOpen,
-  RotateCw,
-  ShieldCheck,
-} from 'lucide-react';
+import { Download, ExternalLink, PackageOpen, RotateCw, ShieldCheck } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { Button, Dialog, Spinner } from '@/components/ui/primitives';
-import type { UpdateStatus } from '@/bridge/types';
+import { Button, Dialog } from '@/components/ui/primitives';
+import type { HostStepState, UpdateStatus } from '@/bridge/types';
+import { StateIcon } from '@/components/ui/StateIcon';
 import { dismissUpdate, skipUpdate, updateShown, useUpdate } from './update-store';
-
-type StepState = 'waiting' | 'working' | 'done';
 
 const STEPS = [
   { key: 'download', label: 'Download', Icon: Download },
@@ -34,9 +25,9 @@ const STEP_AT: Partial<Record<UpdateStatus['state'], number>> = {
   RESTARTING: 3,
 };
 
-function stepStates(status: UpdateStatus): StepState[] {
+function stepStates(status: UpdateStatus): HostStepState[] {
   const at = STEP_AT[status.state] ?? -1;
-  return STEPS.map((_, i) => (i < at ? 'done' : i === at ? 'working' : 'waiting'));
+  return STEPS.map((_, i) => (i < at ? 'ok' : i === at ? 'working' : 'idle'));
 }
 
 const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
@@ -110,12 +101,12 @@ function Progress({ status }: { status: UpdateStatus }) {
               states[i] === 'working'
                 ? 'bg-bg-1/70 text-fg shadow-[inset_0_0_0_1px_var(--color-line)]'
                 : 'text-fg-2',
-              states[i] === 'waiting' && 'text-fg-muted',
+              states[i] === 'idle' && 'text-fg-muted',
             )}
           >
             <Icon className="size-4 shrink-0 text-fg-muted" />
             <span className="flex-1">{label}</span>
-            <StepIcon state={states[i]!} />
+            <StateIcon state={states[i]!} />
           </li>
         ))}
       </ol>
@@ -127,17 +118,6 @@ function Progress({ status }: { status: UpdateStatus }) {
       ) : null}
     </div>
   );
-}
-
-function StepIcon({ state }: { state: StepState }) {
-  switch (state) {
-    case 'working':
-      return <Spinner className="size-4 shrink-0 text-accent" />;
-    case 'done':
-      return <CircleCheck className="size-4 shrink-0 text-success" aria-label="Done" />;
-    default:
-      return <CircleDashed className="size-4 shrink-0 text-fg-muted" aria-label="Not started" />;
-  }
 }
 
 function Footer({ status }: { status: UpdateStatus }) {

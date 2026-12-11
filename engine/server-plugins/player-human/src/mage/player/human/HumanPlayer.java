@@ -1990,18 +1990,17 @@ public class HumanPlayer extends PlayerImpl {
             UUID responseId = getFixedResponseUUID(game);
             if (response.getString() != null
                     && response.getString().equals("special")) { // All attack
-                int undoBefore = getStoredBookmark(); // Archmage
-                setStoredBookmark(game.bookmarkState());
                 UUID attackedDefender = null;
                 if (game.getCombat().getDefenders().size() > 1) {
                     attackedDefender = selectDefenderForAllAttack(game.getCombat().getDefenders(), game);
                 } else if (game.getCombat().getDefenders().size() == 1) {
                     attackedDefender = game.getCombat().getDefenders().iterator().next();
                 }
-                if (attackedDefender == null) { // Archmage: All attack called off: declare again, undo as before
-                    setStoredBookmark(undoBefore);
-                    continue;
+                if (attackedDefender == null) {
+                    continue; // Archmage: All attack called off: declare again
                 }
+                // Archmage: the undo point once a defender is chosen (choosing one changes nothing), not before
+                setStoredBookmark(game.bookmarkState());
                 for (Permanent attacker : game.getBattlefield().getAllActivePermanents(filterCreatureForCombat, getId(), game)) {
                     if (game.getContinuousEffects().checkIfThereArePayCostToAttackBlockEffects(
                             new DeclareAttackerEvent(attackedDefender, attacker.getId(), attacker.getControllerId()), game)) {

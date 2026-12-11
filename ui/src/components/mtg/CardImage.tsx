@@ -56,6 +56,11 @@ function sizedUrl(key: ImageKey, version: ImageVersion, [w, h]: Size, borderless
   return `${imageUrl(key, version)}&w=${w}&h=${h}${borderless ? '&border=0' : ''}`;
 }
 
+/** an image url made by sizedUrl: cut to its box already (an earlier image shown while the new one loads) */
+function isSized(src: string): boolean {
+  return src.includes('&w=');
+}
+
 type Size = readonly [width: number, height: number];
 
 /* One ResizeObserver for every card image: each reports its width in device pixels (the screen's own pixels,
@@ -116,6 +121,8 @@ function useDeviceSize(enabled: boolean) {
  * fallback and a fade.
  */
 const lastLoaded = new Map<string, string>();
+/** printings remembered: about a few games' worth (a deck editor search can show thousands) */
+const LAST_LOADED_MAX = 2000;
 
 /**
  * A card image with a typeset fallback (shown while loading or when Scryfall has no art), so the table
@@ -184,13 +191,9 @@ export const CardImage = memo(function CardImage({
   const state = result?.src === src ? (result.ok ? 'ok' : 'error') : 'loading';
   const known = id ? `${id}|${borderless}` : null;
   const previous =
-    state !== 'loading'
-      ? null
-      : result?.ok && result.id === id
-        ? result.src
-        : known
-          ? (lastLoaded.get(known) ?? null)
-          : null;
+    state === 'loading'
+      ? (result?.ok && result.id === id ? result.src : known && lastLoaded.get(known)) || null
+      : null;
   const shownOk = state === 'ok' || previous !== null;
   const positioned = /(^|\s)(absolute|fixed)(\s|$)/.test(className ?? '');
   const imageClass = (visible: boolean, resampled: boolean) =>
@@ -217,7 +220,7 @@ export const CardImage = memo(function CardImage({
           src={previous}
           alt=""
           draggable={false}
-          className={imageClass(true, previous.includes('&w='))}
+          className={imageClass(true, isSized(previous))}
         />
       ) : null}
       {src ? (
@@ -233,7 +236,10 @@ export const CardImage = memo(function CardImage({
           ref={cancelWhenGone}
           decoding="async"
           onLoad={() => {
-            if (known) lastLoaded.set(known, src);
+            if (known) {
+              if (lastLoaded.size >= LAST_LOADED_MAX) lastLoaded.clear();
+              lastLoaded.set(known, src);
+            }
             setResult({ src, id, ok: true });
           }}
           onError={() => setResult({ src, id, ok: false })}

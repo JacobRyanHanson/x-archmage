@@ -60,7 +60,7 @@ import {
 import { colorOf, placedKeywords, type Keyword, type KeywordKey } from './keywords';
 import { WUBRG, type ColorLetter } from '@/components/mtg/manaColors';
 import { sentenceCase } from '@/lib/text';
-import { PT_COUNTERS, showsPT, shownPT, type Marks, type PermanentGroup } from './model';
+import { isSick, PT_COUNTERS, showsPT, shownPT, type Marks, type PermanentGroup } from './model';
 
 /* ------------------------------------------------------------------ shared */
 
@@ -336,6 +336,7 @@ export const PermanentTile = memo(function PermanentTile({
   // the front card's keyword tags stick out of its left edge (and, when many, the stack's right), into this room
   const room = tagRoom(group).left;
   const frontTop = top.tapped ? centred(base + depthMax * STACK_STEP) : base + depthMax * STACK_STEP;
+  const frontTags = placedKeywords(top.rules).tags;
 
   return (
     <div
@@ -397,9 +398,9 @@ export const PermanentTile = memo(function PermanentTile({
             />
           );
         })}
-      {placedKeywords(top.rules).tags.length ? (
+      {frontTags.length ? (
         // a tapped front card's tags lie over the cards behind it, under the front card itself
-        <KeywordTags card={top} top={frontTop} layer={9 + shown.length} mixed={mixed} />
+        <KeywordTags card={top} tags={frontTags} top={frontTop} layer={9 + shown.length} mixed={mixed} />
       ) : null}
     </div>
   );
@@ -438,7 +439,7 @@ function PermanentFace({
 }) {
   const marks = ctx.marks(card.id);
   const hover = useInspectHover(card);
-  const sick = card.summoningSickness && (card.cardTypes ?? []).includes('CREATURE');
+  const sick = isSick(card);
 
   return (
     <button
@@ -505,22 +506,17 @@ function PermanentFace({
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
       {/* the corner's chips turn with the card, as if printed on it: tapped, they run along its top */}
-      {bare ? null : (
-        <span
-          className="pointer-events-none absolute top-1/2 left-1/2 z-20 transition-transform duration-[var(--dur-move)] ease-[var(--ease-standard)]"
-          style={{
-            width: 'var(--tw)',
-            height: 'var(--th)',
-            transform: `translate(-50%, -50%) rotate(${rotated ? 90 : 0}deg)`,
-            ['--icon-turn' as string]: rotated ? '-90deg' : '0deg',
-          }}
+      {bare || !hasCorner(card) ? null : (
+        <CardTurn
+          turned={!!rotated}
+          className="pointer-events-none z-20 transition-transform duration-[var(--dur-move)] ease-[var(--ease-standard)]"
         >
           <CornerChips
             card={card}
             // upright, the bottom left holds the ×N or the combat role: the corner's chips stop short of it
             clearBottom={!rotated && !!(count || attacking || blocking)}
           />
-        </span>
+        </CardTurn>
       )}
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
@@ -792,7 +788,6 @@ const CHIP_STEP = 20;
  * a stack's front card show none: the front card shows them.
  */
 function CornerChips({ card, clearBottom }: { card: PermanentView; clearBottom: boolean }) {
-  if (!hasCorner(card)) return null;
   const corner = itemsOf(placedKeywords(card.rules).corner, cornerItems);
   return (
     // more than fit down the card wrap into a second column
@@ -869,21 +864,26 @@ const RISE =
  */
 function KeywordTags({
   card,
+  tags,
   top,
   layer,
   mixed,
 }: {
   card: PermanentView;
+  /** its tags (placedKeywords) */
+  tags: readonly Keyword[];
   top: number | string;
   /** just under the front card, over the cards behind it */
   layer: number;
   /** a mixed stack: its tapped copies lie past the front card's right edge */
   mixed: boolean;
 }) {
-  const items = itemsOf(placedKeywords(card.rules).tags, (tags) => tags.map(keywordItem));
+  const items = itemsOf(tags, (list) => list.map(keywordItem));
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length);
   const lying = card.tapped;
+  // upright, they rise with the card when it's hovered (a tapped card's frame rises as a whole: TurnedFrame)
+  const rise = !lying && RISE;
   const tag = (side: 'left' | 'right') => (item: (typeof items)[number]) => (
     <Tooltip key={item.title} title={item.title} content={item.help}>
       <span
@@ -914,7 +914,7 @@ function KeywordTags({
     <>
       <div
         ref={ref}
-        className={clsx('pointer-events-auto absolute', !lying && 'z-[5]', !lying && RISE)}
+        className={clsx('pointer-events-auto absolute', !lying && 'z-[5]', rise)}
         style={{ top: start, right: tucked }}
       >
         <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">{left.map(tag('left'))}</div>
@@ -922,16 +922,13 @@ function KeywordTags({
       {right.length ? (
         // a mixed stack's stand on its front card's right edge, over the tapped copies lying past it
         <div
-          className={clsx('pointer-events-auto absolute', !lying && !mixed && 'z-[5]', !lying && RISE)}
-          style={
-            mixed
-              ? {
-                  top: start,
-                  zIndex: layer,
-                  left: `calc(${TAG_OUT}px + var(--tw) - 4px * var(--overlay-zoom, 1))`,
-                }
-              : { top: start, left: tucked }
-          }
+          className={clsx('pointer-events-auto absolute', !lying && !mixed && 'z-[5]', rise)}
+          style={{
+            top: start,
+            ...(mixed
+              ? { zIndex: layer, left: `calc(${TAG_OUT}px + var(--tw) - 4px * var(--overlay-zoom, 1))` }
+              : { left: tucked }),
+          }}
         >
           <div className="board-overlay mt-1 flex flex-col items-start gap-0.5">
             {right.map(tag('right'))}
@@ -944,7 +941,7 @@ function KeywordTags({
     // more than fit on both sides: chips down the card's own left edge (beside its corner chips, clear of the P/T at
     // the bottom right), wrapping into another column if need be
     <div
-      className={clsx('pointer-events-auto absolute', !lying && 'z-[30]', !lying && RISE)}
+      className={clsx('pointer-events-auto absolute', !lying && 'z-[30]', rise)}
       style={{
         top: `calc(${px(start)} + 4px * var(--overlay-zoom, 1))`,
         left: `calc(${room}px + ${4 + beside}px * var(--overlay-zoom, 1))`,
@@ -1003,21 +1000,52 @@ function TurnedFrame({
       className={clsx('pointer-events-none absolute left-0', RISE)}
       style={{ top, zIndex, width: 'var(--th)', height: 'var(--tw)' }}
     >
-      <div
-        className="absolute top-1/2 left-1/2"
-        style={{
-          width: 'var(--tw)',
-          height: 'var(--th)',
-          transform: 'translate(-50%, -50%) rotate(90deg)',
-          // the icons stay upright (ICON_TURN)
-          ['--icon-turn' as string]: '-90deg',
-        }}
-      >
-        {children}
-      </div>
+      <CardTurn turned>{children}</CardTurn>
     </div>
   );
 }
+
+/**
+ * A card's own frame (its upright size), centred on it and turned a quarter with it when tapped, so what is drawn in
+ * it sits where it would on the upright card and turns with it; the icons in it stay upright (ICON_TURN).
+ */
+function CardTurn({
+  turned,
+  className,
+  children,
+}: {
+  turned: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={clsx('absolute top-1/2 left-1/2', className)}
+      style={{
+        width: 'var(--tw)',
+        height: 'var(--th)',
+        transform: `translate(-50%, -50%) rotate(${turned ? 90 : 0}deg)`,
+        ['--icon-turn' as string]: turned ? '-90deg' : '0deg',
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** a creature's combat role, as a chip */
+const ATTACKING = {
+  title: 'Attacking',
+  content: 'Declared as an attacker this combat.',
+  tone: 'bg-danger text-bg-0',
+  icon: <Swords strokeWidth={2.5} />,
+};
+const BLOCKING = {
+  title: 'Blocking',
+  content: 'Blocking an attacking creature this combat.',
+  tone: 'bg-mtg-u text-bg-0',
+  icon: <Shield strokeWidth={2.5} />,
+};
 
 /**
  * Bottom-left status chips on a permanent: how many are stacked, then its combat role (what kind of object it is
@@ -1032,32 +1060,16 @@ function StatusIcons({
   blocking?: boolean;
   count?: number;
 }) {
-  const icons: { key: string; title: string; content: string; className: string; icon: ReactNode }[] = [];
-  if (attacking)
-    icons.push({
-      key: 'attacking',
-      title: 'Attacking',
-      content: 'Declared as an attacker this combat.',
-      className: clsx(chip, 'bg-danger text-bg-0'),
-      icon: <Swords strokeWidth={2.5} />,
-    });
-  else if (blocking)
-    icons.push({
-      key: 'blocking',
-      title: 'Blocking',
-      content: 'Blocking an attacking creature this combat.',
-      className: clsx(chip, 'bg-mtg-u text-bg-0'),
-      icon: <Shield strokeWidth={2.5} />,
-    });
-  if (!count && !icons.length) return <span />;
+  const role = attacking ? ATTACKING : blocking ? BLOCKING : null;
+  if (!count && !role) return <span />;
   return (
     <span className="flex min-w-0 flex-wrap-reverse gap-0.5">
       {count ? <CountChip count={count} /> : null}
-      {icons.map((i) => (
-        <Tooltip key={i.key} title={i.title} content={i.content}>
-          <span className={i.className}>{i.icon}</span>
+      {role ? (
+        <Tooltip title={role.title} content={role.content}>
+          <span className={clsx(chip, role.tone)}>{role.icon}</span>
         </Tooltip>
-      ))}
+      ) : null}
     </span>
   );
 }

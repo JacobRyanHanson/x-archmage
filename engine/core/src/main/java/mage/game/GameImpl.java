@@ -1770,11 +1770,12 @@ public abstract class GameImpl implements Game {
             int bookmark = player.getStoredBookmark();
             if (bookmark != -1) {
                 // Archmage: undoing a trigger's choices puts it back on the stack at once, to choose again
-                boolean trigger = Objects.equals(triggerUndoPoints.remove(playerId), bookmark);
+                boolean marked = Objects.equals(triggerUndoPoints.remove(playerId), bookmark);
                 player.restoreState(bookmark, "undo", this);
                 player.setStoredBookmark(-1);
                 fireUpdatePlayersEvent();
-                if (trigger) {
+                // a trigger undo point has the player's triggers waiting again (a stale mark on a reused point not)
+                if (marked && !state.getTriggered(playerId).isEmpty()) {
                     // the player waits in priority: an answer with no action has the game check triggers again
                     player.setResponseString(TRIGGER_UNDONE);
                 }
@@ -2548,7 +2549,7 @@ public abstract class GameImpl implements Game {
                 if (abilities.isEmpty()) {
                     break;
                 }
-                int undoPoint = triggerUndoPoint(player); // Archmage
+                int undoPoint = triggerUndoPoint(player, abilities); // Archmage
                 boolean placed = false;
                 if (abilities.size() == 1) {
                     state.removeTriggeredAbility(abilities.get(0));
@@ -2577,11 +2578,16 @@ public abstract class GameImpl implements Game {
     /**
      * Archmage: an undo point before a human player puts a triggered ability on the stack, so its order and targets
      * can be undone like a spell's payment, when that player gets priority next and has no undo point already;
-     * -1 otherwise. Upstream has none: choices made for a trigger can't be taken back.
+     * -1 otherwise (also for a lone trigger with nothing to choose: no order, targets or modes). Upstream has
+     * none: choices made for a trigger can't be taken back.
      */
-    private int triggerUndoPoint(Player player) {
+    private int triggerUndoPoint(Player player, List<TriggeredAbility> abilities) {
         if (isSimulation() || !player.isHuman() || player.getStoredBookmark() != -1
                 || !player.getId().equals(state.getPriorityPlayerId())) {
+            return -1;
+        }
+        if (abilities.size() == 1 && abilities.get(0).getTargets().isEmpty()
+                && abilities.get(0).getModes().size() <= 1 && abilities.get(0).getTargetAdjuster() == null) {
             return -1;
         }
         return bookmarkState();
