@@ -383,8 +383,9 @@ export function Select<T extends string>({
                   i === active ? 'bg-white/6 text-fg' : option.value === value ? 'text-fg' : 'text-fg-2',
                 )}
               >
+                {/* a long choice wraps rather than being cut off (a replacement effect's whole rule) */}
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{option.label}</span>
+                  <span className="break-words">{option.label}</span>
                   {option.hint ? <span className="text-xs text-fg-muted">{option.hint}</span> : null}
                 </span>
                 {option.value === value ? <Check className="absolute right-2 size-4 text-accent" /> : null}

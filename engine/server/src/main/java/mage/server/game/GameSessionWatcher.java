@@ -146,6 +146,13 @@ public class GameSessionWatcher {
         return new GameView(game.getState(), game, null, UUID.randomUUID());
     }
 
+    /**
+     * Archmage: forget the cached view, so the next update rebuilds it even off the game thread
+     */
+    public void clearCachedGameView() {
+        this.lastGameView = null;
+    }
+
     public GameView getGameView() {
         // game view calculation can take some time and can be called from non-game thread,
         // so recalculate game view by game thread only to protect from ConcurrentModificationException

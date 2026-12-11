@@ -550,6 +550,10 @@ public class GameController implements GameCallback {
         //SystemUtil.ensureRunInGameThread();
         switch (playerAction) {
             case UNDO:
+                // Archmage: undo runs on this network thread, where sessions resend their cached view (the state
+                // before the undo); drop the caches so the undo's own update shows everyone the restored state
+                getGameSessions().forEach(GameSessionWatcher::clearCachedGameView);
+                getGameSessionWatchers().forEach(GameSessionWatcher::clearCachedGameView);
                 game.undo(getPlayerId(userId));
                 break;
             case ROLLBACK_TURNS: // basic request of a player to rollback
