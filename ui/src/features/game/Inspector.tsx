@@ -10,6 +10,7 @@
  * or Esc (layers.ts) closes it. A card with another side shows it small under the card; the flip key, or clicking that
  * small card once pinned, turns the preview over to it (faces.ts).
  */
+import { plural } from '@/lib/text';
 import clsx from 'clsx';
 import { FlipHorizontal2, Pin } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -438,7 +439,7 @@ function CardFacts({ card, permanent }: { card: CardView; permanent: Partial<Per
       'Counters',
       net ? (net > 0 ? `+${net}/+${net}` : `−${-net}/−${-net}`) : '',
       'Counters',
-      counters.map((c) => `${c.count} ${c.name} counter${c.count > 1 ? 's' : ''}.`).join(' '),
+      counters.map((c) => `${plural(c.count, `${c.name} counter`)}.`).join(' '),
       pills(otherCounters),
     );
   }

@@ -79,10 +79,13 @@ export function shownMembers(group: PermanentGroup): PermanentView[] {
   return [...untapped.slice(0, total - shownTapped), ...tapped.slice(0, shownTapped)];
 }
 
-/** how many cards show behind a stack's front card */
+/** how many cards show behind a stack's front card (as many as shownMembers gives, without building the list) */
 export function stackDepth(group: PermanentGroup): number {
-  return shownMembers(group).length - 1;
+  return Math.min(group.members.length - 1, STACK_BEHIND_MAX);
 }
+
+/** a tapped card, or a mixed stack's tapped copies, lie on their side: the footprint is a card's height wide */
+const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped);
 
 /**
  * Footprint of a tile at `width`: its stack and attachments included. A tapped card turns where it stands, as on a
@@ -93,9 +96,8 @@ export function stackDepth(group: PermanentGroup): number {
 export function footprint(group: PermanentGroup, width: number): { w: number; h: number } {
   const depth = stackDepth(group) * STACK_STEP;
   const height = tileHeight(width);
-  const tapped = group.top.tapped;
   return {
-    w: (tapped || mixedStack(group) ? height : width) + depth,
+    w: (landscape(group) ? height : width) + depth,
     h: height + group.attachments.length * ATTACHMENT_PEEK + depth,
   };
 }
@@ -103,9 +105,8 @@ export function footprint(group: PermanentGroup, width: number): { w: number; h:
 /** The same footprint as CSS lengths from the card size variables (tileSizeVars), as PermanentTile draws it. */
 export function footprintCss(group: PermanentGroup): { w: string; h: string } {
   const depth = stackDepth(group) * STACK_STEP;
-  const tapped = group.top.tapped;
   return {
-    w: `calc(${tapped || mixedStack(group) ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
+    w: `calc(${landscape(group) ? 'var(--th)' : 'var(--tw)'} + ${depth}px)`,
     h: `calc(var(--th) + ${group.attachments.length * ATTACHMENT_PEEK + depth}px)`,
   };
 }
@@ -196,15 +197,16 @@ export function fitLayout(
     return 0;
   };
   const split = largest(false);
+  const together = canMerge(rows) ? largest(true) : 0;
   // every card on one line, as big as split rows would make them: no line of their own for the creatures
-  if (canMerge(rows)) {
-    const together = largest(true);
-    if (together >= split && oneLine([rows.creatures, rows.lands, rows.other], together, availableWidth))
-      return { width: together, merged: true };
-  }
+  if (
+    together &&
+    together >= split &&
+    oneLine([rows.creatures, rows.lands, rows.other], together, availableWidth)
+  )
+    return { width: together, merged: true };
   if (split) return { width: split, merged: false };
-  const merged = canMerge(rows) ? largest(true) : 0;
-  if (merged) return { width: merged, merged: true };
+  if (together) return { width: together, merged: true };
   // not granted its height (your own board on a very full table, or the table still catching up): smaller still
   for (let width = 2 * Math.floor(min / 2) - 2; width >= Math.min(40, min - 2); width -= 2) {
     if (layoutHeight(rows, width, availableWidth) <= availableHeight) return { width, merged: false };

@@ -2,6 +2,7 @@
  * Pure derivations from the last game message: highlighting (§6.1), seating (§8), battlefield rows and the
  * prompt's buttons (§5). Nothing here decides game rules; everything comes from what the server sent.
  */
+import { plural } from '@/lib/text';
 import type {
   CardView,
   CardsView,
@@ -131,13 +132,13 @@ export interface HiddenCards {
 
 /** the kinds of permanent a board can hide (right-click a player's banner) */
 export const BOARD_KINDS = [
-  { kind: 'LAND', label: 'Lands', one: 'land', many: 'lands' },
-  { kind: 'CREATURE', label: 'Creatures', one: 'creature', many: 'creatures' },
-  { kind: 'ARTIFACT', label: 'Artifacts', one: 'artifact', many: 'artifacts' },
-  { kind: 'ENCHANTMENT', label: 'Enchantments', one: 'enchantment', many: 'enchantments' },
-  { kind: 'PLANESWALKER', label: 'Planeswalkers', one: 'planeswalker', many: 'planeswalkers' },
-  { kind: 'BATTLE', label: 'Battles', one: 'battle', many: 'battles' },
-  { kind: 'TOKEN', label: 'Tokens', one: 'token', many: 'tokens' },
+  { kind: 'LAND', label: 'Lands', one: 'land' },
+  { kind: 'CREATURE', label: 'Creatures', one: 'creature' },
+  { kind: 'ARTIFACT', label: 'Artifacts', one: 'artifact' },
+  { kind: 'ENCHANTMENT', label: 'Enchantments', one: 'enchantment' },
+  { kind: 'PLANESWALKER', label: 'Planeswalkers', one: 'planeswalker' },
+  { kind: 'BATTLE', label: 'Battles', one: 'battle' },
+  { kind: 'TOKEN', label: 'Tokens', one: 'token' },
 ] as const;
 export type BoardKind = (typeof BOARD_KINDS)[number]['kind'];
 
@@ -178,7 +179,7 @@ export function filterBoard(
   if (!counts.size) return { shown: all, hidden: null };
   const parts = BOARD_KINDS.filter((k) => counts.has(k.kind)).map((k) => {
     const n = counts.get(k.kind)!;
-    return `${n} ${n === 1 ? k.one : k.many}`;
+    return plural(n, k.one);
   });
   if (attached) parts.push(`${attached} attached`);
   const count = [...counts.values()].reduce((a, b) => a + b, 0) + attached;

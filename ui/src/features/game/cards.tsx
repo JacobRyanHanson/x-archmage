@@ -418,7 +418,7 @@ function PermanentFace({
       onPointerLeave={hover.onPointerLeave}
       tabIndex={interactive ? 0 : -1}
       className={clsx(
-        'group [container-type:size] absolute cursor-pointer overflow-hidden rounded-[5px] bg-bg-3 text-left transition-[width,height,box-shadow,opacity,filter,translate] duration-[var(--dur-move)] ease-[var(--ease-standard)] focus-visible:outline-none',
+        'group absolute cursor-pointer overflow-hidden rounded-[5px] bg-bg-3 text-left transition-[width,height,box-shadow,opacity,filter,translate] duration-[var(--dur-move)] ease-[var(--ease-standard)] focus-visible:outline-none',
         markClass(marks, { attacking, blocking }),
         !card.phasedIn && 'opacity-40',
         interactive &&
@@ -535,12 +535,9 @@ function SickVeil() {
 }
 
 /** same height, corner and colours as the P/T badge, so the bottom strip reads as one set */
-const chipShape = 'flex items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)]';
-const chip = clsx(chipShape, 'size-[18px] [&>svg]:size-3');
-const quietLook = 'bg-bg-0/90 text-fg ring-1 ring-line-strong';
-const quiet = clsx(chip, quietLook);
-/** a keyword's (or the token mark's) in the rail down the card's left edge: --kw high (KeywordColumn) */
-const keywordIcon = 'flex h-(--kw) min-w-(--kw) items-center justify-center [&>svg]:size-[80%]';
+const chip =
+  'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
+const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
 
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
@@ -558,7 +555,7 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   indestructible: <Anvil />,
 };
 
-/** protection or hexproof from a colour: the icon in that colour */
+/** protection or hexproof from a colour: the icon in that colour, on the usual dark chip */
 const COLOR_ICON = {
   W: 'text-mtg-w',
   U: 'text-mtg-u',
@@ -568,26 +565,20 @@ const COLOR_ICON = {
 } as const;
 
 /**
- * The card's left edge, top down, in one dark rail: a token's mark, then the evergreen keywords it has now
- * (keywordsOf reads them from the permanent's current rules, so gained and lost abilities show as they happen), each
- * a bare icon with its own tooltip. Protection or hexproof from a colour has its icon in that colour; ward shows its
- * mana cost. Icons are 14px, or less when half the list wouldn't fit down the card (a small tile, a zoomed-out
- * board), so a long list takes at most two columns of the rail.
+ * The card's left edge, top down: a token's mark, then the evergreen keywords it has now (keywordsOf reads them from
+ * the permanent's current rules, so gained and lost abilities show as they happen). Sized as the P/T badge and the
+ * status chips are (.board-overlay: their 100% size zoomed in, shrinking with the cards zoomed out). Protection or
+ * hexproof from a colour has its icon in that colour; ward shows its mana cost. A long list wraps into another column
+ * rather than run into the bottom strip.
  */
 function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; keywords: boolean }) {
   const keywords = withKeywords ? keywordsOf(card.rules) : [];
-  const count = keywords.length + (card.isToken ? 1 : 0);
-  if (!count) return null;
-  // 100cqh is the card's height (its face is a size container), less the bottom strip
-  const size = `min(14px, calc((100cqh - 2.5rem) / ${Math.ceil(count / 2)}))`;
+  if (!card.isToken && !keywords.length) return null;
   return (
-    <span
-      className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100cqh-2.25rem)] flex-col flex-wrap items-start rounded-[5px] bg-bg-0/90 p-px text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong"
-      style={{ ['--kw' as string]: size }}
-    >
+    <span className="board-overlay absolute top-1 left-1 z-20 flex max-h-[calc(100%-1.75rem)] flex-col flex-wrap items-start gap-0.5">
       {card.isToken ? (
         <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-          <span className={keywordIcon}>
+          <span className={quiet}>
             <Coins />
           </span>
         </Tooltip>
@@ -599,9 +590,9 @@ function KeywordColumn({ card, keywords: withKeywords }: { card: PermanentView; 
           <Tooltip key={k.text} title={k.text} content={KEYWORDS[k.key] ?? ''}>
             <span
               className={clsx(
-                keywordIcon,
+                quiet,
                 color && COLOR_ICON[color],
-                wardCost && 'gap-px px-[2px] text-[calc(var(--kw)*0.65)] leading-none font-bold tabular-nums',
+                wardCost && 'w-auto gap-px px-[3px] text-[11px] leading-none font-bold tabular-nums',
               )}
             >
               {KEYWORD_ICONS[k.key]}

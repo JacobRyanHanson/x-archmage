@@ -126,6 +126,8 @@ export function PromptBar({
   // how you went out and offers only Leave table
   const outLine = useApp((s) => (isPlayer ? s.endedEarly[session.gameId] : undefined));
   const out = isPlayer && feedback?.mode !== 'END' && (!!me?.hasLeft || !!outLine);
+  /** out of it, or the game itself over: the right button closes the game and there is nothing to pass */
+  const ending = out || feedback?.mode === 'END';
 
   // a game you watched closes by itself after a while; a game you played stays until you leave (Leave table)
   useEffect(() => {
@@ -153,7 +155,7 @@ export function PromptBar({
       playSound('buttonCancel');
     });
   const right = () => {
-    if (out || feedback?.mode === 'END') return onCloseGame();
+    if (ending) return onCloseGame();
     if (session.dialog?.kind === 'targetCards') useGames.getState().clearDialog(session.gameId);
     answer(() => sendBoolean(session.gameId, false));
   };
@@ -170,9 +172,8 @@ export function PromptBar({
   const leftPrimary = !!buttons?.left && (!buttons.right || AFFIRMATIVE.has(buttons.left));
   const rightPrimary =
     !!buttons?.right &&
-    (out ||
+    (ending ||
       feedback?.mode === 'SELECT' ||
-      feedback?.mode === 'END' ||
       (!buttons.left && buttons.right !== 'Cancel') ||
       (AFFIRMATIVE.has(buttons.right) && !leftPrimary));
   const confirm = buttons ? confirmSide(buttons) : null;
@@ -189,8 +190,7 @@ export function PromptBar({
     ),
   );
   const keyFor = (label: string, side: 'left' | 'right'): { hint: string | null; key: string | null } => {
-    if (side === 'right' && (priorityPass || out || feedback?.mode === 'END'))
-      return { hint: passHint(), key: null };
+    if (side === 'right' && (priorityPass || ending)) return { hint: passHint(), key: null };
     if (confirm === side) return { hint: shortcutOf('confirm') ?? null, key: null };
     if (NEGATIVE.has(label)) return { hint: 'Esc', key: 'Escape' };
     const letter = mnemonic(label, used);
@@ -246,7 +246,7 @@ export function PromptBar({
     };
     promptControls.pass = () => {
       if (hidden || !buttons || !buttons.right) return;
-      if (out || feedback?.mode === 'SELECT' || feedback?.mode === 'END') right();
+      if (ending || feedback?.mode === 'SELECT') right();
     };
     promptControls.undo = () => {
       if (buttons?.undo) undo();
@@ -262,7 +262,7 @@ export function PromptBar({
   });
 
   // out of the game (conceded, lost, left): nothing to pass any more, you only watch the rest
-  const canPass = isPlayer && !!me && !me.hasLeft && !out && feedback?.mode !== 'END';
+  const canPass = isPlayer && !!me && !me.hasLeft && !ending;
   const passControl = canPass ? <PassModeControl gameId={session.gameId} me={me!} /> : null;
   const undoButton = buttons?.undo ? (
     <button type="button" className={UTILITY} onClick={undo}>

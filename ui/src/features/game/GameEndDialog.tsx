@@ -4,6 +4,7 @@
  * level; closing it leaves the ended game's table (GameTable), in place of the prompt's Close. Nothing here is sent to the server. The game log
  * file is written on its own (state/gameLog.ts, when the preference is on); "Save log" downloads a plain-text copy.
  */
+import { plural } from '@/lib/text';
 import clsx from 'clsx';
 import { Download, Flag, Handshake, Trophy } from 'lucide-react';
 import type { GameEndView, PlayerView } from '@/bridge/types';
@@ -62,8 +63,6 @@ function saveLog(end: GameEnd) {
   downloadText(`archmage_game_${stamp}.txt`, `${header}\n\n${lines.join('\n')}\n`);
 }
 
-const winsText = (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`;
-
 export function GameEndDialog() {
   const end = useApp((s) => s.gameEnd);
   const close = useApp((s) => s.closeGameEnd);
@@ -119,7 +118,9 @@ export function GameEndDialog() {
             <li key={p.playerId} className="flex items-center gap-3 rounded-md px-1 py-1">
               <EndAvatar player={p} isMe={p.name === me} tint={tintOf(p.name)} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{p.name}</span>
-              {needed > 1 ? <span className="tabular text-xs text-fg-muted">{winsText(p.wins)}</span> : null}
+              {needed > 1 ? (
+                <span className="tabular text-xs text-fg-muted">{plural(p.wins, 'win')}</span>
+              ) : null}
               <span className="tabular w-16 text-right text-sm text-fg-2">
                 <span className="font-semibold text-fg">{p.life}</span> life
               </span>
