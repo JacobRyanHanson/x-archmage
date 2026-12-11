@@ -340,7 +340,7 @@ public final class Updater implements UpdateRpc {
             switch (os) {
                 case LINUX -> run(List.of("tar", "-xzf", archive.toString(), "-C", into.toString()));
                 case MAC -> run(List.of("/usr/bin/ditto", "-x", "-k", archive.toString(), into.toString()));
-                case WINDOWS -> unzip(archive, into);
+                default -> unzip(archive, into); // Windows
             }
         }
 
