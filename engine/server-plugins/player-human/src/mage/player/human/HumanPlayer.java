@@ -1990,12 +1990,17 @@ public class HumanPlayer extends PlayerImpl {
             UUID responseId = getFixedResponseUUID(game);
             if (response.getString() != null
                     && response.getString().equals("special")) { // All attack
+                int undoBefore = getStoredBookmark(); // Archmage
                 setStoredBookmark(game.bookmarkState());
                 UUID attackedDefender = null;
                 if (game.getCombat().getDefenders().size() > 1) {
                     attackedDefender = selectDefenderForAllAttack(game.getCombat().getDefenders(), game);
                 } else if (game.getCombat().getDefenders().size() == 1) {
                     attackedDefender = game.getCombat().getDefenders().iterator().next();
+                }
+                if (attackedDefender == null) { // Archmage: All attack called off: declare again, undo as before
+                    setStoredBookmark(undoBefore);
+                    continue;
                 }
                 for (Permanent attacker : game.getBattlefield().getAllActivePermanents(filterCreatureForCombat, getId(), game)) {
                     if (game.getContinuousEffects().checkIfThereArePayCostToAttackBlockEffects(
@@ -2173,6 +2178,8 @@ public class HumanPlayer extends PlayerImpl {
             return true;
         } else {
             TargetDefender target = new TargetDefender(possibleDefender);
+            // Archmage: a creature that needn't attack can be put back (Cancel): a click on it isn't an attack yet
+            target.setRequired(forcedToAttack);
             if (forcedToAttack) {
                 StringBuilder sb = new StringBuilder(target.getTargetName());
                 Permanent attacker = game.getPermanent(attackerId);
@@ -2192,6 +2199,7 @@ public class HumanPlayer extends PlayerImpl {
 
     protected UUID selectDefenderForAllAttack(Set<UUID> defenders, Game game) {
         TargetDefender target = new TargetDefender(defenders);
+        target.setRequired(false); // Archmage: All attack can be called off (Cancel: no one attacks)
         if (chooseTarget(Outcome.Damage, target, null, game)) {
             return getFixedResponseUUID(game);
         }
