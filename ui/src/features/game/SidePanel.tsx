@@ -31,7 +31,7 @@ import { requestTime, useApp } from '@/state/app';
 import { clockTime } from '@/lib/time';
 import { useCatalogReady } from '@/state/catalog';
 import { useGameLog, useGames, type GameSession, type LogEntry } from '@/state/games';
-import { alertEntry, isAlert, isNote } from './alerts';
+import { alertEntry, isAlert, isNote, requestKey, useRequestsInGame } from './alerts';
 import { usePrefs } from '@/state/prefs';
 import { sendChatMessage } from '@/state/chatSend';
 import { withoutActor } from '@/state/logActor';
@@ -133,10 +133,7 @@ export function SidePanel({
   // another player's request in this game (to see your hand, to roll back): answered in the notifications, which
   // come forward (the panel too, if minimised) unless a choice is open, when their tab counts it instead
   const requests = useApp(useShallow((s) => s.userRequests.filter((r) => r.gameId === session.gameId)));
-  useEffect(() => {
-    useApp.setState({ requestsInChat: session.gameId });
-    return () => useApp.setState({ requestsInChat: null });
-  }, [session.gameId]);
+  useRequestsInGame(session.gameId);
   // as a choice's tab does: the panel as it was comes back once every request is answered (the tab only if the
   // notifications still show)
   const seenRequests = useRef(0);
@@ -596,7 +593,6 @@ const LogLine = memo(function LogLine({
 });
 
 /** one request, for as long as it waits */
-const requestKey = (r: UserRequestMessage) => `r:${r.relatedUserId}:${r.message}`;
 
 /** how many of `keys` haven't been in view yet: all are seen whenever it is `visible` */
 function useUnseenOf(keys: string[], visible: boolean): number {

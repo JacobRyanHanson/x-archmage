@@ -297,8 +297,11 @@ export function battlefieldRows(
     });
   }
   // a land's copies together, in the order its name first appears (a land shown on its own beside its stack)
-  const names = [...new Set(rows.lands.map((g) => g.top.name))];
-  rows.lands.sort((a, b) => names.indexOf(a.top.name) - names.indexOf(b.top.name));
+  const first = new Map<string, number>();
+  rows.lands.forEach((g, i) => {
+    if (!first.has(g.top.name)) first.set(g.top.name, i);
+  });
+  rows.lands.sort((a, b) => first.get(a.top.name)! - first.get(b.top.name)!);
   return rows;
 }
 

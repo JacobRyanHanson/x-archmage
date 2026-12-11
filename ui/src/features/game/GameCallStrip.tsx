@@ -14,7 +14,7 @@ import { Tooltip } from '@/components/ui/primitives';
 import { requestText } from '@/features/shell/requests';
 import { useApp } from '@/state/app';
 import { useGames } from '@/state/games';
-import { alertEntry, isAlert } from './alerts';
+import { alertEntry, isAlert, requestKey, useRequestsInGame } from './alerts';
 import { useTable } from './table-store';
 
 export function GameCallStrip({ overlay }: { overlay?: boolean }) {
@@ -40,11 +40,7 @@ export function GameCallStrip({ overlay }: { overlay?: boolean }) {
   const gameId = game?.gameId ?? '';
   // the game's requests and answers go to its notifications, as in the game (no box over the editor): the strip
   // tells of them, and they are answered back in the game
-  useEffect(() => {
-    if (!gameId) return;
-    useApp.setState({ requestsInChat: gameId });
-    return () => useApp.setState({ requestsInChat: null });
-  }, [gameId]);
+  useRequestsInGame(gameId);
   const request = useApp((s) => s.userRequests.find((r) => r.gameId === gameId) ?? null);
   // the notifications that came since you got here (the ones before, you saw or left in the game)
   const [since] = useState(() =>
@@ -62,7 +58,7 @@ export function GameCallStrip({ overlay }: { overlay?: boolean }) {
     ? null
     : request
       ? {
-          key: `r:${request.relatedUserId}:${request.message}`,
+          key: requestKey(request),
           alert: true,
           text: requestText(request).title,
         }

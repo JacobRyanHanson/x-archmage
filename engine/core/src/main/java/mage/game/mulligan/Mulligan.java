@@ -140,21 +140,20 @@ public abstract class Mulligan implements Serializable {
             }
             if (player == null || player.hasLeft()) {
                 deciding.remove(playerId);
-            } else if (takes) {
+                continue;
+            }
+            if (takes) {
                 game.informPlayers(player.getLogName() + " decides to take mulligan");
                 mulligan(game, playerId);
                 game.saveState(false);
                 // asked again at once with the new hand, unless there's no mulligan left to take
-                if (!canTakeMulligan(game, player) || !player.askMulligan(game)) {
-                    deciding.remove(playerId);
-                    kept.add(playerId);
-                    game.informPlayers(player.getLogName() + " keeps hand");
+                if (canTakeMulligan(game, player) && player.askMulligan(game)) {
+                    continue;
                 }
-            } else {
-                deciding.remove(playerId);
-                kept.add(playerId);
-                game.informPlayers(player.getLogName() + " keeps hand");
             }
+            deciding.remove(playerId);
+            kept.add(playerId);
+            game.informPlayers(player.getLogName() + " keeps hand");
         }
         for (UUID playerId : order) {
             if (kept.contains(playerId)) {
