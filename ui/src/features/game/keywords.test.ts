@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorOf, keywordsOf } from './keywords';
+import { colorOf, keywordsOf, placedKeywords } from './keywords';
 
 const keys = (rules: string[]) => keywordsOf(rules).map((k) => k.key);
 
@@ -35,5 +35,18 @@ describe('keywordsOf', () => {
   it('names the colour of a protection', () => {
     expect(colorOf('red')).toBe('R');
     expect(colorOf('creatures')).toBeNull();
+  });
+});
+
+describe('placedKeywords', () => {
+  it('puts hexproof, protection and ward in the corner, in that order, and the rest on tags', () => {
+    const { corner, tags } = placedKeywords([
+      'Ward {2}',
+      'Flying, defender',
+      'Protection from red',
+      'Hexproof',
+    ]);
+    expect(corner.map((k) => k.key)).toEqual(['hexproof', 'protection', 'ward']);
+    expect(tags.map((k) => k.key)).toEqual(['flying', 'defender']);
   });
 });

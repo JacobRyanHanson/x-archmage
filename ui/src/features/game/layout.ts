@@ -9,7 +9,7 @@
 import type { CSSProperties } from 'react';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
 import type { PermanentView } from '@/bridge/types';
-import { keywordsOf } from './keywords';
+import { placedKeywords } from './keywords';
 import type { BattlefieldRows, PermanentGroup } from './model';
 
 /** how much of each attachment shows above the permanent it is attached to */
@@ -97,7 +97,7 @@ const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped)
  * right edge when there may be more than fit down the left.
  */
 export function tagRoom(group: PermanentGroup): { left: number; right: number } {
-  const count = keywordsOf(group.top.rules).length;
+  const count = placedKeywords(group.top.rules).tags.length;
   return { left: count ? TAG_OUT : 0, right: count > TAGS_ALWAYS_FIT ? TAG_OUT : 0 };
 }
 

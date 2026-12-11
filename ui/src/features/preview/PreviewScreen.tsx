@@ -205,6 +205,7 @@ function stacksBoard(): PermanentView[] {
         'Ward {2}',
         'Protection from red',
         'Indestructible',
+        'Defender',
       ],
     }),
     ...many('Sol Ring', 3, (i) => ({ isToken: true, tapped: i === 0 })),

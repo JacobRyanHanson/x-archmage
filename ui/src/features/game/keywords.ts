@@ -17,6 +17,7 @@ export type KeywordKey =
   | 'trample'
   | 'reach'
   | 'menace'
+  | 'defender'
   | 'hexproof'
   | 'indestructible'
   | 'protection'
@@ -30,7 +31,8 @@ export interface Keyword {
   detail?: string;
 }
 
-/** in the order the icons stand, top down: evasion, then combat, then what keeps it alive */
+/** in the order the icons stand, top down: evasion, then combat, then what keeps it alive (hexproof, protection
+ * and ward in that order in the card's corner, CORNER) */
 const PATTERNS: [KeywordKey, RegExp][] = [
   ['flying', /^flying$/],
   ['menace', /^menace$/],
@@ -41,9 +43,10 @@ const PATTERNS: [KeywordKey, RegExp][] = [
   ['deathtouch', /^deathtouch$/],
   ['lifelink', /^lifelink$/],
   ['vigilance', /^vigilance$/],
+  ['defender', /^defender$/],
   ['hexproof', /^hexproof(?: from (.+))?$/],
-  ['ward', /^ward\s*(?:[—–-]\s*)?(.+)$/],
   ['protection', /^protection from (.+)$/],
+  ['ward', /^ward\s*(?:[—–-]\s*)?(.+)$/],
   ['indestructible', /^indestructible$/],
 ];
 
@@ -106,6 +109,18 @@ function readKeywords(rules: readonly string[]): Keyword[] {
     ? found.filter((k) => k.key !== 'first strike')
     : found;
   return shown.sort((a, b) => RANK.get(a.key)! - RANK.get(b.key)!);
+}
+
+/** what keeps it from being targeted: shown in the card's top left corner, under a token's mark, not as tags */
+const CORNER: ReadonlySet<KeywordKey> = new Set(['hexproof', 'protection', 'ward']);
+
+/** the keywords a permanent has now, split into its corner chips and its tags (in keywordsOf's order) */
+export function placedKeywords(rules: readonly string[] | null | undefined): {
+  corner: Keyword[];
+  tags: Keyword[];
+} {
+  const all = keywordsOf(rules);
+  return { corner: all.filter((k) => CORNER.has(k.key)), tags: all.filter((k) => !CORNER.has(k.key)) };
 }
 
 /** the colour a protection or hexproof is from, when it is one: "red" → R */

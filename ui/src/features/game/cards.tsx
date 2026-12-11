@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import {
   ArrowUpFromLine,
   Check,
+  ChessRook,
   CircleDashed,
   Coins,
   Copy,
@@ -56,7 +57,7 @@ import {
   tagRoom,
   tileSizeVars,
 } from './layout';
-import { colorOf, keywordsOf, type KeywordKey } from './keywords';
+import { colorOf, placedKeywords, type Keyword, type KeywordKey } from './keywords';
 import { PT_COUNTERS, showsPT, shownPT, type Marks, type PermanentGroup } from './model';
 
 /* ------------------------------------------------------------------ shared */
@@ -488,7 +489,7 @@ function PermanentFace({
       {sick && !attacking && !blocking ? <SickVeil /> : null}
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
-      {card.isToken ? <TokenChip /> : null}
+      <CornerChips card={card} bare={bare} />
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
           above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
@@ -605,6 +606,7 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   deathtouch: <Skull />,
   lifelink: <HeartPulse />,
   vigilance: <Eye />,
+  defender: <ChessRook />,
   hexproof: <ShieldBan />,
   ward: <ShieldAlert />,
   protection: <ShieldHalf />,
@@ -620,36 +622,62 @@ const COLOR_ICON = {
   G: 'text-mtg-g',
 } as const;
 
-/** a token's mark: the card's top left corner */
-function TokenChip() {
+/** a keyword as a tag or chip shows it */
+interface KeywordItem {
+  key: string;
+  title: string;
+  help: string;
+  icon: ReactNode;
+  className?: string;
+}
+
+function keywordItem(k: Keyword): KeywordItem {
+  const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
+  const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
+  return {
+    key: k.text,
+    title: k.text,
+    help: KEYWORDS[k.key] ?? '',
+    icon: wardCost ? <WardIcon cost={wardCost} /> : KEYWORD_ICONS[k.key],
+    ...(color ? { className: COLOR_ICON[color] } : {}),
+  };
+}
+
+/** a chip on the card itself: the corner's, and the rare tags that fit nowhere outside */
+function KeywordChip({ item }: { item: KeywordItem }) {
   return (
-    <span className="board-overlay absolute top-1 left-1 z-20">
-      <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
-        <span className={quiet}>
-          <Coins />
-        </span>
-      </Tooltip>
-    </span>
+    <Tooltip title={item.title} content={item.help}>
+      <span className={clsx(quiet, item.className)}>{item.icon}</span>
+    </Tooltip>
   );
 }
 
-/** what the front card's tags say: each keyword it has now */
-function tagItems(
-  card: PermanentView,
-): { key: string; title: string; help: string; icon: ReactNode; className?: string }[] {
-  const items: ReturnType<typeof tagItems> = [];
-  for (const k of keywordsOf(card.rules)) {
-    const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
-    const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
-    items.push({
-      key: k.text,
-      title: k.text,
-      help: KEYWORDS[k.key] ?? '',
-      icon: wardCost ? <WardIcon cost={wardCost} /> : KEYWORD_ICONS[k.key],
-      ...(color ? { className: COLOR_ICON[color] } : {}),
-    });
-  }
-  return items;
+/** whether chips stand down the card's top left corner (CornerChips) */
+const hasCorner = (card: PermanentView) => card.isToken || placedKeywords(card.rules).corner.length > 0;
+/** a corner chip's width and its gap, in the overlay's lengths */
+const CHIP_STEP = 20;
+
+/**
+ * The card's top left corner, down the left edge: a token's mark, then what keeps it from being targeted (hexproof,
+ * protection, ward with its cost). The copies behind a stack's front card show only the token mark.
+ */
+function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
+  const corner = bare ? [] : placedKeywords(card.rules).corner;
+  if (!card.isToken && !corner.length) return null;
+  return (
+    <span className="board-overlay absolute top-1 left-1 z-20 flex flex-col gap-0.5">
+      {card.isToken ? (
+        <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
+          <span className={quiet}>
+            <Coins />
+          </span>
+        </Tooltip>
+      ) : null}
+      {corner.map((k) => (
+        <KeywordChip key={k.text} item={keywordItem(k)} />
+      ))}
+    </span>
+  );
 }
 
 /** how many tags fit down the left of a card at this place (the board's card size variables), all of them if few */
@@ -699,7 +727,7 @@ const RISE =
  * its mana cost in its shield. The tile keeps room beside the card for them (tagRoom).
  */
 function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
-  const items = tagItems(card);
+  const items = placedKeywords(card.rules).tags.map(keywordItem);
   const ref = useRef<HTMLDivElement>(null);
   const down = useTagsDown(ref, items.length, card.tapped);
   const height = card.tapped ? 'var(--tw)' : 'var(--th)';
@@ -723,6 +751,8 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
   const left = items.slice(0, down);
   const right = items.slice(down, down * 2);
   const inside = items.slice(down * 2);
+  // the rest stand beside the corner chips (CornerChips), in the overlay's lengths
+  const beside = hasCorner(card) ? CHIP_STEP : 0;
   // positioned outside the overlay's zoom, so their place follows the card; the tags inside keep the badges' size
   return (
     <>
@@ -737,24 +767,22 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
         </div>
       ) : null}
       {inside.length ? (
-        // more than fit on both sides: chips down the card's own left edge (below a token's mark), wrapping into
-        // another column if need be
+        // more than fit on both sides: chips down the card's own left edge (beside its corner chips, clear of the
+        // P/T at the bottom right), wrapping into another column if need be
         <div
           className={clsx('absolute z-[30]', RISE)}
           style={{
-            top: `calc(${px(top)} + ${card.isToken ? 26 : 4}px * var(--overlay-zoom, 1))`,
-            left: `calc(${TAG_OUT}px + 4px * var(--overlay-zoom, 1))`,
+            top: `calc(${px(top)} + 4px * var(--overlay-zoom, 1))`,
+            left: `calc(${TAG_OUT}px + ${4 + beside}px * var(--overlay-zoom, 1))`,
           }}
         >
           <div
             className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
             // down to the card's bottom (the P/T is on the right), in the overlay's own lengths
-            style={{ maxHeight: `calc((${height} - ${card.isToken ? 30 : 8}px) / var(--overlay-zoom, 1))` }}
+            style={{ maxHeight: `calc(${height} / var(--overlay-zoom, 1) - 8px)` }}
           >
             {inside.map((item) => (
-              <Tooltip key={item.key} title={item.title} content={item.help}>
-                <span className={clsx(quiet, item.className)}>{item.icon}</span>
-              </Tooltip>
+              <KeywordChip key={item.key} item={item} />
             ))}
           </div>
         </div>
