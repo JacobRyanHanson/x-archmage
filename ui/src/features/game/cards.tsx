@@ -14,12 +14,11 @@ import {
   Eye,
   Feather,
   Footprints,
+  Hexagon,
   HeartPulse,
   Moon,
   Shield,
   ShieldAlert,
-  ShieldBan,
-  ShieldHalf,
   Skull,
   Sparkles,
   Sword,
@@ -28,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   memo,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -607,20 +607,11 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   lifelink: <HeartPulse />,
   vigilance: <Eye />,
   defender: <ChessRook />,
-  hexproof: <ShieldBan />,
+  hexproof: <Hexagon />,
   ward: <ShieldAlert />,
-  protection: <ShieldHalf />,
+  protection: <Shield />,
   indestructible: <Ankh />,
 };
-
-/** protection or hexproof from a colour: the icon in that colour, on the usual dark chip */
-const COLOR_ICON = {
-  W: 'text-mtg-w',
-  U: 'text-mtg-u',
-  B: 'text-mtg-b',
-  R: 'text-mtg-r',
-  G: 'text-mtg-g',
-} as const;
 
 /** a keyword as a tag or chip shows it */
 interface KeywordItem {
@@ -628,26 +619,109 @@ interface KeywordItem {
   title: string;
   help: string;
   icon: ReactNode;
-  className?: string;
 }
 
 function keywordItem(k: Keyword): KeywordItem {
-  const color = k.key === 'protection' || k.key === 'hexproof' ? colorOf(k.detail) : null;
   const wardCost = k.key === 'ward' ? /^\{(\d+)\}$/.exec(k.detail ?? '')?.[1] : undefined;
   return {
     key: k.text,
     title: k.text,
     help: KEYWORDS[k.key] ?? '',
     icon: wardCost ? <WardIcon cost={wardCost} /> : KEYWORD_ICONS[k.key],
-    ...(color ? { className: COLOR_ICON[color] } : {}),
   };
+}
+
+type ManaColor = NonNullable<ReturnType<typeof colorOf>>;
+const WUBRG: readonly ManaColor[] = ['W', 'U', 'B', 'R', 'G'];
+const MANA_FILL: Record<ManaColor, string> = {
+  W: 'var(--color-mtg-w)',
+  U: 'var(--color-mtg-u)',
+  B: 'var(--color-mtg-b)',
+  R: 'var(--color-mtg-r)',
+  G: 'var(--color-mtg-g)',
+};
+/** the outlines of lucide's Shield and Hexagon, to fill */
+const SHIELD =
+  'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z';
+const HEXAGON =
+  'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z';
+
+/** the i-th of n equal wedges from the icon's middle, clockwise from the top */
+function wedge(i: number, n: number): string {
+  const point = (k: number) => {
+    const angle = (k / n) * 2 * Math.PI - Math.PI / 2;
+    return `${(12 + 14 * Math.cos(angle)).toFixed(2)} ${(12 + 14 * Math.sin(angle)).toFixed(2)}`;
+  };
+  return `M12 12L${point(i)}A14 14 0 0 1 ${point(i + 1)}Z`;
+}
+
+/** hexproof or protection from colours: its outline filled with a wedge of each colour (one colour fills it) */
+function WedgeIcon({ shape, colors }: { shape: string; colors: readonly ManaColor[] }) {
+  const clip = `wedge-${useId().replace(/[^\w-]/g, '')}`;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <clipPath id={clip}>
+        <path d={shape} />
+      </clipPath>
+      <g clipPath={`url(#${clip})`} stroke="none">
+        {colors.length === 1 ? (
+          <rect width="24" height="24" style={{ fill: MANA_FILL[colors[0]!] }} />
+        ) : (
+          colors.map((c, i) => <path key={c} d={wedge(i, colors.length)} style={{ fill: MANA_FILL[c] }} />)
+        )}
+      </g>
+      <path d={shape} />
+    </svg>
+  );
+}
+
+const andList = new Intl.ListFormat('en', { type: 'conjunction' });
+
+/**
+ * The corner's chips: hexproof, protection and ward in that order. Every hexproof from a colour is one chip, its
+ * hexagon in wedges of those colours, and likewise every protection from a colour, its shield; the rest (hexproof,
+ * protection from creatures, each ward) a chip each.
+ */
+function cornerItems(corner: readonly Keyword[]): KeywordItem[] {
+  const items: KeywordItem[] = [];
+  const merged = new Map<KeywordKey, { at: number; colors: ManaColor[]; from: string[] }>();
+  for (const k of corner) {
+    const color = k.key === 'ward' ? null : colorOf(k.detail);
+    if (!color) {
+      items.push(keywordItem(k));
+      continue;
+    }
+    let group = merged.get(k.key);
+    if (!group) {
+      group = { at: items.length, colors: [], from: [] };
+      merged.set(k.key, group);
+      items.push(keywordItem(k));
+    }
+    group.colors.push(color);
+    group.from.push(k.detail!.toLowerCase());
+  }
+  for (const [key, group] of merged) {
+    const title = `${key === 'hexproof' ? 'Hexproof' : 'Protection'} from ${andList.format(group.from)}`;
+    const colors = WUBRG.filter((c) => group.colors.includes(c));
+    const icon = <WedgeIcon shape={key === 'hexproof' ? HEXAGON : SHIELD} colors={colors} />;
+    items[group.at] = { key: title, title, help: KEYWORDS[key] ?? '', icon };
+  }
+  return items;
 }
 
 /** a chip on the card itself: the corner's, and the rare tags that fit nowhere outside */
 function KeywordChip({ item }: { item: KeywordItem }) {
   return (
     <Tooltip title={item.title} content={item.help}>
-      <span className={clsx(quiet, item.className)}>{item.icon}</span>
+      <span className={quiet}>{item.icon}</span>
     </Tooltip>
   );
 }
@@ -673,8 +747,8 @@ function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
           </span>
         </Tooltip>
       ) : null}
-      {corner.map((k) => (
-        <KeywordChip key={k.text} item={keywordItem(k)} />
+      {cornerItems(corner).map((item) => (
+        <KeywordChip key={item.key} item={item} />
       ))}
     </span>
   );
@@ -738,7 +812,6 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
           'flex h-[18px] w-[20px] items-center justify-center bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
           // 4px of it tucked behind the card, the icon centred in the rest, out in the tile's room
           side === 'left' ? 'rounded-l-[5px] pr-[4px]' : 'rounded-r-[5px] pl-[4px]',
-          item.className,
         )}
       >
         {item.icon}

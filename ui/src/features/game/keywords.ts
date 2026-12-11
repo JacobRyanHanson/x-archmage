@@ -81,11 +81,11 @@ function readKeywords(rules: readonly string[]): Keyword[] {
   const found: Keyword[] = [];
   const seen = new Set<string>();
   for (const rule of rules) {
-    // "Flying, first strike" is one line; "protection from white, from blue" goes on with "from"
+    // "Flying, first strike" is one line; "protection from white, from blue" (or "and from blue") goes on with "from"
     const parts: string[] = [];
-    for (const part of plain(rule).split(/\s*[,;]\s*/))
+    for (const part of plain(rule).split(/\s*[,;]\s*|\s+(?=and from )/i))
       if (/^(and )?from /i.test(part) && parts.length)
-        parts.push(parts.at(-1)!.replace(/ from .*/i, ` ${part}`));
+        parts.push(parts.at(-1)!.replace(/ from .*/i, ` ${part.replace(/^and /i, '')}`));
       else parts.push(part);
     for (const part of parts) {
       const lower = part.toLowerCase();

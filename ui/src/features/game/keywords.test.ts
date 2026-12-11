@@ -50,3 +50,12 @@ describe('placedKeywords', () => {
     expect(tags.map((k) => k.key)).toEqual(['flying', 'defender']);
   });
 });
+
+describe('protection from several colours', () => {
+  it('reads "and from" as another protection', () => {
+    expect(keywordsOf(['Protection from black and from red']).map((k) => k.text)).toEqual([
+      'Protection from black',
+      'Protection from red',
+    ]);
+  });
+});
