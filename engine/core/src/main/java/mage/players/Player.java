@@ -718,10 +718,20 @@ public interface Player extends MageItem, Copyable<Player> {
     boolean chooseMulligan(Game game);
 
     /**
-     * Archmage: put the mulligan question to the player now, ahead of their turn to declare, so that every player
-     * decides at the same time; chooseMulligan then takes the answer given. Players who decide at once (AI) needn't.
+     * Archmage: put the mulligan question to the player now, so that every player decides at the same time and on
+     * their own (Mulligan.executeIndependently); chooseMulligan then takes the answer given. True if asked: players
+     * who decide at once (AI) aren't.
      */
-    default void askMulligan(Game game) {
+    default boolean askMulligan(Game game) {
+        return false;
+    }
+
+    /**
+     * Archmage: whether the answer to the mulligan question asked ahead (askMulligan) has come, so chooseMulligan takes
+     * it without waiting; players not asked ahead decide at once
+     */
+    default boolean isMulliganAnswered(Game game) {
+        return true;
     }
 
     boolean chooseUse(Outcome outcome, String message, Ability source, Game game);

@@ -30,6 +30,7 @@ import mage.game.combat.CombatGroup;
 import mage.game.draft.Draft;
 import mage.game.events.DeclareAttackerEvent;
 import mage.game.match.Match;
+import mage.game.mulligan.Mulligan;
 import mage.game.permanent.Permanent;
 import mage.game.stack.Spell;
 import mage.game.tournament.Tournament;
@@ -511,9 +512,9 @@ public class HumanPlayer extends PlayerImpl {
      * other players' turns to answer don't replace it.
      */
     @Override
-    public void askMulligan(Game game) {
+    public boolean askMulligan(Game game) {
         if (!canCallFeedback(game) || !canRespond() || isExecutingMacro()) {
-            return;
+            return false;
         }
         Map<String, Serializable> options = mulliganOptions();
         options.put("archmage.simultaneous", true);
@@ -524,6 +525,27 @@ public class HumanPlayer extends PlayerImpl {
         }
         setResponseOpened(true);
         mulliganAsked = true;
+        return true;
+    }
+
+    /**
+     * Archmage: the answer to the mulligan question asked ahead has come (or none will: the player can't answer). Woken
+     * without a yes or no (a reconnect sends an empty answer), the question goes out again, as chooseMulligan's loop
+     * would ask it again.
+     */
+    @Override
+    public boolean isMulliganAnswered(Game game) {
+        boolean woken;
+        synchronized (response) {
+            if (!mulliganAsked || !canRespond() || response.getBoolean() != null) {
+                return true;
+            }
+            woken = response.hasAnswer();
+        }
+        if (woken) {
+            askMulligan(game);
+        }
+        return false;
     }
 
     @Override
@@ -2851,6 +2873,9 @@ public class HumanPlayer extends PlayerImpl {
             response.setBoolean(responseBoolean);
             response.notifyAll();
             logger.debug("Got response boolean from player: " + getId());
+        }
+        if (mulliganAsked) {
+            Mulligan.answerGiven(); // Archmage: wake the game thread taking mulligan answers as they come
         }
     }
 
