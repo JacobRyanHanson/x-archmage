@@ -239,11 +239,18 @@ function StatBadge({ card, damage = 0 }: { card: CardView; damage?: number }) {
     ]
       .filter(Boolean)
       .join(' · ');
+    // a two-digit P/T (14/14) packs tighter, so it stays a corner chip instead of spanning the card
+    const long = `${shown.power}${shown.toughness}`.length > 3;
     return (
       <Tooltip title="Power / Toughness" content={help}>
-        <span className="tabular flex items-center rounded-[5px] bg-bg-0/90 px-1.5 text-[12px] leading-[18px] font-bold shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong">
+        <span
+          className={clsx(
+            'tabular flex items-center rounded-[5px] bg-bg-0/90 leading-[18px] font-bold shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong',
+            long ? 'px-1 text-[11px] tracking-tight' : 'px-1.5 text-[12px]',
+          )}
+        >
           <span className={tone(power, basePower)}>{shown.power}</span>
-          <span className="px-px text-fg-muted">/</span>
+          <span className={clsx('text-fg-muted', !long && 'px-px')}>/</span>
           <span className={shown.damaged ? 'text-danger' : tone(toughness, baseToughness)}>
             {shown.toughness}
           </span>

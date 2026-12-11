@@ -69,6 +69,16 @@ function samples(): Sample[] {
     { label: 'Damage marked', note: 'until cleanup', top: permanent('Shivan Dragon', { damage: 2 }) },
     { label: 'Boosted', note: '+1/+1 counters', top: goyf },
     {
+      label: 'Huge',
+      note: 'two-digit P/T',
+      top: permanent('Grizzly Bears', {
+        isToken: true,
+        power: '14',
+        toughness: '14',
+        counters: [{ name: '+1/+1', count: 12 }],
+      }),
+    },
+    {
       label: 'Weakened',
       note: '−1/−1 counter',
       top: permanent('Grizzly Bears', {
