@@ -408,7 +408,8 @@ export function NewTournamentDialog({ onClose }: { onClose: () => void }) {
               <DropdownMenu
                 align="end"
                 trigger={
-                  <div className="contents">
+                  // a real box (not display: contents): the menu opens from where its trigger is measured
+                  <div className="grid">
                     <Tile
                       selected={inMore}
                       icon={<Ellipsis />}
