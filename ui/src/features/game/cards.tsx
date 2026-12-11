@@ -518,7 +518,7 @@ function PermanentFace({
           )}
         </span>
         <span className="mr-auto flex min-w-0">
-          {bare ? null : <StatusIcons card={card} attacking={attacking} blocking={blocking} count={count} />}
+          {bare ? null : <StatusIcons attacking={attacking} blocking={blocking} count={count} />}
         </span>
       </span>
       <MarkBadges marks={marks} inset />
@@ -716,14 +716,48 @@ function KeywordChip({ item }: { item: KeywordItem }) {
   );
 }
 
+/** what kind of object a permanent is, beyond its card: marks under the corner's keyword chips (CornerChips) */
+const KIND_MARKS: {
+  key: string;
+  title: string;
+  content: string;
+  icon: ReactNode;
+  on: (c: PermanentView) => boolean;
+}[] = [
+  {
+    key: 'copy',
+    title: 'Copy',
+    content: 'A copy of another object: it has the copied values, not its own printed ones.',
+    icon: <Copy />,
+    on: (c) => c.copy,
+  },
+  {
+    key: 'facedown',
+    title: 'Face down',
+    content:
+      "A face-down 2/2 with no name, text or types. Its controller can look at it; it's turned face up by a special action or effect.",
+    icon: <Sparkles />,
+    on: (c) => c.faceDown,
+  },
+  {
+    key: 'phased',
+    title: 'Phased out',
+    content: "Treated as though it doesn't exist until its controller's next untap step.",
+    icon: <CircleDashed />,
+    on: (c) => !c.phasedIn,
+  },
+];
+
 /** whether chips stand down the card's top left corner (CornerChips) */
-const hasCorner = (card: PermanentView) => card.isToken || placedKeywords(card.rules).corner.length > 0;
+const hasCorner = (card: PermanentView) =>
+  card.isToken || KIND_MARKS.some((m) => m.on(card)) || placedKeywords(card.rules).corner.length > 0;
 /** a chip or tag (18px) and its gap, in the overlay's lengths */
 const CHIP_STEP = 20;
 
 /**
  * The card's top left corner, down the left edge: a token's mark, then what keeps it from being targeted (hexproof,
- * protection, ward with its cost). The copies behind a stack's front card show only the token mark.
+ * protection, ward with its cost), then what kind of object it is (copy, face down, phased out). The copies behind
+ * a stack's front card show only the token mark.
  */
 function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
   if (bare ? !card.isToken : !hasCorner(card)) return null;
@@ -740,6 +774,13 @@ function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
       {corner.map((item) => (
         <KeywordChip key={item.title} item={item} />
       ))}
+      {bare
+        ? null
+        : KIND_MARKS.filter((m) => m.on(card)).map((m) => (
+            <Tooltip key={m.key} title={m.title} content={m.content}>
+              <span className={quiet}>{m.icon}</span>
+            </Tooltip>
+          ))}
     </span>
   );
 }
@@ -852,16 +893,14 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
 }
 
 /**
- * Bottom-left status chips on a permanent: how many are stacked, then combat role, then what kind of object it
- * is. Each has its own icon and tooltip so colour is never the only signal.
+ * Bottom-left status chips on a permanent: how many are stacked, then its combat role (what kind of object it is
+ * stands in the top left corner: CornerChips). Each has its own icon and tooltip so colour is never the only signal.
  */
 function StatusIcons({
-  card,
   attacking,
   blocking,
   count,
 }: {
-  card: PermanentView;
   attacking?: boolean;
   blocking?: boolean;
   count?: number;
@@ -882,31 +921,6 @@ function StatusIcons({
       content: 'Blocking an attacking creature this combat.',
       className: clsx(chip, 'bg-mtg-u text-bg-0'),
       icon: <Shield strokeWidth={2.5} />,
-    });
-  if (card.copy)
-    icons.push({
-      key: 'copy',
-      title: 'Copy',
-      content: 'A copy of another object: it has the copied values, not its own printed ones.',
-      className: quiet,
-      icon: <Copy />,
-    });
-  if (card.faceDown)
-    icons.push({
-      key: 'facedown',
-      title: 'Face down',
-      content:
-        "A face-down 2/2 with no name, text or types. Its controller can look at it; it's turned face up by a special action or effect.",
-      className: quiet,
-      icon: <Sparkles />,
-    });
-  if (!card.phasedIn)
-    icons.push({
-      key: 'phased',
-      title: 'Phased out',
-      content: "Treated as though it doesn't exist until its controller's next untap step.",
-      className: quiet,
-      icon: <CircleDashed />,
     });
   if (!count && !icons.length) return <span />;
   return (

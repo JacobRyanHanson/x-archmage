@@ -127,7 +127,7 @@ function samples(): Sample[] {
     },
     {
       label: 'Several, damaged',
-      note: 'wraps upward, never under P/T',
+      note: 'marks down the top left',
       top: permanent('Shivan Dragon', {
         isToken: true,
         copy: true,
