@@ -397,7 +397,10 @@ export const PermanentTile = memo(function PermanentTile({
             />
           );
         })}
-      {room ? <KeywordTags card={top} top={frontTop} /> : null}
+      {placedKeywords(top.rules).tags.length ? (
+        // a tapped front card's tags lie over the cards behind it, under the front card itself
+        <KeywordTags card={top} top={frontTop} layer={9 + shown.length} />
+      ) : null}
     </div>
   );
 });
@@ -501,7 +504,23 @@ function PermanentFace({
       {sick && !attacking && !blocking ? <SickVeil /> : null}
       {/* the same thin light outline the large preview card has, drawn inside so highlight glows never hide it */}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--color-line-strong)]" />
-      <CornerChips card={card} bare={bare} />
+      {/* the corner's chips turn with the card, as if printed on it: tapped, they run along its top */}
+      <span
+        className="pointer-events-none absolute top-1/2 left-1/2 z-20 transition-transform duration-[var(--dur-move)] ease-[var(--ease-standard)]"
+        style={{
+          width: 'var(--tw)',
+          height: 'var(--th)',
+          transform: `translate(-50%, -50%) rotate(${rotated ? 90 : 0}deg)`,
+          ['--icon-turn' as string]: rotated ? '-90deg' : '0deg',
+        }}
+      >
+        <CornerChips
+          card={card}
+          bare={bare}
+          // upright, the bottom left holds the ×N or the combat role: the corner's chips stop short of it
+          clearBottom={!rotated && !bare && !!(count || attacking || blocking)}
+        />
+      </span>
       {/* one bottom strip: P/T on the right, the count and status chips on the left. Laid out from the right and
           wrapping upward: when the chips don't fit beside the P/T (a 10/10 on a small card), they rise to the line
           above it, on the left, instead of running under it; the P/T keeps its corner. (Wrapping upward turns the
@@ -566,8 +585,13 @@ function SickVeil() {
 }
 
 /** same height, corner and colours as the P/T badge, so the bottom strip reads as one set */
-const chip =
-  'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
+/** a chip's icon turns back by --icon-turn: on a tapped card the chip turns with the card, its icon stays upright */
+const ICON_TURN =
+  '*:transition-[rotate] *:duration-[var(--dur-move)] *:ease-[var(--ease-standard)] *:[rotate:var(--icon-turn,0deg)]';
+const chip = clsx(
+  'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3',
+  ICON_TURN,
+);
 const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
 
 /** our own keyword icons, drawn like the lucide ones beside them: 24-unit outlines in the text colour */
@@ -766,11 +790,25 @@ const CHIP_STEP = 20;
  * protection, ward with its cost), then what kind of object it is (copy, face down, phased out). The copies behind
  * a stack's front card show only the token mark.
  */
-function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
+function CornerChips({
+  card,
+  bare,
+  clearBottom,
+}: {
+  card: PermanentView;
+  bare: boolean;
+  clearBottom: boolean;
+}) {
   if (bare ? !card.isToken : !hasCorner(card)) return null;
   const corner = bare ? [] : itemsOf(placedKeywords(card.rules).corner, cornerItems);
   return (
-    <span className="board-overlay absolute top-1 left-1 z-20 flex flex-col gap-0.5">
+    // more than fit down the card wrap into a second column
+    <span
+      className="board-overlay pointer-events-auto absolute top-1 left-1 flex flex-col flex-wrap gap-0.5"
+      style={{
+        maxHeight: `calc(var(--th) / var(--overlay-zoom, 1) - ${clearBottom ? 8 + CHIP_STEP : 8}px)`,
+      }}
+    >
       {card.isToken ? (
         <Tooltip title="Token" content={KEYWORDS.token ?? ''}>
           <span className={quiet}>
@@ -793,7 +831,7 @@ function CornerChips({ card, bare }: { card: PermanentView; bare: boolean }) {
 }
 
 /** how many tags fit down the left of a card at this place (the board's card size variables), all of them if few */
-function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: boolean): number {
+function useTagsDown(ref: RefObject<HTMLElement | null>, count: number): number {
   const [fit, setFit] = useState(Infinity);
   useLayoutEffect(() => {
     const tile = ref.current?.parentElement;
@@ -801,7 +839,8 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
     if (!tile || count <= TAGS_ALWAYS_FIT) return setFit(Infinity);
     const read = () => {
       const style = getComputedStyle(tile);
-      const height = parseFloat(style.getPropertyValue(lying ? '--tw' : '--th'));
+      // down an upright card, or along a tapped one: either way a card's height
+      const height = parseFloat(style.getPropertyValue('--th'));
       const zoom = parseFloat(style.getPropertyValue('--overlay-zoom')) || 1;
       // 8px spare at the card's top and bottom corners
       if (height) setFit(Math.max(1, Math.floor((height - 8) / (CHIP_STEP * zoom))));
@@ -810,7 +849,7 @@ function useTagsDown(ref: RefObject<HTMLElement | null>, count: number, lying: b
     const observer = new ResizeObserver(read);
     observer.observe(tile);
     return () => observer.disconnect();
-  }, [ref, count, lying]);
+  }, [ref, count]);
   return fit;
 }
 
@@ -832,19 +871,22 @@ const RISE =
  * The front card's tags, sticking out from behind it like file tabs: the evergreen keywords it has now (keywordsOf
  * reads them from the permanent's current rules, so gained and lost abilities show as they happen). Down its left
  * edge; when more than fit there, the rest down the stack's right edge; in the very rare case of more still, chips
- * down the card's own left edge. Sized as the P/T badge (.board-overlay: their 100% size zoomed in, shrinking with the
- * cards zoomed out), all the same width. The tile keeps room beside the card for them (tagRoom).
+ * down the card's own left edge. A tapped card's stick out of its top edge, then its bottom edge, into the room its
+ * upright height leaves above and below it. Sized as the P/T badge (.board-overlay: their 100% size zoomed in,
+ * shrinking with the cards zoomed out), all the same width. The tile keeps room beside an upright card for them
+ * (tagRoom).
  */
-function KeywordTags({ card, top }: { card: PermanentView; top: number | string }) {
+function KeywordTags({ card, top, layer }: { card: PermanentView; top: number | string; layer: number }) {
   const items = itemsOf(placedKeywords(card.rules).tags, (tags) => tags.map(keywordItem));
   const ref = useRef<HTMLDivElement>(null);
-  const down = useTagsDown(ref, items.length, card.tapped);
-  const height = card.tapped ? 'var(--tw)' : 'var(--th)';
+  const down = useTagsDown(ref, items.length);
+  const lying = card.tapped;
   const tag = (side: 'left' | 'right') => (item: (typeof items)[number]) => (
     <Tooltip key={item.title} title={item.title} content={item.help}>
       <span
         className={clsx(
           'flex h-[18px] w-[20px] items-center justify-center bg-bg-0/90 text-fg shadow-[0_1px_4px_rgb(0_0_0/0.7)] ring-1 ring-line-strong [&>svg]:size-3',
+          ICON_TURN,
           // 4px of it tucked behind the card, the icon centred in the rest, out in the tile's room
           side === 'left' ? 'rounded-l-[5px] pr-[4px]' : 'rounded-r-[5px] pl-[4px]',
         )}
@@ -854,48 +896,114 @@ function KeywordTags({ card, top }: { card: PermanentView; top: number | string 
     </Tooltip>
   );
   const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
+  // upright, in the tile, the card standing past the tags' room; tapped, in the card's own frame (turned with it)
+  const start = lying ? 0 : top;
+  const room = lying ? 0 : TAG_OUT;
   // 4px of each tag tucked behind the card, in the overlay's lengths, so it hugs the card at any zoom
-  const tucked = `calc(100% - ${TAG_OUT}px - 4px * var(--overlay-zoom, 1))`;
+  const tucked = `calc(100% - ${room}px - 4px * var(--overlay-zoom, 1))`;
   const left = items.slice(0, down);
   const right = items.slice(down, down * 2);
   const inside = items.slice(down * 2);
   // the rest stand beside the corner chips (CornerChips), in the overlay's lengths
   const beside = hasCorner(card) ? CHIP_STEP : 0;
   // positioned outside the overlay's zoom, so their place follows the card; the tags inside keep the badges' size
-  return (
+  const sides = (
     <>
-      <div ref={ref} className={clsx('absolute z-[5]', RISE)} style={{ top, right: tucked }}>
+      <div
+        ref={ref}
+        className={clsx('pointer-events-auto absolute', !lying && 'z-[5]', !lying && RISE)}
+        style={{ top: start, right: tucked }}
+      >
         <div className="board-overlay mt-1 flex flex-col items-end gap-0.5">{left.map(tag('left'))}</div>
       </div>
       {right.length ? (
-        <div className={clsx('absolute z-[5]', RISE)} style={{ top, left: tucked }}>
+        <div
+          className={clsx('pointer-events-auto absolute', !lying && 'z-[5]', !lying && RISE)}
+          style={{ top: start, left: tucked }}
+        >
           <div className="board-overlay mt-1 flex flex-col items-start gap-0.5">
             {right.map(tag('right'))}
           </div>
         </div>
       ) : null}
-      {inside.length ? (
-        // more than fit on both sides: chips down the card's own left edge (beside its corner chips, clear of the
-        // P/T at the bottom right), wrapping into another column if need be
-        <div
-          className={clsx('absolute z-[30]', RISE)}
-          style={{
-            top: `calc(${px(top)} + 4px * var(--overlay-zoom, 1))`,
-            left: `calc(${TAG_OUT}px + ${4 + beside}px * var(--overlay-zoom, 1))`,
-          }}
-        >
-          <div
-            className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
-            // down to the card's bottom (the P/T is on the right), in the overlay's own lengths
-            style={{ maxHeight: `calc(${height} / var(--overlay-zoom, 1) - 8px)` }}
-          >
-            {inside.map((item) => (
-              <KeywordChip key={item.title} item={item} />
-            ))}
-          </div>
-        </div>
+    </>
+  );
+  const chips = inside.length ? (
+    // more than fit on both sides: chips down the card's own left edge (beside its corner chips, clear of the P/T at
+    // the bottom right), wrapping into another column if need be
+    <div
+      className={clsx('pointer-events-auto absolute', !lying && 'z-[30]', !lying && RISE)}
+      style={{
+        top: `calc(${px(start)} + 4px * var(--overlay-zoom, 1))`,
+        left: `calc(${room}px + ${4 + beside}px * var(--overlay-zoom, 1))`,
+      }}
+    >
+      <div
+        className="board-overlay flex flex-col flex-wrap items-start gap-0.5"
+        // down to the card's bottom (the P/T is on the right), in the overlay's own lengths
+        style={{ maxHeight: 'calc(var(--th) / var(--overlay-zoom, 1) - 8px)' }}
+      >
+        {inside.map((item) => (
+          <KeywordChip key={item.title} item={item} />
+        ))}
+      </div>
+    </div>
+  ) : null;
+  if (!lying) {
+    return (
+      <>
+        {sides}
+        {chips}
+      </>
+    );
+  }
+  // a tapped card's tags turn with it, as if printed on it: its left edge's run along its top, its right edge's along
+  // its bottom (under the front card, over the ones behind; the chips inside over the front card)
+  return (
+    <>
+      <TurnedFrame top={top} zIndex={layer}>
+        {sides}
+      </TurnedFrame>
+      {chips ? (
+        <TurnedFrame top={top} zIndex={30}>
+          {chips}
+        </TurnedFrame>
       ) : null}
     </>
+  );
+}
+
+/**
+ * A tapped front card's own frame (upright size), turned a quarter like the card and centred on it, so what is drawn
+ * in it sits where it would on the upright card and turns with it. Clicks pass through to the cards.
+ */
+function TurnedFrame({
+  top,
+  zIndex,
+  children,
+}: {
+  top: number | string;
+  zIndex: number;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={clsx('pointer-events-none absolute left-0', RISE)}
+      style={{ top, zIndex, width: 'var(--th)', height: 'var(--tw)' }}
+    >
+      <div
+        className="absolute top-1/2 left-1/2"
+        style={{
+          width: 'var(--tw)',
+          height: 'var(--th)',
+          transform: 'translate(-50%, -50%) rotate(90deg)',
+          // the icons stay upright (ICON_TURN)
+          ['--icon-turn' as string]: '-90deg',
+        }}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 

@@ -30,6 +30,29 @@ function samples(): Sample[] {
   });
   const rancor = permanent('Rancor', { attachedTo: goyf.id, attachedToPermanent: true });
   const forests = [0, 1, 2, 3].map(() => permanent('Forest', { tapped: true }));
+  // a token copy with every keyword, mark and counter at once
+  const everything = (id: string, tapped: boolean) =>
+    permanent('Serra Angel', {
+      id,
+      tapped,
+      isToken: true,
+      copy: true,
+      power: '14',
+      toughness: '14',
+      damage: 2,
+      counters: [
+        { name: '+1/+1', count: 10 },
+        { name: 'night', count: 12 },
+        { name: 'shield', count: 1 },
+      ],
+      rules: [
+        'Flying, first strike, vigilance, trample, haste',
+        'Deathtouch, lifelink, menace, reach, indestructible',
+        'Hexproof',
+        'Protection from red and from black',
+        'Ward {2}',
+      ],
+    });
   return [
     { label: 'Untapped', note: 'resting', top: permanent('Grizzly Bears') },
     { label: 'Tapped', note: 'turned sideways', top: permanent('Llanowar Elves', { tapped: true }) },
@@ -128,6 +151,25 @@ function samples(): Sample[] {
         power: '2',
         toughness: '2',
       }),
+    },
+    { label: 'Everything at once', note: 'tags down both sides', top: everything('e0', false) },
+    { label: 'Everything, tapped', note: 'tags and chips turn with it', top: everything('e1', true) },
+    {
+      label: 'Stacked, tapped',
+      note: 'three of everything',
+      top: everything('e2', true),
+      members: ['e2', 'e3', 'e4'].map((id) => everything(id, true)),
+    },
+    {
+      label: 'Stacked, mixed',
+      note: 'two upright, two tapped',
+      top: everything('e5', false),
+      members: [
+        everything('e5', false),
+        everything('e6', false),
+        everything('e7', true),
+        everything('e8', true),
+      ],
     },
     { label: 'Phased out', note: 'treated as absent', top: permanent('Serra Angel', { phasedIn: false }) },
     {

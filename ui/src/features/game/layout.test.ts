@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_RATIO } from '@/components/mtg/cardGeometry';
-import { fitLayout, footprint, ITEM_GAP, shownMembers, STACK_STEP } from './layout';
+import { fitLayout, footprint, ITEM_GAP, shownMembers, STACK_STEP, TAG_OUT } from './layout';
 import type { BattlefieldRows, PermanentGroup } from './model';
 
 const cards = (prefix: string, n: number) =>
@@ -56,5 +56,19 @@ describe('mixed stacks', () => {
     expect(shown([false, false, false, false, false, true])).toEqual([false, false, false, true]);
     expect(shown([false, false, false, true, true, true])).toEqual([false, false, true, true]);
     expect(shown([false, true, true, true, true])).toEqual([false, true, true, true]);
+  });
+});
+
+describe('keyword tag room', () => {
+  const card = (tapped: boolean) => {
+    const top = { id: 'k', tapped, rules: ['Flying, vigilance, deathtouch, lifelink'] };
+    return { key: 'k', top, members: [top], attachments: [] } as unknown as PermanentGroup;
+  };
+  const width = 100;
+  const height = 2 * Math.round((width * CARD_RATIO) / 2);
+
+  it('keeps room beside an upright card, none beside a tapped one (its tags stick out top and bottom)', () => {
+    expect(footprint(card(false), width).w).toBe(width + 2 * TAG_OUT);
+    expect(footprint(card(true), width).w).toBe(height);
   });
 });

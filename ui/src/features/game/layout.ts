@@ -94,9 +94,11 @@ const landscape = (group: PermanentGroup) => group.members.some((m) => m.tapped)
 
 /**
  * Room beside the front card for its keyword tags (KeywordTags), which stick out of its left edge, and of the stack's
- * right edge when there may be more than fit down the left.
+ * right edge when there may be more than fit down the left. A tapped front card's stick out of its top and bottom
+ * instead, into the room its upright height leaves: none beside it.
  */
 export function tagRoom(group: PermanentGroup): { left: number; right: number } {
+  if (group.top.tapped) return { left: 0, right: 0 };
   const count = placedKeywords(group.top.rules).tags.length;
   return { left: count ? TAG_OUT : 0, right: count > TAGS_ALWAYS_FIT ? TAG_OUT : 0 };
 }
