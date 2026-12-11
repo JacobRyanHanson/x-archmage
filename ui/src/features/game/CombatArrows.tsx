@@ -275,6 +275,9 @@ export function CombatArrows({
     <svg
       ref={svg}
       className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
+      // free to reach past the table's sides and foot (the stack's objects in the side panel), but cut at its top:
+      // an arrow never runs over the top bar
+      style={{ clipPath: 'inset(0 -100vw -100vh -100vw)' }}
       aria-hidden
     >
       <defs>
