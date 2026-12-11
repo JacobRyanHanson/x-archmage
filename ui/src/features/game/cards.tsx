@@ -4,7 +4,7 @@
  */
 import clsx from 'clsx';
 import {
-  Anvil,
+  Angry,
   ArrowUpFromLine,
   Check,
   CircleDashed,
@@ -24,7 +24,6 @@ import {
   Sparkles,
   Sword,
   Swords,
-  Users,
   Zap,
 } from 'lucide-react';
 import {
@@ -559,9 +558,28 @@ const chip =
   'flex size-[18px] items-center justify-center rounded-[5px] shadow-[0_1px_4px_rgb(0_0_0/0.7)] [&>svg]:size-3';
 const quiet = clsx(chip, 'bg-bg-0/90 text-fg ring-1 ring-line-strong');
 
+/** an ankh, as the old client marks indestructible; drawn like the lucide icons beside it (lucide has none) */
+function Ankh() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M12 11C9.6 9 8.5 7 8.5 5.2a3.5 3.5 0 0 1 7 0c0 1.8-1.1 3.8-3.5 5.8Z" />
+      <path d="M5.5 12h13" />
+      <path d="M12 11v11" />
+    </svg>
+  );
+}
+
 const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   flying: <Feather />,
-  menace: <Users />,
+  menace: <Angry />,
   trample: <Footprints />,
   reach: <ArrowUpFromLine />,
   'first strike': <Sword />,
@@ -572,7 +590,7 @@ const KEYWORD_ICONS: Record<KeywordKey, ReactNode> = {
   hexproof: <ShieldBan />,
   ward: <ShieldAlert />,
   protection: <ShieldHalf />,
-  indestructible: <Anvil />,
+  indestructible: <Ankh />,
 };
 
 /** protection or hexproof from a colour: the icon in that colour, on the usual dark chip */
