@@ -13,10 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -90,7 +92,7 @@ public final class HostService implements HostRpc {
         return snapshot();
     }
 
-    /** The server process is there (starting or running): the bridge should stay up. */
+    /** The server process is there (starting or running): an update can't swap its files. */
     public synchronized boolean isRunning() {
         return process != null && process.isAlive();
     }
@@ -216,6 +218,18 @@ public final class HostService implements HostRpc {
             }
         });
         return snapshot();
+    }
+
+    /** Stops hosting, returning once the server has ended (or after a minute): for an update, which replaces it. */
+    public void stopAndWait() {
+        stop();
+        try {
+            worker.submit(() -> { }).get(1, TimeUnit.MINUTES); // after the stop's teardown, on the same thread
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            LOGGER.warn("Hosting didn't stop in time: " + e);
+        }
     }
 
     /**

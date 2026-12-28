@@ -40,6 +40,13 @@ describe('update store', () => {
     expect(updateShown(useUpdate.getState())).toBe(false);
   });
 
+  it('asks while a hosted server holds the update back', () => {
+    receiveUpdateStatus(status('HOSTING'));
+    expect(updateShown(useUpdate.getState())).toBe(true);
+    receiveUpdateStatus(status('SKIPPED'));
+    expect(updateShown(useUpdate.getState())).toBe(false);
+  });
+
   it('reloads into the new version when the bridge answers again after the restart', async () => {
     receiveUpdateStatus(status('RESTARTING'));
     await loadUpdateStatus();

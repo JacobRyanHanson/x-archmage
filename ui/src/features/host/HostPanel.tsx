@@ -172,6 +172,9 @@ function StepRow({ label, Icon, step }: { label: string; Icon: typeof Server; st
   );
 }
 
+/** the server ends with the app, which quits a few minutes after its last tab closes */
+const KEEP_OPEN = 'Keep an Archmage tab open while friends play: closing them all stops your server.';
+
 function Addresses({ status }: { status: HostStatus }) {
   const lan = status.lanAddresses[0];
   const internet = status.internetReady && status.externalAddress ? status.externalAddress : null;
@@ -345,8 +348,8 @@ export function HostingChip() {
       title={running ? 'You are hosting' : 'Your server is starting'}
       content={
         address
-          ? `Friends join at ${address}. Click to copy it. Stop hosting from the home screen.`
-          : 'Stop hosting from the home screen.'
+          ? `Friends join at ${address}. Click to copy it. Stop hosting from the home screen. ${KEEP_OPEN}`
+          : `Stop hosting from the home screen. ${KEEP_OPEN}`
       }
       side="bottom"
     >

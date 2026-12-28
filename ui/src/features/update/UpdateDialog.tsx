@@ -1,7 +1,7 @@
 /**
  * The update screen: while the app updates itself to the latest release at start (bridge update.Updater), each step
- * and the download's progress; Not now keeps this version for this run. A failure says why, with the release page
- * for a manual download.
+ * and the download's progress; Not now keeps this version for this run. While this computer hosts a server it asks
+ * first (stop the server and update, or not now). A failure says why, with the release page for a manual download.
  */
 import clsx from 'clsx';
 import { Download, ExternalLink, PackageOpen, RotateCw, ShieldCheck } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Button, Dialog } from '@/components/ui/primitives';
 import type { HostStepState, UpdateStatus } from '@/bridge/types';
 import { StateIcon } from '@/components/ui/StateIcon';
-import { dismissUpdate, skipUpdate, updateShown, useUpdate } from './update-store';
+import { dismissUpdate, skipUpdate, stopHostingAndUpdate, updateShown, useUpdate } from './update-store';
 
 const STEPS = [
   { key: 'download', label: 'Download', Icon: Download },
@@ -36,6 +36,7 @@ export function UpdateDialog() {
   const { status, shown } = useUpdate(useShallow((s) => ({ status: s.status, shown: updateShown(s) })));
   if (!status || !shown) return null;
   const failed = status.state === 'FAILED';
+  const hosting = status.state === 'HOSTING';
   const versions = (
     <span className="tabular-nums">
       {status.current ? `Version ${status.current}` : 'This version'} → {status.latest ?? 'the latest'}
@@ -47,7 +48,7 @@ export function UpdateDialog() {
       onOpenChange={(open) => (open ? undefined : dismissUpdate())}
       dismissible={failed}
       width="sm"
-      title={failed ? "Archmage couldn't update" : 'Updating Archmage'}
+      title={failed ? "Archmage couldn't update" : hosting ? 'A new version is ready' : 'Updating Archmage'}
       description={versions}
       footer={<Footer status={status} />}
     >
@@ -55,6 +56,11 @@ export function UpdateDialog() {
         <p className="text-sm leading-relaxed text-fg-2">
           {status.message ?? 'Something went wrong.'} This version keeps working; Archmage tries again the
           next time it starts.
+        </p>
+      ) : hosting ? (
+        <p className="text-sm leading-relaxed text-fg-2">
+          The server you host from this computer is running, and updating replaces it. Stop it to update now
+          (anyone playing on it is disconnected), or keep it running and update the next time Archmage starts.
         </p>
       ) : (
         <Progress status={status} />
@@ -132,6 +138,18 @@ function Footer({ status }: { status: UpdateStatus }) {
       <ExternalLink className="size-3.5" />
     </a>
   ) : null;
+  if (status.state === 'HOSTING')
+    return (
+      <>
+        {notes}
+        <Button variant="ghost" onClick={() => void skipUpdate()}>
+          Not now
+        </Button>
+        <Button variant="primary" onClick={() => void stopHostingAndUpdate()}>
+          Stop server and update
+        </Button>
+      </>
+    );
   if (status.state === 'FAILED')
     return (
       <>

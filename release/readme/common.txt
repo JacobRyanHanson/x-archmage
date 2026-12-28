@@ -4,8 +4,8 @@ USING ARCHMAGE
 - Archmage runs in your web browser. The window that opens is the whole app;
     you can bookmark http://127.0.0.1:17380/ and reopen it while Archmage runs.
 - Archmage keeps running in the background while a tab is open. It quits by
-    itself a few minutes after the last Archmage tab closes (unless you are
-    hosting a game), or right away with Quit (in the app, or from the tray /
+    itself a few minutes after the last Archmage tab closes (a server you host
+    stops with it), or right away with Quit (in the app, or from the tray /
     menu bar icon where your desktop has one).
 - Opening Archmage again while it runs just opens a new tab.
 - The very first start builds the card database: it takes a few minutes.

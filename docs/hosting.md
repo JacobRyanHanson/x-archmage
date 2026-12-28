@@ -9,7 +9,8 @@ Click **Host a server** on the home screen, then **Start hosting**. Archmage the
 4. shows the addresses to give your friends, with a copy button for each.
 
 When the server is running, **Play on my server** adds "My server" (127.0.0.1) to your server list and connects you.
-**Stop hosting** (or quitting Archmage) stops the server and removes the router's port forwards.
+**Stop hosting** (or quitting Archmage) stops the server and removes the router's port forwards. So does closing every
+Archmage tab: Archmage quits a few minutes later, and your server with it. Keep a tab open while friends play.
 
 Nothing is relayed through anyone else's computer: your friends connect straight to yours.
 

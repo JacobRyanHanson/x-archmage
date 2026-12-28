@@ -1,7 +1,7 @@
 /**
  * Updating the installed app to the latest GitHub release: the bridge's Updater status (its `updateStatus` events,
- * and `status()` on each connect). The update screen shows while it downloads, installs and restarts; once the new
- * version's bridge answers, the page reloads into it.
+ * and `status()` on each connect). The update screen shows while it downloads, installs and restarts (asking first to
+ * stop a server this computer hosts); once the new version's bridge answers, the page reloads into it.
  */
 import { create } from 'zustand';
 import { updateApi } from '@/bridge/client';
@@ -51,12 +51,18 @@ export async function skipUpdate(): Promise<void> {
   adopt(await updateApi<UpdateStatus>('skip').catch(() => null));
 }
 
+/** HOSTING: stop this computer's server, then update */
+export async function stopHostingAndUpdate(): Promise<void> {
+  adopt(await updateApi<UpdateStatus>('stopHostingAndUpdate').catch(() => null));
+}
+
 export const dismissUpdate = () => useUpdate.setState({ dismissed: true });
 
-/** the update screen is up: an update is under way, or it failed and that hasn't been read yet */
+/** the update screen is up: an update waits on an answer or is under way, or it failed and that hasn't been read yet */
 export function updateShown(s: Pick<UpdateStoreState, 'status' | 'dismissed'>): boolean {
   const state = s.status?.state;
   return (
+    state === 'HOSTING' ||
     state === 'DOWNLOADING' ||
     state === 'INSTALLING' ||
     state === 'RESTARTING' ||

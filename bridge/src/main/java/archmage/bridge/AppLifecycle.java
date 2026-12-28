@@ -67,9 +67,10 @@ public final class AppLifecycle {
     }
 
     /**
-     * Keeps an app-mode bridge running while {@code stillNeeded} answers true, even with no UI connected (e.g. a
-     * hosted server with players in it, or the first card database build). Asked when the bridge may have gone idle,
-     * so it must be quick; whoever owns it calls {@link #activityChanged} when its answer may have turned false. It
+     * Keeps an app-mode bridge running while {@code stillNeeded} answers true, even with no UI connected (e.g. the
+     * first card database build; a hosted server doesn't keep it: it ends with the app). Asked when the bridge may
+     * have gone idle, so it must be quick; whoever owns it calls {@link #activityChanged} when its answer may have
+     * turned false. It
      * may be registered at any time and is never removed. A supplier that throws counts as not needed.
      */
     public static void keepAlive(BooleanSupplier stillNeeded) {

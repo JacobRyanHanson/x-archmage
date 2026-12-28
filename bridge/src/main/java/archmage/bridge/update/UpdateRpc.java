@@ -9,6 +9,9 @@ public interface UpdateRpc {
     /** Where updating is now. */
     UpdateStatus status();
 
-    /** Not now: stops a download in progress and keeps the installed version for this run. */
+    /** Not now: stops a download in progress (or keeps a hosted server running) and this version for this run. */
     UpdateStatus skip();
+
+    /** While a hosted server holds the update back (HOSTING): stops the server, then updates. */
+    UpdateStatus stopHostingAndUpdate();
 }

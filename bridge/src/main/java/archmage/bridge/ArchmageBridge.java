@@ -77,17 +77,15 @@ public final class ArchmageBridge {
         rpc.register("bridge", BridgeService.class, service);
         rpc.registerPerSocket("feeds", Feeds.class, feeds);
         // "Host a server": its status goes out as hostStatus events; quitting removes the router forwards and ends it
-        archmage.bridge.host.HostService host = new archmage.bridge.host.HostService(status -> {
-            hub.emit("hostStatus", status);
-            AppLifecycle.activityChanged(); // hosting may have ended: the idle exit may arm
-        });
+        archmage.bridge.host.HostService host = new archmage.bridge.host.HostService(
+                status -> hub.emit("hostStatus", status));
         rpc.register("host", archmage.bridge.host.HostRpc.class, host);
         Runtime.getRuntime().addShutdownHook(new Thread(host::shutdown, "archmage-host-shutdown"));
-        AppLifecycle.keepAlive(host::isRunning);
+        // hosting doesn't keep the app running: with every tab closed it quits, the server with it
         host.resumeLeftover(); // a server the last bridge left running (restarted, not quit) carries on
         // the installed app follows the latest GitHub release: its status goes out as updateStatus events
         archmage.bridge.update.Updater updater = new archmage.bridge.update.Updater(
-                status -> hub.emit("updateStatus", status), host::isRunning);
+                status -> hub.emit("updateStatus", status), host::isRunning, host::stopAndWait);
         rpc.register("update", archmage.bridge.update.UpdateRpc.class, updater);
         updater.start();
         rpc.require(NeedsCardDatabase.class, cards::awaitReady);

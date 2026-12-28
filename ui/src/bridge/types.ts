@@ -161,7 +161,16 @@ export interface HostOptions {
 
 /** What the app's updater is doing (bridge update.UpdateStatus.State). */
 export type UpdateState =
-  'OFF' | 'CHECKING' | 'UP_TO_DATE' | 'DOWNLOADING' | 'INSTALLING' | 'RESTARTING' | 'SKIPPED' | 'FAILED';
+  | 'OFF'
+  | 'CHECKING'
+  | 'UP_TO_DATE'
+  /** a newer release is ready, but this computer's hosted server runs: stop it and update, or not now */
+  | 'HOSTING'
+  | 'DOWNLOADING'
+  | 'INSTALLING'
+  | 'RESTARTING'
+  | 'SKIPPED'
+  | 'FAILED';
 /** Updater.status(), and the payload of each `updateStatus` event; a missing field is unknown. */
 export interface UpdateStatus {
   state: UpdateState;

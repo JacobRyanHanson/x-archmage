@@ -14,6 +14,8 @@ public final class UpdateStatus {
         CHECKING,
         /** this is the latest release (or GitHub could not be asked: tried again next launch) */
         UP_TO_DATE,
+        /** a newer release is ready, but a server hosted from this install runs: the UI asks to stop it first */
+        HOSTING,
         /** a newer release is downloading */
         DOWNLOADING,
         /** the download is checked and unpacked, the install about to be swapped */

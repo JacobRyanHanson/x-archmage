@@ -44,9 +44,10 @@ import java.util.zip.ZipInputStream;
  * reloads into the new version (the UI's update screen shows each step).
  * <p>
  * Only the installed app updates: the launcher passes {@code archmage.version} (its jpackage app version) and
- * {@code archmage.appPath} (its native launcher). Nothing happens while a server hosted from this install is running,
- * when the install's folder can't be written, or when GitHub can't be reached: the app carries on and tries again at
- * its next start. {@link #skip} (the UI's Not now) stops a download for this run.
+ * {@code archmage.appPath} (its native launcher). While a server hosted from this install is running the UI asks
+ * whether to stop it and update ({@link #stopHostingAndUpdate}). Nothing happens when the install's folder can't be
+ * written, or when GitHub can't be reached: the app carries on and tries again at its next start. {@link #skip} (the
+ * UI's Not now) keeps this version for this run.
  */
 public final class Updater implements UpdateRpc {
 
@@ -62,17 +63,23 @@ public final class Updater implements UpdateRpc {
 
     private final Consumer<UpdateStatus> listener;
     private final BooleanSupplier hosting;
-    /** for one check (built on the update thread, gone once it ends) */
+    /** stops the hosted server, returning once it has ended */
+    private final Runnable stopHosting;
+    /** the newer release to install, once known (what HOSTING waits on) */
+    private volatile Pending pending;
+    /** for this run's check and download (built by the check) */
     private HttpClient http;
     private volatile UpdateStatus status;
 
     /**
      * @param listener every status change (the {@code updateStatus} event)
      * @param hosting  true while a server hosted from this install runs: its files must not be swapped then
+     * @param stopHosting stops that server, returning once it has ended (the UI's Stop server and update)
      */
-    public Updater(Consumer<UpdateStatus> listener, BooleanSupplier hosting) {
+    public Updater(Consumer<UpdateStatus> listener, BooleanSupplier hosting, Runnable stopHosting) {
         this.listener = listener;
         this.hosting = hosting;
+        this.stopHosting = stopHosting;
         this.status = new UpdateStatus(UpdateStatus.State.OFF, System.getProperty("archmage.version"), null, 0, 0,
                 null, null);
     }
@@ -84,7 +91,7 @@ public final class Updater implements UpdateRpc {
 
     @Override
     public synchronized UpdateStatus skip() {
-        if (status.state == UpdateStatus.State.DOWNLOADING) {
+        if (status.state == UpdateStatus.State.DOWNLOADING || status.state == UpdateStatus.State.HOSTING) {
             set(status.with(UpdateStatus.State.SKIPPED));
         }
         return status;
@@ -130,24 +137,33 @@ public final class Updater implements UpdateRpc {
             set(known.with(UpdateStatus.State.UP_TO_DATE));
             return;
         }
-        if (hosting.getAsBoolean()) {
-            set(known.failed("A server hosted from this Archmage is running, so it can't be replaced now. Archmage"
-                    + " updates the next time it starts without one."));
-            return;
-        }
         if (!Files.isWritable(install.root) || !Files.isWritable(install.root.getParent())) {
             set(known.failed("Archmage can't write to its own folder (" + install.root.getParent() + "), so it can't"
                     + " update itself. Download the new version from the release page."));
             return;
         }
-        set(known.progress(0, archive.get().size));
+        pending = new Pending(install, archive.get(), checksum.get(), known);
+        update(pending);
+    }
+
+    /**
+     * Archmage: the hosted server's files are part of the install, so they can't be swapped while it runs; the UI
+     * asks (HOSTING) whether to stop it and update ({@link #stopHostingAndUpdate}) or keep it (Not now).
+     */
+    private void update(Pending next) {
+        if (hosting.getAsBoolean()) {
+            set(next.known.with(UpdateStatus.State.HOSTING));
+            return;
+        }
+        set(next.known.progress(0, next.archive.size));
+        Install install = next.install;
         Path stage = install.root.resolveSibling("." + install.root.getFileName() + ".update");
         try {
             Platform.deleteTree(stage);
             Files.createDirectories(stage);
-            Path file = stage.resolve(assetName);
-            String expected = expectedHash(checksum.get());
-            String actual = download(archive.get(), file);
+            Path file = stage.resolve(next.archive.name);
+            String expected = expectedHash(next.checksum);
+            String actual = download(next.archive, file);
             if (actual == null) {
                 Platform.deleteTree(stage);
                 return; // Not now
@@ -161,12 +177,14 @@ public final class Updater implements UpdateRpc {
             Files.delete(file);
             Path newRoot = install.findRoot(unpacked)
                     .orElseThrow(() -> new IOException("the download has no " + install.root.getFileName()));
-            if (hosting.getAsBoolean()) {
-                throw new IOException("a server hosted from this Archmage started meanwhile");
+            if (hosting.getAsBoolean()) { // a server was started meanwhile: ask again
+                deleteQuietly(stage);
+                set(next.known.with(UpdateStatus.State.HOSTING));
+                return;
             }
             install.handOver(newRoot, stage);
             set(status.with(UpdateStatus.State.RESTARTING));
-            LOGGER.info("Updating " + status.current + " -> " + release.version + "; restarting");
+            LOGGER.info("Updating " + status.current + " -> " + status.latest + "; restarting");
             Thread.sleep(EXIT_DELAY_MILLIS);
             AppLifecycle.exitForUpdate();
         } catch (IOException | RuntimeException e) {
@@ -176,6 +194,18 @@ public final class Updater implements UpdateRpc {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    @Override
+    public synchronized UpdateStatus stopHostingAndUpdate() {
+        if (status.state == UpdateStatus.State.HOSTING) {
+            set(status.progress(0, pending.archive.size));
+            Threads.daemon("archmage-update").newThread(() -> {
+                stopHosting.run();
+                update(pending);
+            }).start();
+        }
+        return status;
     }
 
     /** A status change; once skipped (Not now) the updater stays so for this run. */
@@ -194,6 +224,10 @@ public final class Updater implements UpdateRpc {
     /* ------------------------------------------------------------------ GitHub */
 
     private record Asset(String name, String url, long size) {
+    }
+
+    /** a newer release found for this install: its archive, the archive's checksum, the status that says so */
+    private record Pending(Install install, Asset archive, Asset checksum, UpdateStatus known) {
     }
 
     private record Release(String tag, String version, String pageUrl, List<Asset> assets) {
