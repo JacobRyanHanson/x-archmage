@@ -14,6 +14,9 @@ STARTING ARCHMAGE
     browser after a few seconds, and shows an icon in the menu bar
     (Open Archmage / Quit Archmage).
 
+On an Apple silicon Mac (M1 and later), Archmage runs through Rosetta 2: if
+macOS offers to install Rosetta the first time, click Install.
+
 Archmage is not notarized by Apple (that needs a paid developer account),
 which is why macOS asks for step 3.
 

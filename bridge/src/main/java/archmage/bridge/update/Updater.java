@@ -346,8 +346,9 @@ public final class Updater implements UpdateRpc {
             }
             Os os = Os.current();
             String machine = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+            // releases are x64 only: an Apple silicon Mac (an older arm64 build too) takes the Intel one, via Rosetta 2
             String arch = machine.equals("amd64") || machine.equals("x86_64") ? "x64"
-                    : machine.equals("aarch64") || machine.equals("arm64") ? "arm64" : null;
+                    : os == Os.MAC && (machine.equals("aarch64") || machine.equals("arm64")) ? "x64" : null;
             if (arch == null) {
                 return Optional.empty();
             }

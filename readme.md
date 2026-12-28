@@ -15,7 +15,7 @@ Get the archive for your system from the [Releases](../../releases) page. Java i
 | System | Download | Start |
 |---|---|---|
 | Windows (x64) | `Archmage-<version>-windows-x64.zip` | Extract, then double-click `Archmage\Archmage.exe` |
-| macOS (Apple silicon / Intel) | `Archmage-<version>-macos-arm64.zip` / `-macos-x64.zip` | Extract, then open `Archmage.app` |
+| macOS (Intel, and Apple silicon through Rosetta 2) | `Archmage-<version>-macos-x64.zip` | Extract, then open `Archmage.app` |
 | Linux (x64) | `Archmage-<version>-linux-x64.tar.gz` | Extract, then double-click `Archmage/Archmage` |
 
 Archmage opens in your browser at <http://127.0.0.1:17380/>. The builds are not signed with paid certificates, so the

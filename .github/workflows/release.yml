@@ -139,9 +139,7 @@ jobs:
           - runner: macos-15-intel
             os: macos
             arch: x64
-          - runner: macos-latest
-            os: macos
-            arch: arm64
+          # x64 only: Apple silicon Macs run the Intel build through Rosetta 2
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
