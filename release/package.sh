@@ -285,6 +285,10 @@ case "$OS" in
         fi
         ;;
     macos)
+        # the launcher is the JDK's (an x64 JDK on Apple silicon makes an Intel app): make sure it is the one asked for
+        WANT=$([ "$ARCH" = x64 ] && echo x86_64 || echo arm64)
+        file "$IMAGE/Contents/MacOS/Archmage" | grep -q "$WANT" \
+            || die "the launcher is not $WANT: $(file "$IMAGE/Contents/MacOS/Archmage")"
         # ad-hoc signature: unsigned arm64 code does not run at all ("damaged"); users approve it once (README)
         codesign --force --deep --sign - "$IMAGE"
         codesign --verify --deep --strict "$IMAGE"

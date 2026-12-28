@@ -135,17 +135,18 @@ jobs:
           - runner: windows-latest
             os: windows
             arch: x64
-          # last Intel macOS image (macos-13 is retired)
-          - runner: macos-15-intel
+          # the Intel build, made on Apple silicon by an x64 JDK through Rosetta 2: the Intel images
+          # (macos-15-intel) were too scarce, and jobs waiting for one were cancelled. x64 only: Apple
+          # silicon Macs run the Intel build through Rosetta 2 too
+          - runner: macos-latest
             os: macos
             arch: x64
-          # x64 only: Apple silicon Macs run the Intel build through Rosetta 2
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
     steps:
-      # only the packaging files: the whole repository took two minutes to check out on the Intel Mac
+      # only the packaging files: the whole repository took two minutes to check out on a Mac
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
@@ -157,6 +158,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          # jlink and jpackage make a runtime and launcher for the JDK's own architecture
+          architecture: x64
       - uses: actions/download-artifact@v4
         with:
           name: release-inputs
