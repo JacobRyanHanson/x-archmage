@@ -272,14 +272,14 @@ export function ExportDeckDialog({ deck, onClose }: { deck: DeckCardLists; onClo
   useEffect(() => {
     void cards<DeckFormat[]>('getDeckFormats').then((list) => {
       setFormats(list);
-      setFormat(list[0]?.id ?? '');
+      setFormat(list[0]?.id ?? ''); // XMAGE, XMage's own .dck
     });
   }, []);
   useEffect(() => {
     if (!format) return;
     void cards<{ content: string }>('exportDeck', format, deck).then((r) => setText(r.content));
   }, [format, deck]);
-  const ext = formats?.find((f) => f.id === format)?.extension ?? 'txt';
+  const ext = formats?.find((f) => f.id === format)?.extension ?? 'dck';
   return (
     <Dialog
       open

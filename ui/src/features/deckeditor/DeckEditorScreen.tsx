@@ -31,6 +31,7 @@ import { Button, Tooltip } from '@/components/ui/primitives';
 import { Splitter } from '@/components/ui/Splitter';
 import { timeLeft } from '@/lib/time';
 import { useNow } from '@/lib/useNow';
+import { DECK_FILE_ACCEPT, readDeckFile } from '@/features/decks/library';
 import { useApp } from '@/state/app';
 import { useCatalogReady } from '@/state/catalog';
 import { DECK_EDITOR_SPLITS, usePrefs, type DeckEditorSplits } from '@/state/prefs';
@@ -79,16 +80,12 @@ interface Printing {
   cardNumber: string;
 }
 
-/** ImportFilter: what Import from file reads (.dck is Load's) */
-const IMPORT_EXTENSIONS = ['dec', 'mwdeck', 'txt', 'dek', 'cod', 'o8d', 'json', 'draft', 'mtga'];
-
-/** a dropped or chosen file read by the engine's importer for its extension (none: an empty deck) */
+/**
+ * A dropped or chosen file read by the engine's importer for its extension. Archmage: .dck too (Swing left it to
+ * Load's file chooser; our Load lists only the library, so a .dck from anywhere else is opened here).
+ */
 async function importFile(file: File): Promise<DeckCardLists | null> {
-  const result = await cardsApi<{ deck: DeckCardLists; errors: string }>(
-    'importDeck',
-    file.name,
-    await file.text(),
-  );
+  const result = await readDeckFile(file);
   if (result.errors) useApp.getState().showMessage('Import deck', result.errors);
   return result.deck;
 }
@@ -271,17 +268,15 @@ export function DeckEditorScreen({ editorId }: { editorId: string }) {
                 ref={fileInput}
                 type="file"
                 hidden
-                accept={IMPORT_EXTENSIONS.map((x) => `.${x}`).join(',')}
+                accept={DECK_FILE_ACCEPT}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (!file) return;
-                  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-                  if (!IMPORT_EXTENSIONS.includes(ext)) {
-                    useApp.getState().showMessage('Import deck', 'Unknown deck format');
-                    return;
-                  }
-                  void importFile(file).then((deck) => deck && load(deck));
+                  void importFile(file).then(
+                    (deck) => deck && load(deck),
+                    (err: unknown) => useApp.getState().showMessage('Import deck', errorMessage(err)),
+                  );
                 }}
               />
               <Tooltip content="Generate a random deck">

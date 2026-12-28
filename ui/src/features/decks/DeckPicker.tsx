@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { errorMessage } from '@/bridge/client';
 import { Button, Select, Tooltip } from '@/components/ui/primitives';
 import { useApp } from '@/state/app';
-import { importDeckFile, refreshDecks, useDeckLibrary } from './library';
+import { DECK_FILE_ACCEPT, importDeckFile, refreshDecks, useDeckLibrary } from './library';
 
 const NONE = '__none__';
 
@@ -82,7 +82,7 @@ export function DeckPicker({
         ref={file}
         type="file"
         className="hidden"
-        accept=".dck,.txt,.dec,.mwdeck,.cod,.o8d,.deck,.dek,.csv"
+        accept={DECK_FILE_ACCEPT}
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
     </div>

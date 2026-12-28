@@ -145,16 +145,41 @@ public final class CardService {
      */
     @NeedsCardDatabase
     public Map<String, Object> importDeckText(String text) throws IOException {
+        return importAsList(DeckText.withoutBom(text));
+    }
+
+    private static Map<String, Object> importAsList(String text) throws IOException {
         String trimmed = text.trim();
-        return importDeck(mage.cards.decks.importer.MtgaImporter.isMTGA(trimmed) ? "cbimportdeck.mtga" : "cbimportdeck.txt", trimmed);
+        boolean mtga = mage.cards.decks.importer.MtgaImporter.isMTGA(trimmed);
+        return importWith(mtga ? "cbimportdeck.mtga" : "cbimportdeck.txt", trimmed);
     }
 
     /**
-     * Imports a deck file's contents with the engine importer chosen by file name, exactly like loading the
-     * file in the Swing deck editor.
+     * Imports a deck file's contents with the engine importer chosen by file name, like loading the file in the Swing
+     * deck editor. Archmage: a leading byte order mark is dropped, and a .dck the XMage importer finds no cards in (a
+     * Forge .dck, or a plain list saved as one) is read as a deck list; {@code converted} then says the deck isn't
+     * the file's own XMage text.
      */
     @NeedsCardDatabase
     public Map<String, Object> importDeck(String fileName, String content) throws IOException {
+        String text = DeckText.withoutBom(content);
+        Map<String, Object> result = importWith(fileName, text);
+        if (!hasCards(result) && "dck".equals(DeckFormats.getExtension(fileName).orElse(""))) {
+            String forge = DeckText.forgeAsList(text);
+            Map<String, Object> asList = forge != null ? importWith("cbimportdeck.txt", forge) : importAsList(text);
+            if (hasCards(asList)) {
+                asList.put("converted", true);
+                return asList;
+            }
+        }
+        return result;
+    }
+
+    private static boolean hasCards(Map<String, Object> imported) {
+        return !((DeckCardLists) imported.get("deck")).getCards().isEmpty();
+    }
+
+    private static Map<String, Object> importWith(String fileName, String content) throws IOException {
         String safeName = Path.of(fileName).getFileName().toString();
         Path dir = Files.createTempDirectory("archmage-import");
         Path file = dir.resolve(safeName);
