@@ -198,8 +198,10 @@ jobs:
 
   release:
     name: Attach to the GitHub Release
-    if: github.ref_type == 'tag'
-    needs: package
+    # also when a package failed or was cancelled (GitHub's macOS runners are sometimes not to be had):
+    # the release goes out with what was built, as long as Windows and Linux were
+    if: always() && github.ref_type == 'tag' && needs.build.result == 'success'
+    needs: [build, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -215,6 +217,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           ls -la assets
+          for required in windows-x64.zip linux-x64.tar.gz; do
+            compgen -G "assets/Archmage-*-$required" > /dev/null || { echo "::error::No $required package"; exit 1; }
+          done
+          compgen -G "assets/Archmage-*-macos-x64.zip" > /dev/null \
+            || echo "::warning::No macOS package in this release (its job failed): Macs keep their version"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             prerelease=()
             case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
